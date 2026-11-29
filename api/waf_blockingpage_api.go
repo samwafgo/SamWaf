@@ -22,12 +22,30 @@ import (
 type WafBlockingPageApi struct {
 }
 
-// normalizeContentPriority 归一化内容优先级：只接受白名单取值，其余（含空值、老数据）一律按默认的"优先自定义模版"处理
-func normalizeContentPriority(v string) string {
-	if v == model.BlockingPageContentPriorityBackend {
-		return model.BlockingPageContentPriorityBackend
+// normalizeContentPriority 归一化内容优先级：
+//   - 未匹配网站/源站不可用等专用全局响应固定为 samwaf；
+//   - 指定攻击类型（attackType 非空）的专属拦截模板仅用于 WAF 拦截，固定为 waf_only；
+//   - 通用模板优先保留合法白名单取值；未指定时 403 默认 waf_only，其余状态码默认 backend。
+func normalizeContentPriority(v, blockingType, attackType, responseCode string) string {
+	switch blockingType {
+	case model.BlockingPageTypeUnmatchedHost, model.BlockingPageTypeBackendUnavailable:
+		return model.BlockingPageContentPrioritySamwaf
 	}
-	return model.BlockingPageContentPrioritySamwaf
+	if strings.TrimSpace(attackType) != "" {
+		return model.BlockingPageContentPriorityWafOnly
+	}
+	switch strings.TrimSpace(v) {
+	case model.BlockingPageContentPriorityWafOnly:
+		return model.BlockingPageContentPriorityWafOnly
+	case model.BlockingPageContentPriorityBackend:
+		return model.BlockingPageContentPriorityBackend
+	case model.BlockingPageContentPrioritySamwaf:
+		return model.BlockingPageContentPrioritySamwaf
+	}
+	if strings.TrimSpace(responseCode) == "403" {
+		return model.BlockingPageContentPriorityWafOnly
+	}
+	return model.BlockingPageContentPriorityBackend
 }
 
 func validateUnmatchedHostPage(hostCode, responseCode, attackType, content, headers string) error {
@@ -113,7 +131,7 @@ func (w *WafBlockingPageApi) AddApi(c *gin.Context) {
 			response.FailWithMessage(err.Error(), c)
 			return
 		}
-		req.ContentPriority = normalizeContentPriority(req.ContentPriority)
+		req.ContentPriority = normalizeContentPriority(req.ContentPriority, req.BlockingType, req.AttackType, req.ResponseCode)
 		cnt := wafBlockingPageService.CheckIsExistApi(req)
 		if cnt == 0 {
 			err = wafBlockingPageService.AddApi(req)
@@ -200,7 +218,7 @@ func (w *WafBlockingPageApi) ModifyApi(c *gin.Context) {
 			response.FailWithMessage(err.Error(), c)
 			return
 		}
-		req.ContentPriority = normalizeContentPriority(req.ContentPriority)
+		req.ContentPriority = normalizeContentPriority(req.ContentPriority, req.BlockingType, req.AttackType, req.ResponseCode)
 		bean := wafBlockingPageService.GetDetailByIdApi(req.Id)
 		if (bean.BlockingType == model.BlockingPageTypeBackendUnavailable) != (req.BlockingType == model.BlockingPageTypeBackendUnavailable) {
 			response.FailWithMessage("源站不可用响应必须通过专用入口新建或编辑", c)

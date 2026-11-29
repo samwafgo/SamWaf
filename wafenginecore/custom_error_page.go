@@ -71,15 +71,26 @@ func decodeResponseBodyBytes(contentEncoding string, body []byte) ([]byte, error
 //
 // 只处理后端返回的状态码（403/404/500/502…）；WAF 自身的拦截走 EchoErrorInfo，
 // 是另一条完全独立的路径，不经过这里。
+//
+// 约束：
+//   - 指定了 AttackType 的攻击专属拦截模板永不接管后端响应；
+//   - 网站级命中通用模板且策略为 waf_only 时直接短路返回 nil（不回落全局级）；
+//   - 全局级命中通用模板且策略为 waf_only 时同样返回 nil，原样透传后端响应。
 func resolveCustomErrorPage(hostSafe, globalHostSafe *wafenginmodel.HostSafe, backendStatusCode int) *model.BlockingPage {
 	statusCodeKey := strconv.Itoa(backendStatusCode)
 	if hostSafe != nil {
-		if page, ok := hostSafe.BlockingPage[statusCodeKey]; ok {
+		if page, ok := hostSafe.BlockingPage[statusCodeKey]; ok && page.AttackType == "" {
+			if page.IsWafOnly() {
+				return nil
+			}
 			return &page
 		}
 	}
 	if globalHostSafe != nil {
-		if page, ok := globalHostSafe.BlockingPage[statusCodeKey]; ok {
+		if page, ok := globalHostSafe.BlockingPage[statusCodeKey]; ok && page.AttackType == "" {
+			if page.IsWafOnly() {
+				return nil
+			}
 			return &page
 		}
 	}

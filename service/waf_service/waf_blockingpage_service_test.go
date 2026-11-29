@@ -55,3 +55,64 @@ func TestBackendUnavailablePagePersistence(t *testing.T) {
 		t.Fatal("deleted page still found")
 	}
 }
+
+func TestBlockingPageTenantWriteIsolation(t *testing.T) {
+	db := setupHostGroupTestDB(t)
+	if err := db.AutoMigrate(&model.BlockingPage{}); err != nil {
+		t.Fatal(err)
+	}
+	oldTenant, oldUser := global.GWAF_TENANT_ID, global.GWAF_USER_CODE
+	t.Cleanup(func() {
+		global.GWAF_TENANT_ID = oldTenant
+		global.GWAF_USER_CODE = oldUser
+	})
+
+	global.GWAF_TENANT_ID = "tenant-a"
+	global.GWAF_USER_CODE = "user-a"
+	service := WafBlockingPageServiceApp
+	if err := service.AddApi(request.WafBlockingPageAddReq{
+		BlockingPageName: "tenant-a-403",
+		BlockingType:     model.BlockingPageTypeOther,
+		HostCode:         "host-a",
+		ResponseCode:     "403",
+		ResponseContent:  "original-a",
+		ContentPriority:  model.BlockingPageContentPriorityWafOnly,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var created model.BlockingPage
+	if err := db.Where("blocking_page_name = ?", "tenant-a-403").First(&created).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 切换租户后尝试 Modify 与 Del，不得影响 tenant-a 的记录
+	global.GWAF_TENANT_ID = "tenant-b"
+	global.GWAF_USER_CODE = "user-b"
+	if err := service.ModifyApi(request.WafBlockingPageEditReq{
+		Id:               created.Id,
+		BlockingPageName: "hijacked",
+		BlockingType:     model.BlockingPageTypeOther,
+		HostCode:         "host-a",
+		ResponseCode:     "403",
+		ResponseContent:  "tampered",
+		ContentPriority:  model.BlockingPageContentPrioritySamwaf,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var afterModify model.BlockingPage
+	if err := db.Where("id = ?", created.Id).First(&afterModify).Error; err != nil {
+		t.Fatal(err)
+	}
+	if afterModify.ResponseContent != "original-a" || afterModify.ContentPriority != model.BlockingPageContentPriorityWafOnly {
+		t.Fatalf("跨租户修改了 tenant-a 的拦截页: %+v", afterModify)
+	}
+
+	if err := service.DelApi(request.WafBlockingPageDelReq{Id: created.Id}); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	db.Model(&model.BlockingPage{}).Where("id = ?", created.Id).Count(&count)
+	if count != 1 {
+		t.Fatalf("跨租户删除了 tenant-a 的拦截页，剩余=%d", count)
+	}
+}

@@ -12,6 +12,27 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_blocking_page_waf_only
+    version: v1.3.26
+    kind: notice
+    level: normal
+    page: /waf-host/wafBlockingPagelist
+    apply:
+      type: navigate
+    zh:
+      title: 自定义拦截响应页新增「仅用于WAF拦截」策略，403 拦截模板默认不再覆盖源站 403
+      detail: >-
+        本次更新将「WAF 拦截响应页」与「源站错误响应覆写」进一步解耦：
+        1. 「自定义拦截响应界面」的内容优先级新增「仅用于WAF拦截（waf_only）」档位，配置为该档位后模板仅在 WAF 自身安全策略拦截时生效，源站真实返回该状态码（如 IIS/Nginx 403 或业务无权限，含空响应体）一律原样透传；
+        2. 新建通用 403 模板默认选中「仅用于WAF拦截」，新建非 403 模板默认选中「优先后端响应」，指定了具体攻击类型的专属模板固定仅用于 WAF 拦截、不再接管源站响应；
+        3. 存量已保存的自定义 403 记录保持原有内容优先级不变（列表页对仍会接管源站 403 的记录增加醒目提示标签）；如果曾遇到「访问日志显示放行但页面弹出 WAF 拦截页」，可前往自定义拦截响应界面将对应 403 记录切换为「仅用于WAF拦截」。
+    en:
+      title: Custom blocking pages add "WAF Blocks Only" mode so 403 templates stop overriding origin 403 responses by default
+      detail: >-
+        This release decouples WAF block pages from origin HTTP error overrides:
+        1. Content Priority under Custom Blocking Pages adds a "WAF Blocks Only" (waf_only) option: the template is rendered only when SamWaf itself blocks a request, while matching status codes returned by the origin (such as IIS/Nginx 403 or application authorization errors, including empty bodies) are always passed through unchanged;
+        2. New general 403 templates default to "WAF Blocks Only", new non-403 templates default to "Backend Response First", and attack-specific templates are always restricted to WAF blocks and never override origin responses;
+        3. Existing saved 403 templates keep their configured Content Priority (rows that also override origin 403 responses are highlighted with a badge in the list). If requests logged as Allowed ever displayed a WAF block page, edit the matching 403 template and switch it to "WAF Blocks Only".
   - id: v1_3_26_notify_dedup_title_location
     version: v1.3.26
     kind: notice

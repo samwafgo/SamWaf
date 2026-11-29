@@ -90,7 +90,9 @@ func (receiver *WafBlockingPageService) ModifyApi(req request.WafBlockingPageEdi
 
 		"UPDATE_TIME": customtype.JsonTime(time.Now()),
 	}
-	err = global.GWAF_LOCAL_DB.Model(model.BlockingPage{}).Where("id = ?", req.Id).Updates(beanMap).Error
+	err = global.GWAF_LOCAL_DB.Model(model.BlockingPage{}).
+		Where("id = ? AND tenant_id = ? AND user_code = ?", req.Id, global.GWAF_TENANT_ID, global.GWAF_USER_CODE).
+		Updates(beanMap).Error
 
 	return err
 }
@@ -153,6 +155,8 @@ func (receiver *WafBlockingPageService) DelApi(req request.WafBlockingPageDelReq
 	if err != nil {
 		return err
 	}
-	err = global.GWAF_LOCAL_DB.Where("id = ?", req.Id).Delete(model.BlockingPage{}).Error
+	err = global.GWAF_LOCAL_DB.
+		Where("id = ? AND tenant_id = ? AND user_code = ?", req.Id, global.GWAF_TENANT_ID, global.GWAF_USER_CODE).
+		Delete(model.BlockingPage{}).Error
 	return err
 }

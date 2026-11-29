@@ -103,7 +103,10 @@ func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean
 
 	// 2. 如果没找到攻击类型专属页面，尝试使用响应码为403的通用拦截页面
 	if !ok {
-		blockingPage, ok = hostsafe.BlockingPage["403"]
+		if page, exists := hostsafe.BlockingPage["403"]; exists && page.AttackType == "" {
+			blockingPage = page
+			ok = true
+		}
 	}
 
 	// 3. 如果网站级别没找到，查找全局级别的攻击类型专属页面
@@ -119,7 +122,10 @@ func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean
 
 	// 4. 如果还没找到，使用全局的403拦截页面
 	if !ok {
-		blockingPage, ok = globalHostSafe.BlockingPage["403"]
+		if page, exists := globalHostSafe.BlockingPage["403"]; exists && page.AttackType == "" {
+			blockingPage = page
+			ok = true
+		}
 	}
 
 	if ok {
@@ -247,7 +253,10 @@ func EchoResponseErrorInfo(resp *http.Response, weblogbean *innerbean.WebLog, ru
 
 	// 2. 如果没找到攻击类型专属页面，尝试使用响应码为403的通用拦截页面
 	if !ok {
-		blockingPage, ok = hostsafe.BlockingPage["403"]
+		if page, exists := hostsafe.BlockingPage["403"]; exists && page.AttackType == "" {
+			blockingPage = page
+			ok = true
+		}
 	}
 
 	// 3. 如果网站级别没找到，查找全局级别的攻击类型专属页面
@@ -263,7 +272,10 @@ func EchoResponseErrorInfo(resp *http.Response, weblogbean *innerbean.WebLog, ru
 
 	// 4. 如果还没找到，使用全局的403拦截页面
 	if !ok {
-		blockingPage, ok = globalHostSafe.BlockingPage["403"]
+		if page, exists := globalHostSafe.BlockingPage["403"]; exists && page.AttackType == "" {
+			blockingPage = page
+			ok = true
+		}
 	}
 
 	if ok {

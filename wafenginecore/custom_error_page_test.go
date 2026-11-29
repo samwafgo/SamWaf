@@ -1,12 +1,15 @@
 package wafenginecore
 
 import (
+	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/model/wafenginmodel"
 	"bytes"
 	"compress/gzip"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -358,5 +361,151 @@ func TestDecodeResponseBodyBytes(t *testing.T) {
 	// 未知编码原样返回
 	if got, err := decodeResponseBodyBytes("weird-encoding", plain); err != nil || string(got) != string(plain) {
 		t.Fatalf("未知编码应原样返回，got=%q err=%v", got, err)
+	}
+}
+
+// TestResolveCustomErrorPage_WafOnlyAndSiteOverridesGlobal 验证：
+// 1. 站点级 403 配置为 waf_only 时直接返回 nil，绝不回落全局级的 samwaf 403；
+// 2. 全局级 403 配置为 waf_only 时同样返回 nil，透传后端 403；
+// 3. 历史空值与 samwaf 仍按存量行为命中（D2=A 兼容）。
+func TestResolveCustomErrorPage_WafOnlyAndSiteOverridesGlobal(t *testing.T) {
+	globalSamwaf := &wafenginmodel.HostSafe{
+		BlockingPage: map[string]model.BlockingPage{
+			"403": *page("403", model.BlockingPageContentPrioritySamwaf),
+		},
+	}
+	siteWafOnly := &wafenginmodel.HostSafe{
+		BlockingPage: map[string]model.BlockingPage{
+			"403": *page("403", model.BlockingPageContentPriorityWafOnly),
+		},
+	}
+	if got := resolveCustomErrorPage(siteWafOnly, globalSamwaf, 403); got != nil {
+		t.Fatalf("站点级配置为 waf_only 时应短路返回 nil，不应回落全局级: %+v", got)
+	}
+
+	globalWafOnly := &wafenginmodel.HostSafe{
+		BlockingPage: map[string]model.BlockingPage{
+			"403": *page("403", model.BlockingPageContentPriorityWafOnly),
+		},
+	}
+	emptySite := &wafenginmodel.HostSafe{BlockingPage: map[string]model.BlockingPage{}}
+	if got := resolveCustomErrorPage(emptySite, globalWafOnly, 403); got != nil {
+		t.Fatalf("全局级配置为 waf_only 时应返回 nil，不应接管后端 403: %+v", got)
+	}
+
+	legacyEmpty := &wafenginmodel.HostSafe{
+		BlockingPage: map[string]model.BlockingPage{
+			"403": *page("403", ""),
+		},
+	}
+	if got := resolveCustomErrorPage(legacyEmpty, nil, 403); got == nil {
+		t.Fatal("历史空值 content_priority 应保持存量行为并命中")
+	}
+}
+
+// TestResolveCustomErrorPage_AttackTypeNeverOverridesBackend 验证：
+// 指定了 AttackType（如 cc_attack）的专属拦截模板永不接管后端返回的 403/429，
+// 且当站点仅有攻击专属模板时，不影响全局级通用错误页按正常规则回落。
+func TestResolveCustomErrorPage_AttackTypeNeverOverridesBackend(t *testing.T) {
+	cc403 := *page("403", model.BlockingPageContentPrioritySamwaf)
+	cc403.AttackType = "cc_attack"
+	cc429 := *page("429", model.BlockingPageContentPrioritySamwaf)
+	cc429.AttackType = "cc_attack"
+
+	siteWithAttackOnly := &wafenginmodel.HostSafe{
+		BlockingPage: map[string]model.BlockingPage{
+			"403": cc403,
+			"429": cc429,
+		},
+	}
+	emptyGlobal := &wafenginmodel.HostSafe{BlockingPage: map[string]model.BlockingPage{}}
+
+	for _, code := range []int{403, 429} {
+		if got := resolveCustomErrorPage(siteWithAttackOnly, emptyGlobal, code); got != nil {
+			t.Fatalf("攻击专属模板(%d)绝不能接管后端响应: %+v", code, got)
+		}
+	}
+
+	// 全局仅有攻击专属模板时同样不能接管后端
+	if got := resolveCustomErrorPage(emptyGlobal, siteWithAttackOnly, 403); got != nil {
+		t.Fatalf("全局攻击专属模板绝不能接管后端 403: %+v", got)
+	}
+
+	// 站点仅有攻击专属模板、全局有通用 samwaf 403 时，仍可回落全局通用错误页
+	globalGeneric := *page("403", model.BlockingPageContentPrioritySamwaf)
+	globalGeneric.BlockingPageName = "global-generic-403"
+	globalSafe := &wafenginmodel.HostSafe{BlockingPage: map[string]model.BlockingPage{"403": globalGeneric}}
+	if got := resolveCustomErrorPage(siteWithAttackOnly, globalSafe, 403); got == nil || got.BlockingPageName != "global-generic-403" {
+		t.Fatalf("站点仅有攻击专属模板时应忽略并回落全局通用模板，实际 %+v", got)
+	}
+}
+
+// TestModifyResponse_Origin403WithWafOnlyPassthrough 端到端模拟真实反代链路：
+// 源站（如 IIS 动态 IP 限制）返回 403（带正文与空正文两种），当站点或全局配置了
+// content_priority=waf_only 的 403 拦截模板时，modifyResponse 必须原样透传源站 403，
+// 绝不替换成 WAF 拦截页。
+func TestModifyResponse_Origin403WithWafOnlyPassthrough(t *testing.T) {
+	oldGlobalCode := global.GWAF_GLOBAL_HOST_CODE
+	global.GWAF_GLOBAL_HOST_CODE = "global-code-test"
+	t.Cleanup(func() { global.GWAF_GLOBAL_HOST_CODE = oldGlobalCode })
+
+	const iisHTML = "<html><body>IIS 403.501 Dynamic IP Restriction</body></html>"
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		if r.URL.Path != "/empty" {
+			_, _ = w.Write([]byte(iisHTML))
+		}
+	}))
+	t.Cleanup(backend.Close)
+	target, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name           string
+		sitePriority   string
+		globalPriority string
+		path           string
+		wantBody       string
+	}{
+		{"站点waf_only透传IIS正文", model.BlockingPageContentPriorityWafOnly, model.BlockingPageContentPrioritySamwaf, "/iis", iisHTML},
+		{"站点waf_only透传空正文403", model.BlockingPageContentPriorityWafOnly, model.BlockingPageContentPrioritySamwaf, "/empty", ""},
+		{"全局waf_only透传IIS正文", "", model.BlockingPageContentPriorityWafOnly, "/iis", iisHTML},
+		{"全局waf_only透传空正文403", "", model.BlockingPageContentPriorityWafOnly, "/empty", ""},
+		{"站点backend透传非空IIS正文", model.BlockingPageContentPriorityBackend, "", "/iis", iisHTML},
+		{"站点samwaf按配置覆盖403", model.BlockingPageContentPrioritySamwaf, "", "/iis", "WAF_BLOCK_TPL"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			waf := newBufferingTestEngine("site-403", "site.test:80", bufferingOn)
+			nt := waf.rt()
+			if tc.sitePriority != "" {
+				p := *page("403", tc.sitePriority)
+				p.ResponseContent = "WAF_BLOCK_TPL"
+				nt.HostTarget["site.test:80"].BlockingPage = map[string]model.BlockingPage{"403": p}
+			}
+			if tc.globalPriority != "" {
+				p := *page("403", tc.globalPriority)
+				p.ResponseContent = "WAF_GLOBAL_TPL"
+				nt.HostTarget[global.GWAF_GLOBAL_HOST_NAME].BlockingPage = map[string]model.BlockingPage{"403": p}
+			}
+
+			front := startWafFront(t, waf, "site-403", target, bufferingOn)
+			resp, err := http.Get(front.URL + tc.path)
+			if err != nil {
+				t.Fatalf("请求失败: %v", err)
+			}
+			defer resp.Body.Close()
+			gotBody, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusForbidden {
+				t.Fatalf("期望 403，实际 %d", resp.StatusCode)
+			}
+			if string(gotBody) != tc.wantBody {
+				t.Fatalf("响应正文不符: got=%q want=%q", string(gotBody), tc.wantBody)
+			}
+		})
 	}
 }

@@ -15,6 +15,9 @@ const (
 	// 只有后端没给响应体时才用自定义模版兜底。
 	// 仅对"后端真实返回的状态码"生效；WAF 自身拦截（未到达后端）始终走模版。
 	BlockingPageContentPriorityBackend = "backend"
+	// BlockingPageContentPriorityWafOnly 仅用于 WAF 拦截：
+	// 仅在请求被 WAF 自身安全策略拦截时使用；后端真实返回该状态码时一律原样透传（含空响应体）。
+	BlockingPageContentPriorityWafOnly = "waf_only"
 )
 
 // BlockingPage 自定义拦截模板界面
@@ -27,10 +30,15 @@ type BlockingPage struct {
 	ResponseCode     string `gorm:"size:10" json:"response_code"`       //响应代码 默认403
 	ResponseHeader   string `gorm:"type:text" json:"response_header"`   //响应Header头信息（JSON）
 	ResponseContent  string `gorm:"type:text" json:"response_content"`  //响应内容
-	ContentPriority  string `gorm:"size:20" json:"content_priority"`    //内容优先级 samwaf=优先自定义模版(默认,空值等同) backend=优先后端响应
+	ContentPriority  string `gorm:"size:20" json:"content_priority"`    //内容优先级 waf_only=仅用于WAF拦截 backend=优先后端响应 samwaf=强制覆盖(历史空值等同)
 }
 
 // IsBackendContentFirst 是否为「优先后端响应」模式（空值按默认的 samwaf 处理，保证老数据行为不变）
 func (b *BlockingPage) IsBackendContentFirst() bool {
 	return b.ContentPriority == BlockingPageContentPriorityBackend
+}
+
+// IsWafOnly 是否仅用于 WAF 自身拦截（不替换后端真实返回的错误响应）
+func (b *BlockingPage) IsWafOnly() bool {
+	return b.ContentPriority == BlockingPageContentPriorityWafOnly
 }

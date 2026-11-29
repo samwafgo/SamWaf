@@ -65,3 +65,30 @@ func TestValidateUnmatchedHostPage(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeContentPriority(t *testing.T) {
+	cases := []struct {
+		name, in, blockingType, attackType, code, want string
+	}{
+		{"unmatched always samwaf", "waf_only", model.BlockingPageTypeUnmatchedHost, "", "403", model.BlockingPageContentPrioritySamwaf},
+		{"backend unavailable always samwaf", "backend", model.BlockingPageTypeBackendUnavailable, "", "503", model.BlockingPageContentPrioritySamwaf},
+		{"attack specific forces waf_only from samwaf", "samwaf", model.BlockingPageTypeOther, "cc_attack", "403", model.BlockingPageContentPriorityWafOnly},
+		{"attack specific forces waf_only from backend", "backend", model.BlockingPageTypeOther, "sql_injection", "429", model.BlockingPageContentPriorityWafOnly},
+		{"generic 403 empty defaults to waf_only", "", model.BlockingPageTypeOther, "", "403", model.BlockingPageContentPriorityWafOnly},
+		{"generic 500 empty defaults to backend", "", model.BlockingPageTypeOther, "", "500", model.BlockingPageContentPriorityBackend},
+		{"generic 403 explicit waf_only", "waf_only", model.BlockingPageTypeOther, "", "403", model.BlockingPageContentPriorityWafOnly},
+		{"generic 403 explicit backend", "backend", model.BlockingPageTypeOther, "", "403", model.BlockingPageContentPriorityBackend},
+		{"generic 403 explicit samwaf", "samwaf", model.BlockingPageTypeOther, "", "403", model.BlockingPageContentPrioritySamwaf},
+		{"invalid value on 403 falls back to waf_only", "invalid", model.BlockingPageTypeOther, "", "403", model.BlockingPageContentPriorityWafOnly},
+		{"invalid value on 404 falls back to backend", "invalid", model.BlockingPageTypeOther, "", "404", model.BlockingPageContentPriorityBackend},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := normalizeContentPriority(tc.in, tc.blockingType, tc.attackType, tc.code)
+			if got != tc.want {
+				t.Fatalf("normalizeContentPriority(%q,%q,%q,%q) = %q, want %q",
+					tc.in, tc.blockingType, tc.attackType, tc.code, got, tc.want)
+			}
+		})
+	}
+}

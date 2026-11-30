@@ -135,6 +135,26 @@ func appendTags(params []interface{}, tags []string) []interface{} {
 	return params
 }
 
+// buildAttackIPOrderBy 将前端传入的排序字段与方向经白名单映射为静态 ORDER BY 子句。
+// 直接复用 SELECT 列表的输出别名（SQLite/MySQL/PostgreSQL 均合法）并附带稳定次级排序键，
+// 非法字段一律回落默认顺序，禁止任何用户输入拼入 SQL。
+func buildAttackIPOrderBy(sortBy, sortDescending string) string {
+	dir := "DESC"
+	if strings.EqualFold(strings.TrimSpace(sortDescending), "asc") {
+		dir = "ASC"
+	}
+	switch strings.ToLower(strings.TrimSpace(sortBy)) {
+	case "deny_num":
+		return "deny_num " + dir + ", latest_time DESC, ip ASC"
+	case "first_time":
+		return "first_time " + dir + ", ip ASC"
+	case "latest_time":
+		return "latest_time " + dir + ", ip ASC"
+	default:
+		return "latest_time DESC, ip ASC"
+	}
+}
+
 // GetAttackIpListApi 访问IP列表
 func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSearch) ([]model.AttackIPTag, int64, error) {
 	var results []model.AttackIPTag
@@ -172,6 +192,7 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	}
 
 	// 完成查询的其他部分
+	orderBy := buildAttackIPOrderBy(req.SortBy, req.SortDescending)
 	query += `
 	GROUP BY
 		tenant_id,
@@ -180,7 +201,7 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	HAVING
 		SUM(CASE WHEN ` + notBenign + ` THEN cnt ELSE 0 END) > 0
 	ORDER BY
-		MAX(update_time) DESC
+		` + orderBy + `
 	LIMIT ? OFFSET ?`
 
 	// 构建查询参数：顺序必须与占位符在 SQL 里出现的先后一致

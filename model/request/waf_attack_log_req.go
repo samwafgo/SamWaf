@@ -36,8 +36,10 @@ type WafAttackLogSearch struct {
 }
 
 type WafAttackIpTagSearch struct {
-	Rule  string `json:"rule" form:"rule"`     //规则名
-	SrcIp string `json:"src_ip" form:"src_ip"` //请求IP
+	Rule           string `json:"rule" form:"rule"`                       //规则名
+	SrcIp          string `json:"src_ip" form:"src_ip"`                   //请求IP
+	SortBy         string `json:"sort_by" form:"sort_by"`                 //排序字段（白名单：deny_num/first_time/latest_time）
+	SortDescending string `json:"sort_descending" form:"sort_descending"` //排序方式（asc/desc，默认desc）
 	request.PageInfo
 }
 

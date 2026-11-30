@@ -9,15 +9,30 @@ package waf_service
 
 import (
 	"SamWaf/common/uuid"
+	"SamWaf/customtype"
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/model/common/request"
 	req "SamWaf/model/request"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 )
+
+func seedIPTagAt(t *testing.T, db *gorm.DB, ip, tag string, cnt int64, at time.Time) {
+	t.Helper()
+	b := newBase(uuid.GenUUID())
+	b.CREATE_TIME = customtype.JsonTime(at)
+	b.UPDATE_TIME = customtype.JsonTime(at)
+	must(t, db.Create(&model.IPTag{
+		BaseOrm: b,
+		IP:      ip,
+		IPTag:   tag,
+		Cnt:     cnt,
+	}).Error)
+}
 
 func seedIPTag(t *testing.T, db *gorm.DB, ip, tag string, cnt int64) {
 	t.Helper()
@@ -188,6 +203,46 @@ func runIPTagCases(t *testing.T, coredb *gorm.DB, statsdb *gorm.DB) {
 			t.Fatalf("按规则筛选结果不对: %+v", list)
 		}
 		eq64(t, "筛选后 1.1.1.1 的阻止数量", list[0].DenyNum, 3)
+	})
+
+	// —— 表头排序（#973）：三库验证 SELECT 聚合别名 ORDER BY 兼容性、tie-breaker 与非法输入回落 ——
+	t.Run("sort_orders_and_injection_fallback", func(t *testing.T) {
+		must(t, coredb.Exec("DELETE FROM ip_tags").Error)
+		base := time.Date(2026, 11, 20, 10, 0, 0, 0, time.Local)
+		// 10.1.0.1: deny=50, first=+1m, latest=+2m (另含一条更晚的 benign 标签 +90m 不应干扰排序)
+		seedIPTagAt(t, coredb, "10.1.0.1", "SQL注入", 30, base.Add(1*time.Minute))
+		seedIPTagAt(t, coredb, "10.1.0.1", "XSS跨站注入", 20, base.Add(2*time.Minute))
+		seedIPTagAt(t, coredb, "10.1.0.1", "ACME证书校验", 999, base.Add(90*time.Minute))
+		// 10.1.0.2: deny=10, first=+30m, latest=+30m
+		seedIPTagAt(t, coredb, "10.1.0.2", "SQL注入", 10, base.Add(30*time.Minute))
+		// 10.1.0.3: deny=10, first=+5m, latest=+20m（与 10.1.0.2 同 deny=10 验证 latest_time DESC 破平）
+		seedIPTagAt(t, coredb, "10.1.0.3", "SQL注入", 4, base.Add(5*time.Minute))
+		seedIPTagAt(t, coredb, "10.1.0.3", "RCE命令注入", 6, base.Add(20*time.Minute))
+
+		page := request.PageInfo{PageIndex: 1, PageSize: 10}
+		check := func(name, sortBy, sortDir string, want []string) {
+			t.Helper()
+			list, total, err := svc.GetAttackIpListApi(req.WafAttackIpTagSearch{
+				SortBy: sortBy, SortDescending: sortDir, PageInfo: page,
+			})
+			fatalIf(t, err)
+			eq64(t, name+" 总数", total, int64(len(want)))
+			got := make([]string, 0, len(list))
+			for _, it := range list {
+				got = append(got, it.IP)
+			}
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Fatalf("%s 顺序不符: got=%v, want=%v", name, got, want)
+			}
+		}
+
+		check("deny_num desc", "deny_num", "desc", []string{"10.1.0.1", "10.1.0.2", "10.1.0.3"})
+		check("deny_num asc", "deny_num", "asc", []string{"10.1.0.2", "10.1.0.3", "10.1.0.1"})
+		check("first_time asc", "first_time", "asc", []string{"10.1.0.1", "10.1.0.3", "10.1.0.2"})
+		check("first_time desc", "first_time", "desc", []string{"10.1.0.2", "10.1.0.3", "10.1.0.1"})
+		check("latest_time desc", "latest_time", "desc", []string{"10.1.0.2", "10.1.0.3", "10.1.0.1"})
+		check("latest_time asc", "latest_time", "asc", []string{"10.1.0.1", "10.1.0.3", "10.1.0.2"})
+		check("injection fallback", "deny_num DESC; DROP TABLE ip_tags --", "asc", []string{"10.1.0.2", "10.1.0.3", "10.1.0.1"})
 	})
 
 	must(t, coredb.Exec("DELETE FROM ip_tags").Error)

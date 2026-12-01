@@ -21,6 +21,34 @@ import (
 type WafFileApi struct {
 }
 
+const maxBatchDeleteFileCount = 500
+
+// getFileManageDataDir 返回文件管理根目录，供单测注入临时目录。
+var getFileManageDataDir = func() string {
+	return filepath.Join(utils.GetCurrentDir(), "data")
+}
+
+// BatchDeleteFilesReq 批量删除文件请求体
+type BatchDeleteFilesReq struct {
+	IDs []string `json:"ids" binding:"required"`
+}
+
+// BatchDeleteFileFailItem 批量删除单项失败明细
+type BatchDeleteFileFailItem struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// BatchDeleteFilesResp 批量删除文件响应体
+type BatchDeleteFilesResp struct {
+	DeletedCount int                       `json:"deleted_count"`
+	FailedCount  int                       `json:"failed_count"`
+	DeletedIDs   []string                  `json:"deleted_ids"`
+	FailedItems  []BatchDeleteFileFailItem `json:"failed_items"`
+}
+
 // FileInfo 文件信息结构体
 type FileInfo struct {
 	ID          string `json:"id"`
@@ -60,7 +88,7 @@ func loadDataFilesCache() (*dataFilesCache, bool) {
 
 // GetDataFilesApi 获取data目录下的文件列表
 func (w *WafFileApi) GetDataFilesApi(c *gin.Context) {
-	dataDir := utils.GetCurrentDir() + "/data"
+	dataDir := getFileManageDataDir()
 
 	// 检查data目录是否存在
 	if _, err := os.Stat(dataDir); os.IsNotExist(err) {
@@ -145,6 +173,48 @@ func (w *WafFileApi) GetDataFilesApi(c *gin.Context) {
 	response.OkWithDetailed(result, "获取成功", c)
 }
 
+// isPathWithinDir 判断目标路径是否严格位于允许目录之内（不允许等于目录本身或逃逸）。
+func isPathWithinDir(baseDir, targetPath string) bool {
+	cleanBase := filepath.Clean(baseDir)
+	cleanTarget := filepath.Clean(targetPath)
+	rel, err := filepath.Rel(cleanBase, cleanTarget)
+	if err != nil {
+		return false
+	}
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
+}
+
+// validateDeletableFile 校验目标文件是否允许删除、路径在 data 目录内且磁盘存在。
+func (w *WafFileApi) validateDeletableFile(dataDir string, target *FileInfo) string {
+	if !target.CanDelete || !w.canDeleteFile(target.Name, target.Path) {
+		return "该文件不允许删除"
+	}
+	if !isPathWithinDir(dataDir, target.FullPath) {
+		return "文件路径超出允许目录范围"
+	}
+	if _, err := os.Stat(target.FullPath); os.IsNotExist(err) {
+		return "文件不存在"
+	}
+	return ""
+}
+
+// removeTargetFile 执行单个文件的删除；主日志库走专用关库重建链路。
+func (w *WafFileApi) removeTargetFile(target *FileInfo) error {
+	if target.Name == "local_log.db" {
+		if err := w.deleteLogDatabase(target.FullPath); err != nil {
+			return fmt.Errorf("删除数据库文件失败: %v", err)
+		}
+		return nil
+	}
+	if err := os.Remove(target.FullPath); err != nil {
+		return fmt.Errorf("删除文件失败: %v", err)
+	}
+	return nil
+}
+
 // DeleteFileByIdApi 通过ID删除文件
 func (w *WafFileApi) DeleteFileByIdApi(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
@@ -171,9 +241,9 @@ func (w *WafFileApi) DeleteFileByIdApi(c *gin.Context) {
 
 	// 遍历文件列表找到对应ID的文件
 	var targetFileInfo *FileInfo
-	for _, fileInfo := range fileInfos {
-		if fileInfo.ID == fileID {
-			targetFileInfo = &fileInfo
+	for i := range fileInfos {
+		if fileInfos[i].ID == fileID {
+			targetFileInfo = &fileInfos[i]
 			break
 		}
 	}
@@ -184,38 +254,146 @@ func (w *WafFileApi) DeleteFileByIdApi(c *gin.Context) {
 		return
 	}
 
-	// 验证文件是否可以删除
-	if !targetFileInfo.CanDelete {
-		response.FailWithMessage("该文件不允许删除", c)
+	// 验证文件是否允许删除、路径合法且存在
+	if reason := w.validateDeletableFile(getFileManageDataDir(), targetFileInfo); reason != "" {
+		response.FailWithMessage(reason, c)
 		return
 	}
 
-	// 检查文件是否仍然存在
-	if _, err := os.Stat(targetFileInfo.FullPath); os.IsNotExist(err) {
-		response.FailWithMessage("文件不存在", c)
+	if err := w.removeTargetFile(targetFileInfo); err != nil {
+		response.FailWithMessage(err.Error(), c)
 		return
-	}
-
-	// 如果是主数据库文件，需要特殊处理
-	if targetFileInfo.Name == "local_log.db" {
-		err := w.deleteLogDatabase(targetFileInfo.FullPath)
-		if err != nil {
-			response.FailWithMessage(fmt.Sprintf("删除数据库文件失败: %v", err), c)
-			return
-		}
-	} else {
-		// 普通文件直接删除
-		err := os.Remove(targetFileInfo.FullPath)
-		if err != nil {
-			response.FailWithMessage(fmt.Sprintf("删除文件失败: %v", err), c)
-			return
-		}
 	}
 
 	// 删除缓存
 	global.GCACHE_WAFCACHE.Remove(enums.CACHE_FILE_INFO)
 
 	response.OkWithMessage(fmt.Sprintf("文件 %s 删除成功", targetFileInfo.Name), c)
+}
+
+// BatchDeleteFilesApi 按 ID 列表批量删除可删除文件（单次持锁、逐项复核、统一清缓存）。
+func (w *WafFileApi) BatchDeleteFilesApi(c *gin.Context) {
+	var req BatchDeleteFilesReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("请求参数解析失败", c)
+		return
+	}
+
+	// 清洗并去重 ID 列表，保持原顺序
+	seen := make(map[string]struct{}, len(req.IDs))
+	uniqueIDs := make([]string, 0, len(req.IDs))
+	for _, rawID := range req.IDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniqueIDs = append(uniqueIDs, id)
+	}
+
+	if len(uniqueIDs) == 0 {
+		response.FailWithMessage("文件ID列表不能为空", c)
+		return
+	}
+	if len(uniqueIDs) > maxBatchDeleteFileCount {
+		response.FailWithMessage(fmt.Sprintf("单次最多批量删除 %d 个文件", maxBatchDeleteFileCount), c)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	defer cancel()
+	release, err := wafdb.AcquireLogWrite(ctx)
+	if err != nil {
+		response.FailWithMessage("日志来源繁忙，请稍后重试", c)
+		return
+	}
+	defer release()
+
+	cached, ok := loadDataFilesCache()
+	if !ok {
+		response.FailWithMessage("文件信息不存在或已过期，请重新获取文件列表", c)
+		return
+	}
+
+	fileMap := make(map[string]FileInfo, len(cached.Files))
+	for _, f := range cached.Files {
+		fileMap[f.ID] = f
+	}
+
+	dataDir := getFileManageDataDir()
+	deletedIDs := make([]string, 0, len(uniqueIDs))
+	failedItems := make([]BatchDeleteFileFailItem, 0)
+	normalTargets := make([]FileInfo, 0, len(uniqueIDs))
+	mainLogTargets := make([]FileInfo, 0, 1)
+	shouldInvalidateCache := false
+
+	for _, id := range uniqueIDs {
+		target, exists := fileMap[id]
+		if !exists {
+			failedItems = append(failedItems, BatchDeleteFileFailItem{
+				ID:     id,
+				Reason: "未找到指定ID的文件",
+			})
+			continue
+		}
+		if reason := w.validateDeletableFile(dataDir, &target); reason != "" {
+			if reason == "文件不存在" {
+				shouldInvalidateCache = true
+			}
+			failedItems = append(failedItems, BatchDeleteFileFailItem{
+				ID:     target.ID,
+				Name:   target.Name,
+				Path:   target.Path,
+				Reason: reason,
+			})
+			continue
+		}
+		if target.Name == "local_log.db" {
+			mainLogTargets = append(mainLogTargets, target)
+		} else {
+			normalTargets = append(normalTargets, target)
+		}
+	}
+
+	orderedTargets := append(normalTargets, mainLogTargets...)
+	for i := range orderedTargets {
+		target := orderedTargets[i]
+		if err := w.removeTargetFile(&target); err != nil {
+			failedItems = append(failedItems, BatchDeleteFileFailItem{
+				ID:     target.ID,
+				Name:   target.Name,
+				Path:   target.Path,
+				Reason: err.Error(),
+			})
+			continue
+		}
+		deletedIDs = append(deletedIDs, target.ID)
+		shouldInvalidateCache = true
+	}
+
+	if shouldInvalidateCache {
+		global.GCACHE_WAFCACHE.Remove(enums.CACHE_FILE_INFO)
+	}
+
+	resp := BatchDeleteFilesResp{
+		DeletedCount: len(deletedIDs),
+		FailedCount:  len(failedItems),
+		DeletedIDs:   deletedIDs,
+		FailedItems:  failedItems,
+	}
+
+	if resp.DeletedCount == 0 {
+		response.FailWithDetailed(resp, fmt.Sprintf("批量删除失败，共 %d 个文件未删除", resp.FailedCount), c)
+		return
+	}
+	if resp.FailedCount == 0 {
+		response.OkWithDetailed(resp, fmt.Sprintf("成功删除 %d 个文件", resp.DeletedCount), c)
+		return
+	}
+	response.OkWithDetailed(resp, fmt.Sprintf("成功删除 %d 个文件，失败 %d 个", resp.DeletedCount, resp.FailedCount), c)
 }
 
 // deleteLogDatabase 删除日志数据库文件的专用方法

@@ -287,6 +287,7 @@ var (
 		"POST /api/v1/samwaf/report/create",
 		"POST /api/v1/waflog/exports",
 		"GET /api/v1/file/delete_by_id",
+		"POST /api/v1/file/batch_delete",
 		"POST /api/v1/gpt/config/save",
 		"POST /api/v1/hostconn/block",
 		"POST /api/v1/hostguard/ban/manual",

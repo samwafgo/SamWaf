@@ -14,5 +14,6 @@ func (receiver *WafFileRouter) InitWafFileRouter(group *gin.RouterGroup) {
 	{
 		router.GET("/data_files", fileApi.GetDataFilesApi)
 		router.GET("/delete_by_id", fileApi.DeleteFileByIdApi)
+		router.POST("/batch_delete", fileApi.BatchDeleteFilesApi)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"SamWaf/enums"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"github.com/gin-gonic/gin"
@@ -274,4 +275,229 @@ func setupTestDataDirForBench(b *testing.B) string {
 	}
 
 	return tempDir
+}
+
+func runBatchDeleteReq(t *testing.T, ids []string) WafFileResponse {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("is_openapi", true)
+		c.Next()
+	})
+	r.POST("/api/v1/file/batch_delete", new(WafFileApi).BatchDeleteFilesApi)
+
+	payload, err := json.Marshal(BatchDeleteFilesReq{IDs: ids})
+	if err != nil {
+		t.Fatalf("序列化请求失败: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/file/batch_delete", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("期望 HTTP 200，实际 %d，body=%s", rec.Code, rec.Body.String())
+	}
+	var body WafFileResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("解析响应失败: %v", err)
+	}
+	return body
+}
+
+// TestBatchDeleteFiles_SuccessAndCacheInvalidation 验证内存/JSON双缓存后端下批量删除、去重与缓存清理。
+func TestBatchDeleteFiles_SuccessAndCacheInvalidation(t *testing.T) {
+	stores := map[string]cache.CacheStore{
+		"内存后端":     func() cache.CacheStore { return cache.InitWafCache() }(),
+		"JSON泛型后端": cachetest.NewJSONRoundTrip(),
+	}
+	for name, store := range stores {
+		t.Run(name, func(t *testing.T) {
+			oldCache := global.GCACHE_WAFCACHE
+			global.GCACHE_WAFCACHE = store
+			t.Cleanup(func() { global.GCACHE_WAFCACHE = oldCache })
+
+			dataDir := t.TempDir()
+			oldDataDirFn := getFileManageDataDir
+			getFileManageDataDir = func() string { return dataDir }
+			t.Cleanup(func() { getFileManageDataDir = oldDataDirFn })
+
+			f1 := filepath.Join(dataDir, "local_log_202601.db")
+			f2 := filepath.Join(dataDir, "local_log_202602.db")
+			keep := filepath.Join(dataDir, "local.db")
+			for _, p := range []string{f1, f2, keep} {
+				if err := os.WriteFile(p, []byte("test"), 0644); err != nil {
+					t.Fatalf("写入测试文件失败: %v", err)
+				}
+			}
+
+			// 先走 GetDataFilesApi 写入缓存
+			gin.SetMode(gin.TestMode)
+			r := gin.New()
+			fileApi := new(WafFileApi)
+			r.GET("/api/v1/file/data_files", fileApi.GetDataFilesApi)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/file/data_files?is_force=true", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("获取列表失败: %d", rec.Code)
+			}
+
+			id1 := fileApi.generateFileID(f1)
+			id2 := fileApi.generateFileID(f2)
+			// 传入重复 ID + 空白字符串验证清洗去重
+			resp := runBatchDeleteReq(t, []string{id1, " ", id2, id1})
+			if resp.Code != response.SUCCESS {
+				t.Fatalf("期望成功，实际 code=%d msg=%s", resp.Code, resp.Msg)
+			}
+			var data BatchDeleteFilesResp
+			if err := json.Unmarshal(resp.Data, &data); err != nil {
+				t.Fatalf("解析批量响应失败: %v", err)
+			}
+			if data.DeletedCount != 2 || data.FailedCount != 0 || len(data.DeletedIDs) != 2 {
+				t.Fatalf("批量删除统计不对: %+v", data)
+			}
+			if _, err := os.Stat(f1); !os.IsNotExist(err) {
+				t.Fatalf("f1 应已被删除")
+			}
+			if _, err := os.Stat(f2); !os.IsNotExist(err) {
+				t.Fatalf("f2 应已被删除")
+			}
+			if _, err := os.Stat(keep); err != nil {
+				t.Fatalf("不可删除文件 local.db 不应受影响: %v", err)
+			}
+			if _, ok := loadDataFilesCache(); ok {
+				t.Fatalf("批量删除后应清理 CACHE_FILE_INFO 缓存")
+			}
+		})
+	}
+}
+
+// TestBatchDeleteFiles_MixedPartialAndForbidden 验证混合可删/不可删/不存在 ID 时部分成功且严格拦截不可删项。
+func TestBatchDeleteFiles_MixedPartialAndForbidden(t *testing.T) {
+	oldCache := global.GCACHE_WAFCACHE
+	store := cache.InitWafCache()
+	global.GCACHE_WAFCACHE = store
+	t.Cleanup(func() { global.GCACHE_WAFCACHE = oldCache })
+
+	dataDir := t.TempDir()
+	oldDataDirFn := getFileManageDataDir
+	getFileManageDataDir = func() string { return dataDir }
+	t.Cleanup(func() { getFileManageDataDir = oldDataDirFn })
+
+	deletable := filepath.Join(dataDir, "local_log_old.db")
+	protected := filepath.Join(dataDir, "local.db")
+	for _, p := range []string{deletable, protected} {
+		if err := os.WriteFile(p, []byte("x"), 0644); err != nil {
+			t.Fatalf("写入测试文件失败: %v", err)
+		}
+	}
+
+	fileApi := new(WafFileApi)
+	delID := fileApi.generateFileID(deletable)
+	protID := fileApi.generateFileID(protected)
+	store.SetWithTTl(enums.CACHE_FILE_INFO, dataFilesCache{
+		Files: []FileInfo{
+			{ID: delID, Name: "local_log_old.db", Path: "local_log_old.db", FullPath: deletable, CanDelete: true},
+			{ID: protID, Name: "local.db", Path: "local.db", FullPath: protected, CanDelete: false},
+		},
+		Total: 2,
+	}, 30*time.Minute)
+
+	resp := runBatchDeleteReq(t, []string{delID, protID, "missing-id"})
+	if resp.Code != response.SUCCESS {
+		t.Fatalf("部分成功应返回 SUCCESS，实际 code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	var data BatchDeleteFilesResp
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
+		t.Fatalf("解析批量响应失败: %v", err)
+	}
+	if data.DeletedCount != 1 || data.FailedCount != 2 {
+		t.Fatalf("期望删除 1 失败 2，实际: %+v", data)
+	}
+	if _, err := os.Stat(deletable); !os.IsNotExist(err) {
+		t.Fatalf("可删除文件应已删除")
+	}
+	if _, err := os.Stat(protected); err != nil {
+		t.Fatalf("不可删除文件不应被删除: %v", err)
+	}
+}
+
+// TestBatchDeleteFiles_GuardTamperedCacheAndPathTraversal 护栏测试：即使缓存标记被篡改或路径逃逸，后端二次复核必须拒绝。
+func TestBatchDeleteFiles_GuardTamperedCacheAndPathTraversal(t *testing.T) {
+	oldCache := global.GCACHE_WAFCACHE
+	store := cache.InitWafCache()
+	global.GCACHE_WAFCACHE = store
+	t.Cleanup(func() { global.GCACHE_WAFCACHE = oldCache })
+
+	rootDir := t.TempDir()
+	dataDir := filepath.Join(rootDir, "data")
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		t.Fatalf("创建 dataDir 失败: %v", err)
+	}
+	oldDataDirFn := getFileManageDataDir
+	getFileManageDataDir = func() string { return dataDir }
+	t.Cleanup(func() { getFileManageDataDir = oldDataDirFn })
+
+	protected := filepath.Join(dataDir, "local.db")
+	outside := filepath.Join(rootDir, "local_log_outside.db")
+	for _, p := range []string{protected, outside} {
+		if err := os.WriteFile(p, []byte("keep"), 0644); err != nil {
+			t.Fatalf("写入测试文件失败: %v", err)
+		}
+	}
+
+	store.SetWithTTl(enums.CACHE_FILE_INFO, dataFilesCache{
+		Files: []FileInfo{
+			// 篡改 CanDelete=true 试图删 local.db
+			{ID: "tampered-protected", Name: "local.db", Path: "local.db", FullPath: protected, CanDelete: true},
+			// 路径指向 dataDir 外部的 local_log 文件
+			{ID: "escape-outside", Name: "local_log_outside.db", Path: "../local_log_outside.db", FullPath: outside, CanDelete: true},
+		},
+		Total: 2,
+	}, 30*time.Minute)
+
+	resp := runBatchDeleteReq(t, []string{"tampered-protected", "escape-outside"})
+	if resp.Code != response.ERROR {
+		t.Fatalf("全部被安全拦截时应返回 ERROR，实际 code=%d msg=%s", resp.Code, resp.Msg)
+	}
+	if _, err := os.Stat(protected); err != nil {
+		t.Fatalf("local.db 不应被删除: %v", err)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("data 目录外文件不应被删除: %v", err)
+	}
+}
+
+// TestBatchDeleteFiles_ValidationErrors 验证空列表、超上限与缓存缺失校验。
+func TestBatchDeleteFiles_ValidationErrors(t *testing.T) {
+	oldCache := global.GCACHE_WAFCACHE
+	store := cache.InitWafCache()
+	global.GCACHE_WAFCACHE = store
+	t.Cleanup(func() { global.GCACHE_WAFCACHE = oldCache })
+
+	t.Run("空列表", func(t *testing.T) {
+		resp := runBatchDeleteReq(t, []string{})
+		if resp.Code != response.ERROR || resp.Msg != "文件ID列表不能为空" {
+			t.Fatalf("空列表校验不符: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+	})
+
+	t.Run("超过上限", func(t *testing.T) {
+		ids := make([]string, maxBatchDeleteFileCount+1)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("id-%d", i)
+		}
+		resp := runBatchDeleteReq(t, ids)
+		if resp.Code != response.ERROR {
+			t.Fatalf("超上限应返回 ERROR，实际 code=%d msg=%s", resp.Code, resp.Msg)
+		}
+	})
+
+	t.Run("缓存过期", func(t *testing.T) {
+		resp := runBatchDeleteReq(t, []string{"any-id"})
+		if resp.Code != response.ERROR || resp.Msg != "文件信息不存在或已过期，请重新获取文件列表" {
+			t.Fatalf("缓存缺失提示不符: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+	})
 }

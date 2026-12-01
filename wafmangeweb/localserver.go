@@ -289,6 +289,13 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 		router.ApiGroupApp.InitWafAIRouter(TokenOnlyRouterGroup)
 		// 运行诊断：进程内部状态与性能采样数据导出，拒绝 API Key
 		router.ApiGroupApp.InitWafDiagnosticRouter(TokenOnlyRouterGroup)
+
+		// 配置备份与一键迁移：横跨安全域与系统域，仅允许后台登录的超级管理员访问，拒绝 API Key
+		configBackupGroup := TokenOnlyRouterGroup.Group("")
+		configBackupGroup.Use(middleware.RequireRole(enums.ROLE_SUPER_ADMIN))
+		{
+			router.ApiGroupApp.InitWafConfigBackupRouter(configBackupGroup)
+		}
 	}
 
 	// 保存 gin.Engine 引用供 API 文档生成使用

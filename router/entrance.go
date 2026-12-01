@@ -79,6 +79,7 @@ type ApiGroup struct {
 	WafAIRouter
 	WafUIPreferenceRouter
 	UpgradeNoticeRouter
+	WafConfigBackupRouter
 }
 type PublicApiGroup struct {
 	LoginRouter

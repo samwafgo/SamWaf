@@ -12,6 +12,31 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_config_backup
+    version: v1.3.26
+    kind: notice
+    level: normal
+    page: /sys/ConfigBackup
+    apply:
+      type: navigate
+    zh:
+      title: 新增「配置备份」，支持加密导出 .samwafconfig 与跨设备一键导入
+      detail: >-
+        系统设置新增「配置备份」页面（仅超级管理员可通过后台登录访问，开放平台 API Key 不可调用）：
+        1. 支持按预设或自定义勾选导出网站、自定义规则、多规则 CC、黑白名单、系统参数、隧道、证书、通知与 Access 认证等 7 大组配置，整包使用备份口令经 Argon2id + AES-256-GCM 加密生成单个 .samwafconfig 文件；
+        2. 更换设备或跨数据库引擎（SQLite / MySQL / PostgreSQL）导入时提供「上传解锁 → 只读预检 → 原子导入」三步向导，自动适配目标机 user_code 与全局网站标识，并使用目标机密钥重新封装敏感字段，支持覆盖导入与合并导入两种模式；
+        3. 每次导入前自动在 data/config_backups/ 留存一份本机加密回滚快照（最多滚动保留 5 份），全部写入在单事务内完成并在提交后触发全子系统零空档热重载；
+        4. 管理端账号/2FA/会话/API Key、日志与统计库、应用管理以及 conf/config.yml 始终排除在配置备份之外；如需 100% 整机原样迁移，请先停服再将整个 SamWaf 目录拷贝到新服务器同级目录下。
+      revert: 如导入后需要恢复到导入前状态，可直接在「配置备份 → 本机回滚快照」一键回滚到自动留存的快照。
+    en:
+      title: Added Config Backup for encrypted .samwafconfig export and one-click cross-device import
+      detail: >-
+        A new Config Backup page is available under System Settings (Super Administrator browser sessions only; OpenAPI Keys are not accepted):
+        1. Export websites, custom rules, multi-rule CC, allow/block lists, system settings, tunnels, certificates, notification configs, and Access authentication across 7 groups using presets or custom module selection into a single .samwafconfig archive encrypted with Argon2id + AES-256-GCM;
+        2. Import onto a new device or across database engines (SQLite / MySQL / PostgreSQL) via a three-step wizard (Upload & Unlock, Dry-Run Preview, Atomic Import) with Replace and Merge modes, automatic user_code and global host remapping, and re-encryption of secret fields with the target instance key;
+        3. Before each import, SamWaf automatically saves a local encrypted rollback snapshot under data/config_backups/ (keeping the latest 5), executes all writes in a single transaction, and performs a zero-gap hot reload across subsystems;
+        4. Admin accounts/2FA/sessions/API keys, logs and stats databases, application management, and conf/config.yml are excluded from .samwafconfig; for a 100% full server clone, stop SamWaf and copy the entire SamWaf directory to the same path on the new server.
+      revert: To undo an import, open Config Backup -> Local Rollback Snapshots and roll back to the automatic pre-import snapshot in one click.
   - id: v1_3_26_blocking_page_waf_only
     version: v1.3.26
     kind: notice

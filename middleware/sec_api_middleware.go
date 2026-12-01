@@ -20,6 +20,9 @@ func SecApi() gin.HandlerFunc {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
 		case strings.HasPrefix(c.Request.URL.Path, "/api/v1/tunnel/tunnel/protection/"):
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+		case strings.HasSuffix(c.Request.URL.Path, "/api/v1/configbackup/inspect"),
+			strings.HasSuffix(c.Request.URL.Path, "/api/v1/configbackup/preview"):
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 33<<20)
 		}
 		bodyBytes, err := io.ReadAll(c.Request.Body)
 		if err != nil {

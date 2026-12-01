@@ -37,6 +37,9 @@ const (
 	AuditEventConfigDiagPackage    = "config_diag_package"     //运行诊断包生成下载（result 1成功 0失败）
 	AuditEventConfigReport         = "config_security_report"
 	AuditEventConfigLogExport      = "config_log_export" //日志统一导出任务与产物下载（result 1成功 0失败/被拒）
+	AuditEventConfigBackupExport   = "config_backup_export"
+	AuditEventConfigBackupImport   = "config_backup_import"
+	AuditEventConfigBackupRollback = "config_backup_rollback"
 
 	AuditEventConfigRoleDenied       = "config_role_denied"        //管理端接口角色校验未通过
 	AuditEventConfigStaticRootChange = "config_static_root_change" //网站/路径路由静态目录变更（result 1已保存 0被拒）
@@ -86,6 +89,9 @@ var auditEventCategory = map[string]string{
 	AuditEventConfigBatchTaskRun:     AuditCategoryConfig,
 	AuditEventConfigDiagPackage:      AuditCategoryConfig,
 	AuditEventConfigLogExport:        AuditCategoryConfig,
+	AuditEventConfigBackupExport:     AuditCategoryConfig,
+	AuditEventConfigBackupImport:     AuditCategoryConfig,
+	AuditEventConfigBackupRollback:   AuditCategoryConfig,
 	AuditEventConfigReport:           AuditCategoryConfig,
 	AuditEventConfigRoleDenied:       AuditCategoryConfig,
 	AuditEventConfigStaticRootChange: AuditCategoryConfig,
@@ -154,6 +160,9 @@ var AccessEventNames = map[string]string{
 	AuditEventConfigBatchTaskRun:     "批量任务执行",
 	AuditEventConfigDiagPackage:      "运行诊断包下载",
 	AuditEventConfigLogExport:        "日志统一导出",
+	AuditEventConfigBackupExport:     "配置备份导出",
+	AuditEventConfigBackupImport:     "配置备份导入",
+	AuditEventConfigBackupRollback:   "配置快照回滚",
 	AuditEventConfigReport:           "安全运营报告",
 	AuditEventConfigRoleDenied:       "角色权限拒绝",
 	AuditEventConfigStaticRootChange: "静态目录变更",

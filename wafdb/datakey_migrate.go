@@ -40,6 +40,39 @@ type secretColumnSpec struct {
 	whereArgs       []interface{}
 }
 
+// SecretColumnRule 描述一张表里采用每实例 DEK 加密落库的列（与数据迁移共用单一真源，供配置备份解密/重加密使用）。
+type SecretColumnRule struct {
+	Table           string
+	Cols            []string
+	LegacyPlaintext bool
+	FilterCol       string
+	FilterValues    []string
+}
+
+// ExportSecretColumnRules 返回全部采用每实例 DEK 加密存储的表列规则。
+func ExportSecretColumnRules() []SecretColumnRule {
+	specs := secretColumnSpecs()
+	rules := make([]SecretColumnRule, 0, len(specs)+1)
+	for _, s := range specs {
+		r := SecretColumnRule{
+			Table:           s.table,
+			Cols:            append([]string(nil), s.valCols...),
+			LegacyPlaintext: s.legacyPlaintext,
+		}
+		if s.table == "system_configs" {
+			r.FilterCol = "item"
+			r.FilterValues = model.SensitiveConfigItemList()
+		}
+		rules = append(rules, r)
+	}
+	// 安全运营报告设置也采用 wafsec.DataEncrypt 存储。
+	rules = append(rules, SecretColumnRule{
+		Table: "security_report_settings",
+		Cols:  []string{"settings_cipher"},
+	})
+	return rules
+}
+
 // secretColumnSpecs 是全部“落库敏感字段”的权威清单。新增此类字段务必在此登记，
 // 否则换密钥/迁移/回退会漏掉它。
 func secretColumnSpecs() []secretColumnSpec {

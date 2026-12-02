@@ -52,11 +52,10 @@ func InitZLog(debugEnable bool, outputFormat string) {
 			zapcore.NewCore(encoder, fileWriteSyncer, zapcore.DebugLevel),
 		}
 	} else {
+		// zapcore.InfoLevel 为门槛（包含 Info/Warn/Error/Fatal），同一 fileWriteSyncer 只挂一个 core，避免 Error/Fatal 重复落盘。
 		baseCores = []zapcore.Core{
 			zapcore.NewCore(encoder, zapcore.AddSync(os.Stdout), zapcore.InfoLevel),
 			zapcore.NewCore(encoder, fileWriteSyncer, zapcore.InfoLevel),
-			zapcore.NewCore(encoder, fileWriteSyncer, zapcore.ErrorLevel),
-			zapcore.NewCore(encoder, fileWriteSyncer, zapcore.FatalLevel),
 		}
 	}
 

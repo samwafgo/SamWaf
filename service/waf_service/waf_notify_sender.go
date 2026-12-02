@@ -206,7 +206,17 @@ func (receiver *WafNotifySenderService) sendToChannel(channel model.NotifyChanne
 	if err != nil {
 		status = 0
 		errorMsg = err.Error()
-		zlog.Error(fmt.Sprintf("发送通知失败: %v", err))
+		zlog.Error(fmt.Sprintf("发送通知失败: %v", err),
+			"channel_name", channel.Name,
+			"channel_type", channel.Type,
+			"message_type", messageType,
+			"subscription_id", subscription.Id)
+	} else {
+		zlog.Info("发送通知成功",
+			"channel_name", channel.Name,
+			"channel_type", channel.Type,
+			"message_type", messageType,
+			"subscription_id", subscription.Id)
 	}
 
 	// 记录日志
@@ -331,6 +341,19 @@ func (receiver *WafNotifySenderService) SendTestToSubscription(sub model.NotifyS
 	if err != nil {
 		status = 0
 		errorMsg = err.Error()
+		zlog.Error(fmt.Sprintf("发送通知失败: %v", err),
+			"test", true,
+			"channel_name", channel.Name,
+			"channel_type", channel.Type,
+			"message_type", sub.MessageType,
+			"subscription_id", sub.Id)
+	} else {
+		zlog.Info("发送通知成功",
+			"test", true,
+			"channel_name", channel.Name,
+			"channel_type", channel.Type,
+			"message_type", sub.MessageType,
+			"subscription_id", sub.Id)
 	}
 	if _, logErr := WafNotifyLogServiceApp.AddLogDetail(model.NotifyLog{
 		ChannelId:      channel.Id,

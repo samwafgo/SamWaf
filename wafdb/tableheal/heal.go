@@ -35,8 +35,8 @@ var (
 	SmallTableRows int64 = 100000
 	// BackfillBatch 回填每批读取的行数
 	BackfillBatch = 1000
-	// BackfillPause 回填批间让出写锁的间隔
-	BackfillPause = 10 * time.Millisecond
+	// BackfillPause 回填批间让出写锁的间隔，避免大表后台回填占满磁盘 IOPS
+	BackfillPause = 50 * time.Millisecond
 )
 
 // IndexDef 一个索引的结构化定义，按方言拼 SQL。
@@ -293,11 +293,11 @@ func RunBackfill(db *gorm.DB, label string, sp Spec) {
 
 	start := time.Now()
 	var done, lastLogged int64
-	prevLeft := total + 1
 	retries := 0
 	for {
 		// 每批都从头读：批内行已在同一事务里删除，所以不需要游标；
 		// 被跳过的行（如「正常」标签）也会被一并删除，保证读得空。
+		// 进度推进由 MergeBatch 事务内的 DELETE RowsAffected 保证，避免每批全表 COUNT(*)。
 		n, err := sp.MergeBatch(db, heal, BackfillBatch)
 		if err != nil {
 			retries++
@@ -312,28 +312,23 @@ func RunBackfill(db *gorm.DB, label string, sp Spec) {
 		if n == 0 {
 			break
 		}
-		// 每批都应让 heal 表变小；剩余行数不降说明本批没被删掉，继续只会原地打转
-		var now int64
-		if err := db.Table(heal).Count(&now).Error; err == nil {
-			if now >= prevLeft && prevLeft >= 0 {
-				fail(label, sp.Table, "backfill_no_progress", fmt.Errorf("一批处理后剩余行数未减少(%d)", now))
-				return
-			}
-			prevLeft = now
-		}
 		done += int64(n)
 		statRemaining.Store(max(total-done, 0))
 		if done-lastLogged >= backfillLogEvry {
 			lastLogged = done
 			zlog.Info("并回旧表数据进行中", "库", label, "表", sp.Table, "已处理", done, "共", total, "耗时", time.Since(start).String())
 		}
-		time.Sleep(BackfillPause)
+		if BackfillPause > 0 {
+			time.Sleep(BackfillPause)
+		}
 	}
 
-	var left int64
-	if err := db.Table(heal).Count(&left).Error; err != nil || left != 0 {
+	var one int
+	checkRes := db.Raw("SELECT 1 FROM " + dialect.Q(heal) + " LIMIT 1").Scan(&one)
+	if checkRes.Error != nil || checkRes.RowsAffected > 0 {
+		err := checkRes.Error
 		if err == nil {
-			err = fmt.Errorf("读空后仍剩 %d 行", left)
+			err = fmt.Errorf("读空后 heal 表仍有残留数据")
 		}
 		fail(label, sp.Table, "backfill_verify", err)
 		return

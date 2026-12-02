@@ -1040,14 +1040,14 @@ func (waf *WafEngine) errorResponse() func(http.ResponseWriter, *http.Request, e
 }
 func (waf *WafEngine) modifyResponse() func(*http.Response) error {
 	return func(resp *http.Response) error {
-		resp.Header.Set("X-Xss-Protection", "1; mode=block")
+		applyDefaultXSSProtectionHeader(resp.Header, global.GCONFIG_RECORD_XSS_PROTECTION_HEADER)
 		if global.GCONFIG_RECORD_HIDE_SERVER_HEADER == 1 {
 			resp.Header.Del("Server")
 			resp.Header.Del("X-Powered-By")
 		}
 		r := resp.Request
 
-		// 应用自定义响应头信息（支持多规则路径匹配）
+		// 应用自定义响应头信息（支持多规则路径匹配及设置/删除动作）
 		if wafCtx, ok := r.Context().Value("waf_context").(innerbean.WafHttpContextData); ok {
 			host := waf.rt().HostCode[wafCtx.HostCode]
 			if hostTarget, exists := waf.rt().HostTarget[host]; exists {
@@ -1058,9 +1058,7 @@ func (waf *WafEngine) modifyResponse() func(*http.Response) error {
 						clientIP = clientIP[:idx]
 					}
 					finalHeaders := waf.applyCustomResponseHeaders(customResponseHeadersConfig.Rules, r, clientIP)
-					for name, value := range finalHeaders {
-						resp.Header.Set(name, value)
-					}
+					applyCustomResponseHeaderOps(resp.Header, finalHeaders)
 				}
 			}
 		}

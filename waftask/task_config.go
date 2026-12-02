@@ -402,6 +402,17 @@ func setConfigStringValue(name string, value string, change int) {
 	case "gwaf_manage_proxy_header":
 		global.GCONFIG_MANAGE_PROXY_HEADER = value
 		break
+	case "xss_protection_header":
+		switch strings.TrimSpace(value) {
+		case "1; mode=block", "0", "off":
+			global.GCONFIG_RECORD_XSS_PROTECTION_HEADER = strings.TrimSpace(value)
+		case "":
+			global.GCONFIG_RECORD_XSS_PROTECTION_HEADER = "off"
+		default:
+			zlog.Warn("invalid xss_protection_header value, fallback to 1; mode=block", value)
+			global.GCONFIG_RECORD_XSS_PROTECTION_HEADER = "1; mode=block"
+		}
+		break
 	case "owasp_mode":
 		switch value {
 		case "On", "DetectionOnly", "Off":
@@ -856,6 +867,7 @@ func TaskLoadSetting(initLoad bool) {
 	updateConfigStringItem(initLoad, "gpt", "gpt_token", global.GCONFIG_RECORD_GPT_TOKEN, "GPT远程授权密钥", "string", "", configMap)
 	updateConfigStringItem(initLoad, "gpt", "gpt_model", global.GCONFIG_RECORD_GPT_MODEL, "GPT模型名称", "string", "", configMap)
 	updateConfigIntItem(initLoad, "security", "hide_server_header", global.GCONFIG_RECORD_HIDE_SERVER_HEADER, "是否隐藏Server响应头(1隐藏 0不隐藏)", "int", "", configMap)
+	updateConfigStringItem(initLoad, "security", "xss_protection_header", global.GCONFIG_RECORD_XSS_PROTECTION_HEADER, "默认 X-XSS-Protection 响应头策略（1; mode=block 兼容旧版默认，0 关闭浏览器XSS过滤，off 不注入并透传源站；可在站点自定义响应头中覆盖或删除）", "options", "1; mode=block|设为 1; mode=block（默认）,0|设为 0（关闭浏览器XSS过滤）,off|不注入（透传源站）", configMap)
 	updateConfigIntItem(initLoad, "security", "force_bind_2fa", global.GCONFIG_RECORD_FORCE_BIND_2FA, "是否强制绑定双因素认证(1强制 0不强制)", "options", "0|不强制,1|强制", configMap)
 	updateConfigIntItem(initLoad, "system", "fake_spider_captcha", global.GCONFIG_RECORD_FAKE_SPIDER_CAPTCHA, "伪爬虫进行图形挑战开关 0 放过 1 显示图形验证码", "int", "", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_proxy_protocol", global.GCONFIG_ENABLE_PROXY_PROTOCOL, "是否启用Proxy Protocol（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)

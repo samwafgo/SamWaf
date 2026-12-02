@@ -3,6 +3,10 @@ package api
 import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/waftask"
+	"io"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -84,4 +88,58 @@ func (w *WafDataRetentionApi) ModifyApi(c *gin.Context) {
 		return
 	}
 	response.OkWithMessage("编辑成功", c)
+}
+
+// GetStatsStatusApi 获取统计库容量、空闲可回收空间、大库告警及维护任务状态
+// @Summary      获取统计库容量与告警状态
+// @Tags         数据保留策略
+// @Produce      json
+// @Success      200  {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/stats_status [get]
+func (w *WafDataRetentionApi) GetStatsStatusApi(c *gin.Context) {
+	st, err := waftask.GetStatsDBStatus("")
+	if err != nil {
+		response.FailWithMessage("获取统计库状态失败:"+err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(st, "获取成功", c)
+}
+
+// RunCleanupApi 一键触发统计数据清理（空 table_name 执行全部已启用策略，指定表名则立即清理该表）
+// @Summary      一键触发统计数据清理
+// @Tags         数据保留策略
+// @Accept       json
+// @Produce      json
+// @Param        data  body  request.WafDataRetentionRunCleanupReq  false  "清理参数"
+// @Success      200   {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/run_cleanup [post]
+func (w *WafDataRetentionApi) RunCleanupApi(c *gin.Context) {
+	var req request.WafDataRetentionRunCleanupReq
+	if err := c.ShouldBindJSON(&req); err != nil && err != io.EOF {
+		response.FailWithMessage("解析失败", c)
+		return
+	}
+	tableName := strings.TrimSpace(req.TableName)
+	if err := waftask.StartAsyncStatsCleanup(tableName); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已启动后台清理任务", c)
+}
+
+// VacuumStatsApi 一键压缩统计库并回收磁盘空间
+// @Summary      压缩统计库并回收磁盘空间
+// @Tags         数据保留策略
+// @Produce      json
+// @Success      200  {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/vacuum [post]
+func (w *WafDataRetentionApi) VacuumStatsApi(c *gin.Context) {
+	if err := waftask.StartAsyncCompactStatsDB(); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已启动后台空间压缩任务", c)
 }

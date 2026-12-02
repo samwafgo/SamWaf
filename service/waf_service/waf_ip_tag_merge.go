@@ -1,9 +1,12 @@
 package waf_service
 
 import (
+	"SamWaf/common/uuid"
 	"SamWaf/common/zlog"
+	"SamWaf/customtype"
 	"SamWaf/global"
 	"SamWaf/model"
+	"SamWaf/model/baseorm"
 	"SamWaf/wafdb"
 	"SamWaf/wafdb/dialect"
 	"sync/atomic"
@@ -17,10 +20,18 @@ import (
 // 批太小则往返次数爆炸（千万行按 500 一批就是两万轮、六万次往返），
 // 批太大则单个事务变长，SQLite 上会把正在落库的日志顶住。
 const (
-	ipTagMergeBatch    = 1000
-	ipTagMergePause    = 10 * time.Millisecond // 每批之间让一下写锁，日志落库不至于被饿死
-	ipTagMergeLogEvery = 50000                 // 每搬这么多行报一次进度，大表上别让人以为卡死了
-	ipTagMergeSlowHint = 200000                // 超过这个量级先把预期讲清楚
+	ipTagMergeBatch         = 1000
+	ipTagMergePause         = 10 * time.Millisecond // 每批之间让一下写锁，日志落库不至于被饿死
+	ipTagMergeLogEvery      = 50000                 // 每搬这么多行报一次进度，大表上别让人以为卡死了
+	ipTagMergeSlowHint      = 200000                // 超过这个量级先把预期讲清楚
+	benignCleanedConfigItem = "ip_tag_benign_cleaned"
+)
+
+var (
+	// ipTagCleanScanBatch 存量「正常」标签按主键游标单遍扫描的每批行数。
+	ipTagCleanScanBatch = 2000
+	// ipTagCleanPause 存量「正常」标签清理批间让锁间隔，避免大库启动期打满磁盘 IOPS。
+	ipTagCleanPause = 50 * time.Millisecond
 )
 
 // MergeIPTagsInto 把另一个库里的 ip_tags 并进 target 指定的库（0=核心库，1=统计库）。
@@ -103,41 +114,153 @@ func MergeIPTagsInto(target int64) {
 	zlog.Info("IP标签合并完成", "来源", srcName, "目标", dstName, "条数", merged, "耗时", time.Since(start).String())
 }
 
+func isBenignIPTagsCleaned() bool {
+	if global.GWAF_LOCAL_DB == nil || !global.GWAF_LOCAL_DB.Migrator().HasTable(&model.SystemConfig{}) {
+		return false
+	}
+	var cfg model.SystemConfig
+	err := global.GWAF_LOCAL_DB.Model(&model.SystemConfig{}).
+		Where("item = ?", benignCleanedConfigItem).
+		First(&cfg).Error
+	return err == nil && cfg.Value == "1"
+}
+
+func markBenignIPTagsCleaned() {
+	if global.GWAF_LOCAL_DB == nil || !global.GWAF_LOCAL_DB.Migrator().HasTable(&model.SystemConfig{}) {
+		return
+	}
+	now := customtype.JsonTime(time.Now())
+	var cfg model.SystemConfig
+	err := global.GWAF_LOCAL_DB.Model(&model.SystemConfig{}).
+		Where("item = ?", benignCleanedConfigItem).
+		First(&cfg).Error
+	if err == nil {
+		_ = global.GWAF_LOCAL_DB.Model(&model.SystemConfig{}).
+			Where("id = ? AND tenant_id = ? AND user_code = ?", cfg.Id, global.GWAF_TENANT_ID, global.GWAF_USER_CODE).
+			Updates(map[string]interface{}{
+				"value":       "1",
+				"update_time": now,
+			}).Error
+		return
+	}
+	_ = global.GWAF_LOCAL_DB.Create(&model.SystemConfig{
+		BaseOrm: baseorm.BaseOrm{
+			Id:          uuid.GenUUID(),
+			USER_CODE:   global.GWAF_USER_CODE,
+			Tenant_ID:   global.GWAF_TENANT_ID,
+			CREATE_TIME: now,
+			UPDATE_TIME: now,
+		},
+		ItemClass: "database",
+		Item:      benignCleanedConfigItem,
+		Value:     "1",
+		Remarks:   "存量正常IP标签一次性清理完成标记",
+		ItemType:  "int",
+	}).Error
+}
+
 // CleanLegacyBenignIPTags 一次性清掉存量「正常」标签行（核心库与统计库都清）。
 //
-// 分层后不再为未命中规则的请求生成「正常」标签（D7）——放行数量改由 stats_ip_days 承担，
-// 那是同一份数据的重复记录，也是 ip_tags 行数的大头。存量行切换后不再更新但仍占表，
-// 这里按批删掉；必须在归属合并（MergeIPTagsInto）之前跑，否则大表用户要先把一堆
-// 马上要删的行白搬一遍。
+// 分层后不再为未命中规则的请求生成「正常」标签（D7）——放行数量改由 stats_ip_days 承担。
+// 按主键 id 游标单遍顺序扫描（O(N) 且 SQLite/MySQL/PG 通用），仅对命中批执行按主键删，
+// 批间让锁避免大库启动期打满磁盘 IOPS；完成后写入持久化标记，后续重启直接跳过。
 func CleanLegacyBenignIPTags() {
-	for _, db := range []*gorm.DB{global.GWAF_LOCAL_DB, global.GWAF_LOCAL_STATS_DB} {
-		if db == nil || !db.Migrator().HasTable(&model.IPTag{}) {
+	if isBenignIPTagsCleaned() {
+		return
+	}
+
+	type idTagRow struct {
+		Id    string `gorm:"column:id"`
+		IPTag string `gorm:"column:ip_tag"`
+	}
+
+	var dbs []*gorm.DB
+	if global.GWAF_LOCAL_DB != nil {
+		dbs = append(dbs, global.GWAF_LOCAL_DB)
+	}
+	if global.GWAF_LOCAL_STATS_DB != nil && global.GWAF_LOCAL_STATS_DB != global.GWAF_LOCAL_DB {
+		dbs = append(dbs, global.GWAF_LOCAL_STATS_DB)
+	}
+	if len(dbs) == 0 {
+		return
+	}
+
+	hadErr := false
+	tbl := dialect.Q("ip_tags")
+	for _, db := range dbs {
+		if !db.Migrator().HasTable(&model.IPTag{}) {
 			continue
 		}
-		var total int64
-		if err := db.Model(&model.IPTag{}).Where("ip_tag = ?", "正常").Count(&total).Error; err != nil || total == 0 {
+		// 轻量探针：命中首行即停，避免无 ip_tag 索引时全表 COUNT(*)
+		var probe string
+		probeRes := db.Raw("SELECT id FROM "+tbl+" WHERE ip_tag = ? LIMIT 1", "正常").Scan(&probe)
+		if probeRes.Error != nil {
+			hadErr = true
+			zlog.Warn("探测存量「正常」IP标签失败", "error", probeRes.Error.Error())
 			continue
 		}
-		zlog.Info("清理存量「正常」IP标签", "条数", total)
+		if probeRes.RowsAffected == 0 {
+			continue
+		}
+
+		zlog.Info("开始按主键游标清理存量「正常」IP标签")
 		start := time.Now()
-		var deleted int64
-		for {
-			// 分批 + 让锁：这张表可能有几百万上千万行，一口气删会把日志落库顶死（SQLite 单写者）。
-			// 各引擎的批量删法不同（PG 不认 DELETE...LIMIT），统一走方言层。
-			res := db.Exec(dialect.Get().BatchDeleteSQL("ip_tags", "ip_tag=?", ipTagMergeBatch), "正常")
-			if res.Error != nil {
-				zlog.Warn("清理「正常」IP标签失败", "已删", deleted, "error", res.Error.Error())
-				break
-			}
-			if res.RowsAffected == 0 {
-				break
-			}
-			deleted += res.RowsAffected
-			if deleted%ipTagMergeLogEvery < ipTagMergeBatch {
-				zlog.Info("清理「正常」IP标签进行中", "已删", deleted, "共", total, "耗时", time.Since(start).String())
-			}
-			time.Sleep(ipTagMergePause)
+		var scanned, deleted, lastLogged int64
+		lastID := ""
+		batchSize := ipTagCleanScanBatch
+		if batchSize <= 0 {
+			batchSize = 2000
 		}
-		zlog.Info("清理「正常」IP标签完成", "条数", deleted, "耗时", time.Since(start).String())
+
+		for {
+			var rows []idTagRow
+			var qErr error
+			if lastID == "" {
+				qErr = db.Raw("SELECT id, ip_tag FROM "+tbl+" ORDER BY id ASC LIMIT ?", batchSize).Scan(&rows).Error
+			} else {
+				qErr = db.Raw("SELECT id, ip_tag FROM "+tbl+" WHERE id > ? ORDER BY id ASC LIMIT ?", lastID, batchSize).Scan(&rows).Error
+			}
+			if qErr != nil {
+				hadErr = true
+				zlog.Warn("扫描存量「正常」IP标签失败", "已扫", scanned, "已删", deleted, "error", qErr.Error())
+				break
+			}
+			if len(rows) == 0 {
+				break
+			}
+			scanned += int64(len(rows))
+			lastID = rows[len(rows)-1].Id
+
+			benignIDs := make([]string, 0)
+			for i := range rows {
+				if rows[i].IPTag == "正常" {
+					benignIDs = append(benignIDs, rows[i].Id)
+				}
+			}
+			if len(benignIDs) > 0 {
+				res := db.Table("ip_tags").Where("id IN ?", benignIDs).Delete(&model.IPTag{})
+				if res.Error != nil {
+					hadErr = true
+					zlog.Warn("清理「正常」IP标签失败", "已扫", scanned, "已删", deleted, "error", res.Error.Error())
+					break
+				}
+				deleted += res.RowsAffected
+			}
+			if deleted-lastLogged >= ipTagMergeLogEvery {
+				lastLogged = deleted
+				zlog.Info("清理「正常」IP标签进行中", "已扫", scanned, "已删", deleted, "耗时", time.Since(start).String())
+			}
+			if len(rows) < batchSize {
+				break
+			}
+			if ipTagCleanPause > 0 {
+				time.Sleep(ipTagCleanPause)
+			}
+		}
+		zlog.Info("清理「正常」IP标签完成", "已扫", scanned, "已删", deleted, "耗时", time.Since(start).String())
+	}
+
+	if !hadErr {
+		markBenignIPTagsCleaned()
 	}
 }

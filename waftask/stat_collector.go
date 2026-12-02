@@ -18,7 +18,13 @@ import (
 // ipTagWarnInterval 同类写入失败的告警间隔：这条路径每个批次都会走，不限流会刷屏。
 const ipTagWarnInterval = 10 * time.Minute
 
-var lastIPTagWarn atomic.Int64
+// siteHourCleanInterval 过期小时统计清理节流间隔：无需每 100ms 日志批次都扫删一次。
+const siteHourCleanInterval = 10 * time.Minute
+
+var (
+	lastIPTagWarn     atomic.Int64
+	lastSiteHourClean atomic.Int64
+)
 
 func warnIPTagUpsert(err error, n int) {
 	now := time.Now().UnixNano()
@@ -211,138 +217,242 @@ func CollectStatsFromLogs(logs []*innerbean.WebLog) {
 
 	now := customtype.JsonTime(time.Now())
 
-	// 1) 主机日聚合 增量
-	hostUpdateCount := 0
-	hostInsertCount := 0
-	for k, delta := range hostAgg {
-		tx := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).
-			Where("tenant_id = ? and user_code = ? and host_code = ? and type = ? and day = ?",
-				k.TenantId, k.UserCode, k.HostCode, k.Action, k.Day).
-			Updates(map[string]interface{}{
-				"Count":       gorm.Expr("Count + ?", delta),
-				"UPDATE_TIME": now,
-			})
-		if tx.Error != nil {
-			zlog.Debug("主机聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode, "动作", k.Action)
-			continue
-		}
-		if tx.RowsAffected == 0 {
-			// 创建新行
-			err := global.GWAF_LOCAL_STATS_DB.Create(&model.StatsDay{
-				BaseOrm: baseorm.BaseOrm{
-					Id:          uuid.GenUUID(),
-					USER_CODE:   k.UserCode,
-					Tenant_ID:   k.TenantId,
-					CREATE_TIME: now,
-					UPDATE_TIME: now,
-				},
-				HostCode: k.HostCode,
-				Day:      k.Day,
-				Host:     k.Host,
-				Type:     k.Action,
-				Count:    delta,
-			}).Error
-			if err != nil {
-				zlog.Debug("主机聚合插入失败", "错误", err.Error(), "主机", k.HostCode, "动作", k.Action)
-			} else {
-				hostInsertCount++
-			}
-		} else {
-			hostUpdateCount++
-		}
-	}
-	zlog.Debug("主机聚合处理完成", "更新记录数", hostUpdateCount, "插入记录数", hostInsertCount)
+	// 将同一批次对统计库 5 张汇总表的写入合并进单个事务，避免逐条 autocommit 引发大量 WAL 刷盘与随机写。
+	hostUpdateCount, hostInsertCount := 0, 0
+	ipUpdateCount, ipInsertCount := 0, 0
+	cityUpdateCount, cityInsertCount := 0, 0
+	siteDayUpdateCount, siteDayInsertCount := 0, 0
+	siteHourUpdateCount, siteHourInsertCount := 0, 0
 
-	// 2) IP日聚合 增量
-	ipUpdateCount := 0
-	ipInsertCount := 0
-	for k, delta := range ipAgg {
-		tx := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
-			Where("tenant_id = ? and user_code = ? and host_code = ? and ip = ? and type = ? and day = ?",
-				k.TenantId, k.UserCode, k.HostCode, k.IP, k.Action, k.Day).
-			Updates(map[string]interface{}{
-				"Count":       gorm.Expr("Count + ?", delta),
-				"UPDATE_TIME": now,
-			})
-		if tx.Error != nil {
-			zlog.Debug("IP聚合更新失败", "错误", tx.Error.Error(), "IP", k.IP, "动作", k.Action)
-			continue
-		}
-		if tx.RowsAffected == 0 {
-			err := global.GWAF_LOCAL_STATS_DB.Create(&model.StatsIPDay{
-				BaseOrm: baseorm.BaseOrm{
-					Id:          uuid.GenUUID(),
-					USER_CODE:   k.UserCode,
-					Tenant_ID:   k.TenantId,
-					CREATE_TIME: now,
-					UPDATE_TIME: now,
-				},
-				HostCode: k.HostCode,
-				Day:      k.Day,
-				Host:     k.Host,
-				Type:     k.Action,
-				Count:    delta,
-				IP:       k.IP,
-			}).Error
-			if err != nil {
-				zlog.Debug("IP聚合插入失败", "错误", err.Error(), "IP", k.IP, "动作", k.Action)
-			} else {
-				ipInsertCount++
+	statsTxErr := global.GWAF_LOCAL_STATS_DB.Transaction(func(statsDB *gorm.DB) error {
+		// 1) 主机日聚合 增量
+		for k, delta := range hostAgg {
+			tx := statsDB.Model(&model.StatsDay{}).
+				Where("tenant_id = ? and user_code = ? and host_code = ? and type = ? and day = ?",
+					k.TenantId, k.UserCode, k.HostCode, k.Action, k.Day).
+				Updates(map[string]interface{}{
+					"Count":       gorm.Expr("Count + ?", delta),
+					"UPDATE_TIME": now,
+				})
+			if tx.Error != nil {
+				zlog.Debug("主机聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode, "动作", k.Action)
+				continue
 			}
-		} else {
-			ipUpdateCount++
-		}
-	}
-	zlog.Debug("IP聚合处理完成", "更新记录数", ipUpdateCount, "插入记录数", ipInsertCount)
-
-	// 3) 城市日聚合 增量
-	cityUpdateCount := 0
-	cityInsertCount := 0
-	for k, delta := range cityAgg {
-		tx := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPCityDay{}).
-			Where("tenant_id = ? and user_code = ? and host_code = ? and country = ? and province = ? and city = ? and type = ? and day = ?",
-				k.TenantId, k.UserCode, k.HostCode, k.Country, k.Province, k.City, k.Action, k.Day).
-			Updates(map[string]interface{}{
-				"Count":       gorm.Expr("Count + ?", delta),
-				"UPDATE_TIME": now,
-			})
-		if tx.Error != nil {
-			zlog.Debug("城市聚合更新失败", "错误", tx.Error.Error(), "城市", k.City, "动作", k.Action)
-			continue
-		}
-		if tx.RowsAffected == 0 {
-			err := global.GWAF_LOCAL_STATS_DB.Create(&model.StatsIPCityDay{
-				BaseOrm: baseorm.BaseOrm{
-					Id:          uuid.GenUUID(),
-					USER_CODE:   k.UserCode,
-					Tenant_ID:   k.TenantId,
-					CREATE_TIME: now,
-					UPDATE_TIME: now,
-				},
-				HostCode: k.HostCode,
-				Day:      k.Day,
-				Host:     k.Host,
-				Type:     k.Action,
-				Count:    delta,
-				Country:  k.Country,
-				Province: k.Province,
-				City:     k.City,
-			}).Error
-			if err != nil {
-				zlog.Debug("城市聚合插入失败", "错误", err.Error(), "城市", k.City, "动作", k.Action)
+			if tx.RowsAffected == 0 {
+				err := statsDB.Create(&model.StatsDay{
+					BaseOrm: baseorm.BaseOrm{
+						Id:          uuid.GenUUID(),
+						USER_CODE:   k.UserCode,
+						Tenant_ID:   k.TenantId,
+						CREATE_TIME: now,
+						UPDATE_TIME: now,
+					},
+					HostCode: k.HostCode,
+					Day:      k.Day,
+					Host:     k.Host,
+					Type:     k.Action,
+					Count:    delta,
+				}).Error
+				if err != nil {
+					zlog.Debug("主机聚合插入失败", "错误", err.Error(), "主机", k.HostCode, "动作", k.Action)
+				} else {
+					hostInsertCount++
+				}
 			} else {
-				cityInsertCount++
+				hostUpdateCount++
 			}
-		} else {
-			cityUpdateCount++
 		}
-	}
-	zlog.Debug("城市聚合处理完成", "更新记录数", cityUpdateCount, "插入记录数", cityInsertCount)
 
-	// 4) IPTag 增量（根据配置选择数据库）
-	// 走唯一索引 uni_iptags_full 的 upsert：原来每个标签先 UPDATE 再按 RowsAffected 补 INSERT，
-	// 一批里有多少个 IP 就是多少次往返；改成整批一条语句后往返固定为一次。
-	ipTagDB := global.GetIPTagDB() // 使用封装方法获取数据库连接
+		// 2) IP日聚合 增量
+		for k, delta := range ipAgg {
+			tx := statsDB.Model(&model.StatsIPDay{}).
+				Where("tenant_id = ? and user_code = ? and host_code = ? and ip = ? and type = ? and day = ?",
+					k.TenantId, k.UserCode, k.HostCode, k.IP, k.Action, k.Day).
+				Updates(map[string]interface{}{
+					"Count":       gorm.Expr("Count + ?", delta),
+					"UPDATE_TIME": now,
+				})
+			if tx.Error != nil {
+				zlog.Debug("IP聚合更新失败", "错误", tx.Error.Error(), "IP", k.IP, "动作", k.Action)
+				continue
+			}
+			if tx.RowsAffected == 0 {
+				err := statsDB.Create(&model.StatsIPDay{
+					BaseOrm: baseorm.BaseOrm{
+						Id:          uuid.GenUUID(),
+						USER_CODE:   k.UserCode,
+						Tenant_ID:   k.TenantId,
+						CREATE_TIME: now,
+						UPDATE_TIME: now,
+					},
+					HostCode: k.HostCode,
+					Day:      k.Day,
+					Host:     k.Host,
+					Type:     k.Action,
+					Count:    delta,
+					IP:       k.IP,
+				}).Error
+				if err != nil {
+					zlog.Debug("IP聚合插入失败", "错误", err.Error(), "IP", k.IP, "动作", k.Action)
+				} else {
+					ipInsertCount++
+				}
+			} else {
+				ipUpdateCount++
+			}
+		}
+
+		// 3) 城市日聚合 增量
+		for k, delta := range cityAgg {
+			tx := statsDB.Model(&model.StatsIPCityDay{}).
+				Where("tenant_id = ? and user_code = ? and host_code = ? and country = ? and province = ? and city = ? and type = ? and day = ?",
+					k.TenantId, k.UserCode, k.HostCode, k.Country, k.Province, k.City, k.Action, k.Day).
+				Updates(map[string]interface{}{
+					"Count":       gorm.Expr("Count + ?", delta),
+					"UPDATE_TIME": now,
+				})
+			if tx.Error != nil {
+				zlog.Debug("城市聚合更新失败", "错误", tx.Error.Error(), "城市", k.City, "动作", k.Action)
+				continue
+			}
+			if tx.RowsAffected == 0 {
+				err := statsDB.Create(&model.StatsIPCityDay{
+					BaseOrm: baseorm.BaseOrm{
+						Id:          uuid.GenUUID(),
+						USER_CODE:   k.UserCode,
+						Tenant_ID:   k.TenantId,
+						CREATE_TIME: now,
+						UPDATE_TIME: now,
+					},
+					HostCode: k.HostCode,
+					Day:      k.Day,
+					Host:     k.Host,
+					Type:     k.Action,
+					Count:    delta,
+					Country:  k.Country,
+					Province: k.Province,
+					City:     k.City,
+				}).Error
+				if err != nil {
+					zlog.Debug("城市聚合插入失败", "错误", err.Error(), "城市", k.City, "动作", k.Action)
+				} else {
+					cityInsertCount++
+				}
+			} else {
+				cityUpdateCount++
+			}
+		}
+
+		// 5) 站点天级聚合 增量
+		for k, v := range siteDayAgg {
+			if k.HostCode == "" {
+				continue
+			}
+			tx := statsDB.Model(&model.StatsSiteDay{}).
+				Where("tenant_id = ? and user_code = ? and host_code = ? and day = ?",
+					k.TenantId, k.UserCode, k.HostCode, k.Day).
+				Updates(map[string]interface{}{
+					"total_count":      gorm.Expr("total_count + ?", v.TotalCount),
+					"attack_count":     gorm.Expr("attack_count + ?", v.AttackCount),
+					"normal_count":     gorm.Expr("normal_count + ?", v.NormalCount),
+					"total_time_spent": gorm.Expr("total_time_spent + ?", v.TotalTimeSpent),
+					"update_time":      now,
+				})
+			if tx.Error != nil {
+				zlog.Debug("站点天聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode)
+				continue
+			}
+			if tx.RowsAffected == 0 {
+				err := statsDB.Create(&model.StatsSiteDay{
+					BaseOrm: baseorm.BaseOrm{
+						Id:          uuid.GenUUID(),
+						USER_CODE:   k.UserCode,
+						Tenant_ID:   k.TenantId,
+						CREATE_TIME: now,
+						UPDATE_TIME: now,
+					},
+					HostCode:       k.HostCode,
+					Day:            k.Day,
+					Host:           k.Host,
+					TotalCount:     v.TotalCount,
+					AttackCount:    v.AttackCount,
+					NormalCount:    v.NormalCount,
+					TotalTimeSpent: v.TotalTimeSpent,
+				}).Error
+				if err != nil {
+					zlog.Debug("站点天聚合插入失败", "错误", err.Error(), "主机", k.HostCode)
+				} else {
+					siteDayInsertCount++
+				}
+			} else {
+				siteDayUpdateCount++
+			}
+		}
+
+		// 6) 站点小时级聚合 增量
+		for k, v := range siteHourAgg {
+			if k.HostCode == "" {
+				continue
+			}
+			tx := statsDB.Model(&model.StatsSiteHour{}).
+				Where("tenant_id = ? and user_code = ? and host_code = ? and hour_time = ?",
+					k.TenantId, k.UserCode, k.HostCode, k.HourTime).
+				Updates(map[string]interface{}{
+					"total_count":      gorm.Expr("total_count + ?", v.TotalCount),
+					"attack_count":     gorm.Expr("attack_count + ?", v.AttackCount),
+					"normal_count":     gorm.Expr("normal_count + ?", v.NormalCount),
+					"total_time_spent": gorm.Expr("total_time_spent + ?", v.TotalTimeSpent),
+					"update_time":      now,
+				})
+			if tx.Error != nil {
+				zlog.Debug("站点小时聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode)
+				continue
+			}
+			if tx.RowsAffected == 0 {
+				err := statsDB.Create(&model.StatsSiteHour{
+					BaseOrm: baseorm.BaseOrm{
+						Id:          uuid.GenUUID(),
+						USER_CODE:   k.UserCode,
+						Tenant_ID:   k.TenantId,
+						CREATE_TIME: now,
+						UPDATE_TIME: now,
+					},
+					HostCode:       k.HostCode,
+					HourTime:       k.HourTime,
+					Host:           k.Host,
+					TotalCount:     v.TotalCount,
+					AttackCount:    v.AttackCount,
+					NormalCount:    v.NormalCount,
+					TotalTimeSpent: v.TotalTimeSpent,
+				}).Error
+				if err != nil {
+					zlog.Debug("站点小时聚合插入失败", "错误", err.Error(), "主机", k.HostCode)
+				} else {
+					siteHourInsertCount++
+				}
+			} else {
+				siteHourUpdateCount++
+			}
+		}
+
+		// 节流清理超过 3 天的小时级数据（每 10 分钟最多执行一次）
+		nowNano := time.Now().UnixNano()
+		prevClean := lastSiteHourClean.Load()
+		if nowNano-prevClean >= int64(siteHourCleanInterval) && lastSiteHourClean.CompareAndSwap(prevClean, nowNano) {
+			expireTs := time.Now().Add(-72 * time.Hour).Unix()
+			if err := statsDB.Where("hour_time < ?", expireTs).Delete(&model.StatsSiteHour{}).Error; err != nil {
+				zlog.Debug("清理过期小时统计失败", "错误", err.Error())
+			}
+		}
+		return nil
+	})
+	if statsTxErr != nil {
+		zlog.Warn("统计收集器事务提交失败", "错误", statsTxErr.Error())
+	}
+
+	// 4) IPTag 增量（根据配置选择数据库，独立于上述统计库事务避免跨库嵌套）
+	// 走唯一索引 uni_iptags_full 的 upsert：整批一条语句。
+	ipTagDB := global.GetIPTagDB()
 	if len(ipTagAgg) > 0 {
 		rows := make([]model.IPTag, 0, len(ipTagAgg))
 		for k, delta := range ipTagAgg {
@@ -365,112 +475,6 @@ func CollectStatsFromLogs(logs []*innerbean.WebLog) {
 		} else {
 			zlog.Debug("IP标签处理完成", "条数", len(rows))
 		}
-	}
-
-	// 5) 站点天级聚合 增量
-	siteDayUpdateCount := 0
-	siteDayInsertCount := 0
-	for k, v := range siteDayAgg {
-		if k.HostCode == "" {
-			continue
-		}
-		tx := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteDay{}).
-			Where("tenant_id = ? and user_code = ? and host_code = ? and day = ?",
-				k.TenantId, k.UserCode, k.HostCode, k.Day).
-			Updates(map[string]interface{}{
-				"total_count":      gorm.Expr("total_count + ?", v.TotalCount),
-				"attack_count":     gorm.Expr("attack_count + ?", v.AttackCount),
-				"normal_count":     gorm.Expr("normal_count + ?", v.NormalCount),
-				"total_time_spent": gorm.Expr("total_time_spent + ?", v.TotalTimeSpent),
-				"update_time":      now,
-			})
-		if tx.Error != nil {
-			zlog.Debug("站点天聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode)
-			continue
-		}
-		if tx.RowsAffected == 0 {
-			err := global.GWAF_LOCAL_STATS_DB.Create(&model.StatsSiteDay{
-				BaseOrm: baseorm.BaseOrm{
-					Id:          uuid.GenUUID(),
-					USER_CODE:   k.UserCode,
-					Tenant_ID:   k.TenantId,
-					CREATE_TIME: now,
-					UPDATE_TIME: now,
-				},
-				HostCode:       k.HostCode,
-				Day:            k.Day,
-				Host:           k.Host,
-				TotalCount:     v.TotalCount,
-				AttackCount:    v.AttackCount,
-				NormalCount:    v.NormalCount,
-				TotalTimeSpent: v.TotalTimeSpent,
-			}).Error
-			if err != nil {
-				zlog.Debug("站点天聚合插入失败", "错误", err.Error(), "主机", k.HostCode)
-			} else {
-				siteDayInsertCount++
-			}
-		} else {
-			siteDayUpdateCount++
-		}
-	}
-	zlog.Debug("站点天聚合处理完成", "更新记录数", siteDayUpdateCount, "插入记录数", siteDayInsertCount)
-
-	// 6) 站点小时级聚合 增量
-	siteHourUpdateCount := 0
-	siteHourInsertCount := 0
-	for k, v := range siteHourAgg {
-		if k.HostCode == "" {
-			continue
-		}
-		tx := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteHour{}).
-			Where("tenant_id = ? and user_code = ? and host_code = ? and hour_time = ?",
-				k.TenantId, k.UserCode, k.HostCode, k.HourTime).
-			Updates(map[string]interface{}{
-				"total_count":      gorm.Expr("total_count + ?", v.TotalCount),
-				"attack_count":     gorm.Expr("attack_count + ?", v.AttackCount),
-				"normal_count":     gorm.Expr("normal_count + ?", v.NormalCount),
-				"total_time_spent": gorm.Expr("total_time_spent + ?", v.TotalTimeSpent),
-				"update_time":      now,
-			})
-		if tx.Error != nil {
-			zlog.Debug("站点小时聚合更新失败", "错误", tx.Error.Error(), "主机", k.HostCode)
-			continue
-		}
-		if tx.RowsAffected == 0 {
-			err := global.GWAF_LOCAL_STATS_DB.Create(&model.StatsSiteHour{
-				BaseOrm: baseorm.BaseOrm{
-					Id:          uuid.GenUUID(),
-					USER_CODE:   k.UserCode,
-					Tenant_ID:   k.TenantId,
-					CREATE_TIME: now,
-					UPDATE_TIME: now,
-				},
-				HostCode:       k.HostCode,
-				HourTime:       k.HourTime,
-				Host:           k.Host,
-				TotalCount:     v.TotalCount,
-				AttackCount:    v.AttackCount,
-				NormalCount:    v.NormalCount,
-				TotalTimeSpent: v.TotalTimeSpent,
-			}).Error
-			if err != nil {
-				zlog.Debug("站点小时聚合插入失败", "错误", err.Error(), "主机", k.HostCode)
-			} else {
-				siteHourInsertCount++
-			}
-		} else {
-			siteHourUpdateCount++
-		}
-	}
-	zlog.Debug("站点小时聚合处理完成", "更新记录数", siteHourUpdateCount, "插入记录数", siteHourInsertCount)
-
-	// 自动清理超过3天的小时级数据
-	expireTs := time.Now().Add(-72 * time.Hour).Unix()
-	if err := global.GWAF_LOCAL_STATS_DB.
-		Where("hour_time < ?", expireTs).
-		Delete(&model.StatsSiteHour{}).Error; err != nil {
-		zlog.Debug("清理过期小时统计失败", "错误", err.Error())
 	}
 
 	// 总结统计信息

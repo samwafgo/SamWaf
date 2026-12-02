@@ -17,3 +17,7 @@ type WafDataRetentionDetailReq struct {
 type WafDataRetentionSearchReq struct {
 	request.PageInfo
 }
+
+type WafDataRetentionRunCleanupReq struct {
+	TableName string `json:"table_name" form:"table_name"`
+}

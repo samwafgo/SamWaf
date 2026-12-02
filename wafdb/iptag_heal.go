@@ -5,6 +5,7 @@ import (
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/wafdb/tableheal"
+	"fmt"
 	"sync/atomic"
 
 	"gorm.io/gorm"
@@ -71,7 +72,14 @@ func mergeIPTagsBatch(db *gorm.DB, heal string, limit int) (int, error) {
 		if err := UpsertIPTags(tx, keep); err != nil {
 			return err
 		}
-		return tx.Table(heal).Where("id IN ?", ids).Delete(&model.IPTag{}).Error
+		res := tx.Table(heal).Where("id IN ?", ids).Delete(&model.IPTag{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return fmt.Errorf("heal 表批删未生效(0 行)")
+		}
+		return nil
 	})
 	return n, err
 }

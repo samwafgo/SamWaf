@@ -51,7 +51,7 @@ jobs:
           # "先升正式版、再升测试版" 连续推着升级，导致测不到本次构建的代码。
           # 注意：beta 也是以正式 release 发布的(goreleaser prerelease:false)，
           # 所以 /releases/latest 拿到的就是 releases 页面顶部那个 tag。
-          LATEST=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+          LATEST=$(curl -sSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/samwafgo/SamWaf/releases/latest | jq -r '.tag_name // empty') || true
           # 兜底1：本地 git tag（checkout 已 fetch-depth:0）
           if [ -z "$LATEST" ]; then LATEST=$(git describe --tags --abbrev=0 2>/dev/null || true); fi
@@ -64,8 +64,8 @@ jobs:
       - name: Download SamWafWeb
         run: bash .github/scripts/fetch_web_dist.sh
 
-      - name: Go mod tidy
-        run: go mod tidy
+      - name: Go mod download
+        run: go mod download
 
       - name: Build Linux binary
         env:
@@ -157,7 +157,7 @@ jobs:
 
       - name: Install dependencies for Windows cross-compilation
         timeout-minutes: 15
-        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64
 
       - name: Resolve version (align with latest GitHub Release)
         id: ver
@@ -165,7 +165,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 同 Linux 任务：版本号对齐 GitHub Releases 上的最新版本，避免连续升级
-          LATEST=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+          LATEST=$(curl -sSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/samwafgo/SamWaf/releases/latest | jq -r '.tag_name // empty') || true
           if [ -z "$LATEST" ]; then LATEST=$(git describe --tags --abbrev=0 2>/dev/null || true); fi
           if [ -z "$LATEST" ]; then LATEST="v1.0.0"; fi
@@ -175,8 +175,8 @@ jobs:
       - name: Download SamWafWeb
         run: bash .github/scripts/fetch_web_dist.sh
 
-      - name: Go mod tidy
-        run: go mod tidy
+      - name: Go mod download
+        run: go mod download
 
       - name: Build Windows binary
         env:

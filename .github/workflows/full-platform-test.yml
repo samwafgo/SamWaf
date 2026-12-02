@@ -13,10 +13,6 @@ on:
         description: '编译并冒烟测试 Win7/Win2008R2 专用版'
         type: boolean
         default: true
-  # 临时触发器：分支首验用，验证通过后删除
-  push:
-    branches:
-      - ci_fullplatform_test
 
 permissions:
   contents: read
@@ -42,7 +38,7 @@ jobs:
 
       - name: Install dependencies for cross-compilation
         timeout-minutes: 15
-        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 gcc-aarch64-linux-gnu g++-aarch64-linux-gnu build-essential musl-tools
+        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-aarch64-linux-gnu g++-aarch64-linux-gnu build-essential musl-tools
 
       - name: Run GoReleaser (build only, snapshot)
         uses: goreleaser/goreleaser-action@v4
@@ -287,7 +283,7 @@ jobs:
           # 版本号对齐 GitHub Releases 上的最新版本：避免测试者下载后被
           # "先升正式版、再升测试版"连续推着升级（旧值 citest-<run_number> 还不是合法 semver，
           # 会被 semver.Compare 当成最小版本，必定触发升级）。
-          CURRENT_TAG=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+          CURRENT_TAG=$(curl -sSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/samwafgo/SamWaf/releases/latest | jq -r '.tag_name // empty') || true
           if [ -z "$CURRENT_TAG" ]; then CURRENT_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true); fi
           if [ -z "$CURRENT_TAG" ]; then CURRENT_TAG="v1.0.0"; fi
@@ -389,7 +385,7 @@ jobs:
 
       - name: Install dependencies for Windows cross-compilation
         timeout-minutes: 15
-        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 build-essential
+        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 build-essential
 
       - name: Download SamWafWeb
         run: bash .github/scripts/fetch_web_dist.sh
@@ -415,7 +411,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 同 macOS 任务：版本号对齐线上最新发布版本，版本名带 citest- 测试标记
-          CURRENT_TAG=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+          CURRENT_TAG=$(curl -sSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/samwafgo/SamWaf/releases/latest | jq -r '.tag_name // empty') || true
           if [ -z "$CURRENT_TAG" ]; then CURRENT_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true); fi
           if [ -z "$CURRENT_TAG" ]; then CURRENT_TAG="v1.0.0"; fi

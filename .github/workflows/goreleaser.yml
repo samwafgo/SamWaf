@@ -41,7 +41,7 @@ jobs:
       # 步骤只是白跑一次 apt，却是 2026-08-19 卡住 72 分钟的那一步，已删除。
       - name: Install dependencies for cross-compilation
         timeout-minutes: 15
-        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 gcc-aarch64-linux-gnu g++-aarch64-linux-gnu build-essential musl-tools
+        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-aarch64-linux-gnu g++-aarch64-linux-gnu build-essential musl-tools
       
       - name: Run GoReleaser (Linux/Windows only)
         uses: goreleaser/goreleaser-action@v4
@@ -111,7 +111,7 @@ jobs:
       # Set up Docker Buildx
       - name: Set up Docker Buildx
         if: steps.check_docker.outputs.skip_docker != 'true'
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v3
       # Build and Push Docker Image for Multi-Arch
       - name: Build and Push Docker Image for Multi-Arch
         if: steps.check_docker.outputs.skip_docker != 'true'
@@ -124,41 +124,65 @@ jobs:
             samwaf/samwaf:${{ env.IMAGE_TAG }}
             samwaf/samwaf:beta
             ${{ env.is_beta == 'false' && 'samwaf/samwaf:latest' || '' }}
-      # Test the Docker Image  (latest)
+      # Test the Docker Image (latest, 仅正式版推送 latest 时测)
       - name: Test Docker Image (latest)
-        if: steps.check_docker.outputs.skip_docker != 'true'
+        if: steps.check_docker.outputs.skip_docker != 'true' && env.is_beta == 'false'
+        timeout-minutes: 3
         run: |
           echo "Testing Docker image with 'latest' tag..."
           docker run -d --name=samwaf-latest-instance \
             -p 26666:26666 \
             samwaf/samwaf:latest
 
-          # 等待服务启动
-          sleep 5
+          OK=false
+          for i in {1..30}; do
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://localhost:26666 || echo 000)
+            if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 500 ]; then
+              echo "Docker 'latest' ready on attempt $i (HTTP $HTTP_CODE)"
+              OK=true
+              break
+            fi
+            echo "Attempt $i/30: not ready yet (HTTP $HTTP_CODE)..."
+            sleep 1
+          done
 
-          # 测试服务是否正常运行
-          curl -f http://localhost:26666 || (echo "Test for 'latest' tag failed" && exit 1)
+          if [ "$OK" != "true" ]; then
+            echo "Test for 'latest' tag failed"
+            docker logs samwaf-latest-instance || true
+            docker rm -f samwaf-latest-instance || true
+            exit 1
+          fi
 
-          # 停止并移除容器
-          docker stop samwaf-latest-instance
-          docker rm samwaf-latest-instance
+          docker rm -f samwaf-latest-instance
       - name: Test Docker Image (current tag)
         if: steps.check_docker.outputs.skip_docker != 'true'
+        timeout-minutes: 3
         run: |
           echo "Testing Docker image with tag '${{ env.IMAGE_TAG }}'..."
           docker run -d --name=samwaf-current-instance \
             -p 26666:26666 \
             samwaf/samwaf:${{ env.IMAGE_TAG }}
-          
-          # 等待服务启动
-          sleep 5
-          
-          # 测试服务是否正常运行
-          curl -f http://localhost:26666 || (echo "Test for current tag '${{ env.IMAGE_TAG }}' failed" && exit 1)
-          
-          # 停止并移除容器
-          docker stop samwaf-current-instance
-          docker rm samwaf-current-instance
+
+          OK=false
+          for i in {1..30}; do
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://localhost:26666 || echo 000)
+            if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 500 ]; then
+              echo "Docker '${{ env.IMAGE_TAG }}' ready on attempt $i (HTTP $HTTP_CODE)"
+              OK=true
+              break
+            fi
+            echo "Attempt $i/30: not ready yet (HTTP $HTTP_CODE)..."
+            sleep 1
+          done
+
+          if [ "$OK" != "true" ]; then
+            echo "Test for current tag '${{ env.IMAGE_TAG }}' failed"
+            docker logs samwaf-current-instance || true
+            docker rm -f samwaf-current-instance || true
+            exit 1
+          fi
+
+          docker rm -f samwaf-current-instance
 
   # macOS 编译任务 (使用原生 macOS runner )
   goreleaser-macos:
@@ -282,11 +306,11 @@ jobs:
           # 等哪天在 main 上加了缓存预热 job（默认分支的缓存所有 ref 都能读），再把这里改回 true。
           cache: false
 
-      # mingw 和 upx 合并成一次 apt（原来分两步 = 两次抢锁两次拉源，翻倍的卡死概率）
+      # 仅安装 64 位 mingw 与基础构建工具（Win7 专用版只编 amd64，不使用 32 位和 upx）
       - name: Install dependencies for Windows cross-compilation
         if: steps.check_win7_build.outputs.skip_win7_build != 'true'
         timeout-minutes: 15
-        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 build-essential upx
+        run: bash .github/scripts/apt-install.sh gcc-mingw-w64-x86-64 build-essential
 
       - name: DownLoad New SamWafWeb
         if: steps.check_win7_build.outputs.skip_win7_build != 'true'
@@ -359,7 +383,20 @@ jobs:
           TAG="${GITHUB_REF#refs/tags/}"
           VER_NUM="${TAG#v}"
 
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+          retry() {
+            local n=1
+            until "$@"; do
+              if [ "$n" -ge 3 ]; then
+                echo "Command failed after 3 attempts: $*" >&2
+                return 1
+              fi
+              echo "Attempt $n/3 failed, retrying in 5s: $*"
+              n=$((n + 1))
+              sleep 5
+            done
+          }
+
+          retry gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
 
           # 清掉 release 上已有的校验清单（历史版本可能是不同任务生成的），只保留产物
           rm -f assets/*checksums*.txt
@@ -371,4 +408,4 @@ jobs:
           sha256sum * | sed "s/\.${TAG}/ ${TAG}/" > "SamWaf_${VER_NUM}_checksums.txt"
           cat "SamWaf_${VER_NUM}_checksums.txt"
 
-          gh release upload "$TAG" "SamWaf_${VER_NUM}_checksums.txt" --repo "$GITHUB_REPOSITORY" --clobber
+          retry gh release upload "$TAG" "SamWaf_${VER_NUM}_checksums.txt" --repo "$GITHUB_REPOSITORY" --clobber

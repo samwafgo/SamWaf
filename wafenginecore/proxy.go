@@ -517,23 +517,67 @@ func matchResponseHeaderRule(rule model.CustomResponseHeaderRule, urlPath string
 	}
 }
 
-// applyCustomResponseHeaders 根据规则列表和请求路径，计算最终需要设置的响应头 map
+// customResponseHeaderOp 自定义响应头最终操作（设置或删除）
+type customResponseHeaderOp struct {
+	Delete bool
+	Value  string
+}
+
+// applyDefaultXSSProtectionHeader 按全局策略设置默认 X-XSS-Protection 响应头。
+func applyDefaultXSSProtectionHeader(h http.Header, policy string) {
+	switch strings.TrimSpace(policy) {
+	case "", "off":
+		return
+	case "0":
+		h.Set("X-Xss-Protection", "0")
+	default:
+		h.Set("X-Xss-Protection", "1; mode=block")
+	}
+}
+
+// applyCustomResponseHeaderOps 将计算好的自定义响应头操作应用到响应头。
+func applyCustomResponseHeaderOps(h http.Header, ops map[string]customResponseHeaderOp) {
+	for name, op := range ops {
+		if op.Delete {
+			h.Del(name)
+		} else {
+			h.Set(name, op.Value)
+		}
+	}
+}
+
+// applyCustomResponseHeaders 根据规则列表和请求路径，计算最终需要执行的响应头操作 map
 // 合并逻辑：先汇总所有 global 规则的 headers，再找第一条匹配的 location 规则按 MergeMode 合并。
+// 头名称按 http.CanonicalHeaderKey 归一化，确保大小写不同写法在同一头上的设置/删除能正确覆盖。
 func (waf *WafEngine) applyCustomResponseHeaders(
 	rules []model.CustomResponseHeaderRule,
 	r *http.Request,
 	clientIP string,
-) map[string]string {
-	result := map[string]string{}
+) map[string]customResponseHeaderOp {
+	result := map[string]customResponseHeaderOp{}
+
+	buildOp := func(h model.CustomHeaderItem) (string, customResponseHeaderOp, bool) {
+		name := strings.TrimSpace(h.HeaderName)
+		if name == "" {
+			return "", customResponseHeaderOp{}, false
+		}
+		canonical := http.CanonicalHeaderKey(name)
+		if strings.EqualFold(strings.TrimSpace(h.Action), "delete") {
+			return canonical, customResponseHeaderOp{Delete: true}, true
+		}
+		return canonical, customResponseHeaderOp{
+			Delete: false,
+			Value:  waf.parseHeaderValue(h.HeaderValue, r, clientIP),
+		}, true
+	}
 
 	// 1. 收集全局规则 headers（可能有多条 global 规则）
 	for _, rule := range rules {
 		if rule.MatchType == "global" || rule.MatchType == "" {
 			for _, h := range rule.Headers {
-				if h.HeaderName == "" {
-					continue
+				if key, op, ok := buildOp(h); ok {
+					result[key] = op
 				}
-				result[h.HeaderName] = waf.parseHeaderValue(h.HeaderValue, r, clientIP)
 			}
 		}
 	}
@@ -547,19 +591,18 @@ func (waf *WafEngine) applyCustomResponseHeaders(
 			continue
 		}
 		// 找到匹配规则
-		locationHeaders := map[string]string{}
+		locationOps := map[string]customResponseHeaderOp{}
 		for _, h := range rule.Headers {
-			if h.HeaderName == "" {
-				continue
+			if key, op, ok := buildOp(h); ok {
+				locationOps[key] = op
 			}
-			locationHeaders[h.HeaderName] = waf.parseHeaderValue(h.HeaderValue, r, clientIP)
 		}
 		if rule.MergeMode == "override" {
 			// override：丢弃全局，仅用本规则
-			return locationHeaders
+			return locationOps
 		}
 		// merge（默认）：全局 + 本规则，同名以本规则为准
-		for k, v := range locationHeaders {
+		for k, v := range locationOps {
 			result[k] = v
 		}
 		return result

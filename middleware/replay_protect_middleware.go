@@ -1,9 +1,12 @@
 package middleware
 
 import (
+	"SamWaf/common/zlog"
 	"SamWaf/enums"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
+	"SamWaf/utils"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -67,9 +70,12 @@ func ReplayProtect() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		diff := time.Now().Sub(time.Unix(ts, 0))
+		now := time.Now()
+		diff := now.Sub(time.Unix(ts, 0))
 		if diff < -replayTimeWindow || diff > replayTimeWindow {
-			response.FailWithMessage("请求已过期，请重试", c)
+			zlog.Warn(fmt.Sprintf("防重放时间校验未通过 path:%s ip:%s client_ts:%d server_ts:%d diff_sec:%d",
+				c.Request.URL.Path, utils.GetManageClientIP(c), ts, now.Unix(), int64(diff.Seconds())))
+			response.FailWithMessage("请求已过期：客户端与服务器时间偏差超过5分钟，请检查并校准服务器或本机系统时间后重试", c)
 			c.Abort()
 			return
 		}

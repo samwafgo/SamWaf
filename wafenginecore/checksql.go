@@ -23,6 +23,16 @@ func matchSQLiByLibinjection(input, reqUUID string) bool {
 	return ok
 }
 
+func matchQuerySQLi(v, reqUUID string) bool {
+	if v == "" {
+		return false
+	}
+	if wafhttpcore.HasHighRiskSQLKeyword(v) {
+		return true
+	}
+	return matchSQLiByLibinjection(v, reqUUID)
+}
+
 func matchFieldSQLi(v, reqUUID string) bool {
 	if v == "" {
 		return false
@@ -69,13 +79,50 @@ func (waf *WafEngine) CheckSql(r *http.Request, weblogbean *innerbean.WebLog, fo
 	ensureWebLogBodyClassified(r, weblogbean, &formValue)
 
 	var sqlFlag = false
-	// 1) 查询串、已解析表单参数（urlencoded 及合法 multipart 的非文件字段与元数据）、
+	// 1) 查询串（按参数拆分逐值检测，畸形 query 回退整串兜底）、已解析表单参数（urlencoded 及合法 multipart 的非文件字段与元数据）、
 	//    以及存在协议头歧义/畸形的请求体（多 Content-Type / 畸形 multipart / 畸形 urlencoded）：始终强制拦截
-	if matchSQLiByLibinjection(weblogbean.RawQuery, weblogbean.REQ_UUID) ||
-		matchSQLiByLibinjection(weblogbean.POST_FORM, weblogbean.REQ_UUID) ||
-		wafhttpcore.HasHighRiskSQLKeyword(weblogbean.RawQuery) ||
-		wafhttpcore.HasHighRiskSQLKeyword(weblogbean.POST_FORM) {
-		sqlFlag = true
+	queryValues, queryAmbiguous := extractQueryParamsForDetect(r, weblogbean)
+	if queryAmbiguous {
+		if matchSQLiByLibinjection(weblogbean.RawQuery, weblogbean.REQ_UUID) ||
+			wafhttpcore.HasHighRiskSQLKeyword(weblogbean.RawQuery) {
+			sqlFlag = true
+		}
+	}
+	if !sqlFlag {
+		for rawKey, vals := range queryValues {
+			if isFieldAllowedByRule(weblogbean, "SQLI", rawKey, queryAmbiguous) {
+				continue
+			}
+			dk := wafhttpcore.NormalizeForDetection(rawKey)
+			// 兼顾无 "=" 的裸查询串与参数名注入（Query 路径不走 IsStructuredDataValue 短路，防前缀绕过）
+			if matchQuerySQLi(dk, weblogbean.REQ_UUID) {
+				sqlFlag = true
+				break
+			}
+			for _, v := range vals {
+				if matchQuerySQLi(v, weblogbean.REQ_UUID) {
+					sqlFlag = true
+					break
+				}
+				// 无参数名前缀的裸注入（如 ?'+OR+'1'='1）被首个 "=" 切碎时拼回复检
+				if !isSimpleFormFieldKey(dk) && v != "" {
+					if matchSQLiByLibinjection(dk+"="+v, weblogbean.REQ_UUID) {
+						sqlFlag = true
+						break
+					}
+				}
+			}
+			if sqlFlag {
+				break
+			}
+		}
+	}
+	// POST_FORM 仅在未走 urlencoded formValue 逐值检测时兜底，避免与 formValue 重复并破坏字段级放行
+	if !sqlFlag && !weblogbean.IsUrlEncodedForm && weblogbean.POST_FORM != "" {
+		if matchSQLiByLibinjection(weblogbean.POST_FORM, weblogbean.REQ_UUID) ||
+			wafhttpcore.HasHighRiskSQLKeyword(weblogbean.POST_FORM) {
+			sqlFlag = true
+		}
 	}
 	if !sqlFlag && weblogbean.HasAmbiguousBodyType && !weblogbean.IsBinaryBody {
 		if wafhttpcore.HasHighRiskSQLKeyword(weblogbean.BODY) ||
@@ -86,7 +133,7 @@ func (waf *WafEngine) CheckSql(r *http.Request, weblogbean *innerbean.WebLog, fo
 	}
 	if !sqlFlag {
 		for key, value := range formValue {
-			if isBodyFieldExcluded(key) { // E：已知富文本字段整体跳过
+			if isBodyFieldExcluded(key) || isFieldAllowedByRule(weblogbean, "SQLI", key, weblogbean.HasAmbiguousBodyType) { // E：已知富文本或规则豁免字段跳过
 				continue
 			}
 			dk := wafhttpcore.NormalizeForDetection(key)
@@ -131,7 +178,7 @@ func (waf *WafEngine) CheckSql(r *http.Request, weblogbean *innerbean.WebLog, fo
 			!weblogbean.IsMultipart &&
 			!weblogbean.IsBinaryBody &&
 			!weblogbean.IsUrlEncodedForm &&
-			!wafhttpcore.IsJSONBody(weblogbean.BODY)
+			(!wafhttpcore.IsJSONBody(weblogbean.BODY) || !weblogbean.BodyJSONComplete)
 
 		if scanRawTextBody {
 			if wafhttpcore.HasHighRiskSQLKeyword(weblogbean.BODY) ||
@@ -140,8 +187,17 @@ func (waf *WafEngine) CheckSql(r *http.Request, weblogbean *innerbean.WebLog, fo
 			}
 		}
 		if !hit {
+			for _, k := range weblogbean.BodyJSONKeys {
+				if matchQuerySQLi(k, weblogbean.REQ_UUID) {
+					hit = true
+					break
+				}
+			}
+		}
+		if !hit {
 			for i, v := range weblogbean.BodyValues {
-				if isBodyFieldExcluded(fieldAt(weblogbean.BodyFields, i)) {
+				field := fieldAt(weblogbean.BodyFields, i)
+				if isBodyFieldExcluded(field) || isFieldAllowedByRule(weblogbean, "SQLI", field, weblogbean.HasAmbiguousBodyType) {
 					continue
 				}
 				if matchFieldSQLi(v, weblogbean.REQ_UUID) {

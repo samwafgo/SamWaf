@@ -33,4 +33,8 @@ type Result struct {
 	放行时要跳过的检测模块（大写模块名，含 "ALL" 表示跳过全部）
 	*/
 	SkipModules []string
+	/**
+	放行时按模块要跳过的参数/字段名（key 为大写模块名，value 为小写字段名列表）
+	*/
+	SkipFields map[string][]string
 }

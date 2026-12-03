@@ -49,6 +49,7 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 	topSalience := ruleMatchs[0].Salience
 	final := utils.RuleActionInfo{Action: ""}
 	skipSet := make(map[string]bool)
+	var skipFields map[string][]string
 
 	rank := map[string]int{
 		utils.RuleActionDeny:  3,
@@ -66,6 +67,7 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 			for _, m := range info.SkipModules {
 				skipSet[m] = true
 			}
+			skipFields = utils.MergeSkipFields(skipFields, info.SkipFields)
 		}
 		if final.Action == "" || rank[info.Action] > rank[final.Action] {
 			final = info
@@ -84,6 +86,8 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 		for m := range skipSet {
 			final.SkipModules = append(final.SkipModules, m)
 		}
+		sort.Strings(final.SkipModules)
+		final.SkipFields = skipFields
 	}
 	return final
 }
@@ -233,6 +237,8 @@ func arbitrate(local, globalR ruleMatchResult) ruleMatchResult {
 			merged.Action.SkipModules = append(merged.Action.SkipModules, m)
 		}
 		sort.Strings(merged.Action.SkipModules)
+		merged.Action.SkipFields = utils.MergeSkipFields(merged.Action.SkipFields, local.Action.SkipFields)
+		merged.Action.SkipFields = utils.MergeSkipFields(merged.Action.SkipFields, globalR.Action.SkipFields)
 	}
 	return merged
 }
@@ -296,6 +302,7 @@ func (waf *WafEngine) CheckRule(r *http.Request, weblogbean *innerbean.WebLog, f
 			result.SkipModules = []string{utils.RuleSkipAll}
 		} else {
 			result.SkipModules = final.Action.SkipModules
+			result.SkipFields = final.Action.SkipFields
 		}
 	case utils.RuleActionLog:
 		weblogbean.RISK_LEVEL = 1

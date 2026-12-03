@@ -82,6 +82,44 @@ func isBodyFieldExcluded(field string) bool {
 	return ok
 }
 
+// isFieldAllowedByRule 判断给定检测模块的指定参数/字段是否命中自定义规则 RF.AllowField 放行。
+// 当请求对应位置存在协议歧义/畸形（ambiguous=true）时，Fail-Closed 拒绝豁免；
+// 空字段名与内部合成元数据键永不豁免。
+func isFieldAllowedByRule(weblogbean *innerbean.WebLog, module, field string, ambiguous bool) bool {
+	if ambiguous || weblogbean == nil || len(weblogbean.RuleSkipFields) == 0 {
+		return false
+	}
+	if field == "" || field == wafhttpcore.MetaFormKey {
+		return false
+	}
+	set, ok := weblogbean.RuleSkipFields[module]
+	if !ok || len(set) == 0 {
+		return false
+	}
+	_, hit := set[strings.ToLower(field)]
+	return hit
+}
+
+// hasRuleAllowedFields 报告本次请求是否对指定检测模块配置了至少一个 RF.AllowField 字段豁免。
+func hasRuleAllowedFields(weblogbean *innerbean.WebLog, module string) bool {
+	if weblogbean == nil || len(weblogbean.RuleSkipFields) == 0 {
+		return false
+	}
+	return len(weblogbean.RuleSkipFields[module]) > 0
+}
+
+// extractQueryParamsForDetect 优先基于未整串解码的 r.URL.RawQuery 拆分参数并逐项归一化；
+// 若测试构造的请求未填 r.URL.RawQuery 但填了 weblogbean.RawQuery，则回退解析后者以保持兼容。
+func extractQueryParamsForDetect(r *http.Request, weblogbean *innerbean.WebLog) (url.Values, bool) {
+	if r != nil && r.URL != nil && r.URL.RawQuery != "" {
+		return wafhttpcore.ParseRawQueryForDetection(r.URL.RawQuery)
+	}
+	if weblogbean != nil && weblogbean.RawQuery != "" {
+		return wafhttpcore.ParseRawQueryForDetection(weblogbean.RawQuery)
+	}
+	return nil, false
+}
+
 // classifyWebLogBody 统一完成请求体的协议识别、表单提取与检测归一化：
 //   - 多值 Content-Type 头：标记 HasAmbiguousBodyType=true，拒绝赋予任何二进制/multipart 免检资格；
 //   - x-www-form-urlencoded：即使含局部非法百分号转义（如末尾 &x=%）也保留已解析字段并宽松解码补全；
@@ -167,7 +205,7 @@ func classifyWebLogBody(r *http.Request, weblogbean *innerbean.WebLog, rawBody [
 			weblogbean.BodyDecoded = wafhttpcore.NormalizeForDetection(weblogbean.BODY)
 		}
 		if len(weblogbean.BodyValues) == 0 && weblogbean.BODY != "" {
-			weblogbean.BodyFields, weblogbean.BodyValues = wafhttpcore.ExtractJSONFieldValues(weblogbean.BODY)
+			weblogbean.BodyFields, weblogbean.BodyValues, weblogbean.BodyJSONKeys, weblogbean.BodyJSONComplete = wafhttpcore.ExtractJSONFieldValuesAndKeys(weblogbean.BODY)
 		}
 	}
 }

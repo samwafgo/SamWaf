@@ -28,15 +28,26 @@ func (waf *WafEngine) CheckXss(r *http.Request, weblogbean *innerbean.WebLog, fo
 		Content:         "",
 	}
 	ensureWebLogBodyClassified(r, weblogbean, &formValue)
-	// 查询串/表单串检测：始终强制拦截（非本次请求体误报来源）
-	xssHit := libinjection.IsXSSInQueryValues(weblogbean.RawQuery) ||
-		libinjection.IsXSSInQueryValues(weblogbean.POST_FORM)
-	// S1 二期：查询 GET 值叠 HTML 实体/unicode 解码后"多信号"判，补 htmlent(&lt;)/unicode_js(<)
-	// 编码的 XSS。多信号(真标签/事件)+结构化跳过保证零新增误报(blaze 33k 白样本净新增 0)。
+	// 查询串/表单串检测：按参数拆分逐值检测，畸形 query 回退整串兜底且拒绝字段豁免
+	xssHit := false
+	queryValues, queryAmbiguous := extractQueryParamsForDetect(r, weblogbean)
+	if queryAmbiguous {
+		xssHit = libinjection.IsXSSInQueryValues(weblogbean.RawQuery)
+	}
 	if !xssHit {
-		for _, values := range r.URL.Query() {
-			for _, v := range values {
-				if bodyValueIsXSS(v) {
+		for rawKey, vals := range queryValues {
+			if isFieldAllowedByRule(weblogbean, "XSS", rawKey, queryAmbiguous) {
+				continue
+			}
+			dk := wafhttpcore.NormalizeForDetection(rawKey)
+			// 兼顾无 "=" 裸查询串与参数名 XSS（多信号避免误报 style/href 等正常参数名）
+			if bodyValueIsXSS(dk) {
+				xssHit = true
+				break
+			}
+			for _, v := range vals {
+				// 原始逐值 IsXSS + S1 二期叠 HTML 实体/unicode 解码后多信号判
+				if libinjection.IsXSSSingleValue(v) || bodyValueIsXSS(v) {
 					xssHit = true
 					break
 				}
@@ -46,6 +57,9 @@ func (waf *WafEngine) CheckXss(r *http.Request, weblogbean *innerbean.WebLog, fo
 			}
 		}
 	}
+	if !xssHit && !weblogbean.IsUrlEncodedForm && weblogbean.POST_FORM != "" {
+		xssHit = libinjection.IsXSSInQueryValues(weblogbean.POST_FORM)
+	}
 	if xssHit {
 		weblogbean.RISK_LEVEL = 2
 		result.IsBlock = true
@@ -53,8 +67,8 @@ func (waf *WafEngine) CheckXss(r *http.Request, weblogbean *innerbean.WebLog, fo
 		result.Content = "请正确访问"
 		return result
 	}
-	// 请求体+头部深度检测（formValue/JSON 逐值 + 自定义头 S1-4）：受 body_detect_mode 门控 + 结构化跳过(C) + 多信号(D) + 字段排除(E)
-	if bodyDetectEnabled() && (waf.bodyXSSHit(formValue, weblogbean.BodyFields, weblogbean.BodyValues) || headerXSSHit(r)) {
+	// 请求体+头部深度检测（formValue/JSON 逐值 + 自定义头 S1-4）：受 body_detect_mode 门控 + 结构化跳过(C) + 多信号(D) + 字段排除(E) + 规则字段放行
+	if bodyDetectEnabled() && (waf.bodyXSSHit(weblogbean, formValue, weblogbean.BodyFields, weblogbean.BodyValues) || headerXSSHit(r)) {
 		if bodyDetectBlocking() {
 			weblogbean.RISK_LEVEL = 2
 			result.IsBlock = true
@@ -67,10 +81,11 @@ func (waf *WafEngine) CheckXss(r *http.Request, weblogbean *innerbean.WebLog, fo
 	return result
 }
 
-// bodyXSSHit 请求体逐值 XSS：按字段排除(E) + 跳过结构化数据值(C) + libinjection 命中且含执行信号(D)
-func (waf *WafEngine) bodyXSSHit(formValue url.Values, bodyFields, bodyValues []string) bool {
+// bodyXSSHit 请求体逐值 XSS：按字段排除(E) + 规则字段放行 + 跳过结构化数据值(C) + libinjection 命中且含执行信号(D)
+func (waf *WafEngine) bodyXSSHit(weblogbean *innerbean.WebLog, formValue url.Values, bodyFields, bodyValues []string) bool {
+	ambiguous := weblogbean != nil && weblogbean.HasAmbiguousBodyType
 	for key, vals := range formValue {
-		if isBodyFieldExcluded(key) { // E：已知富文本字段整体跳过
+		if isBodyFieldExcluded(key) || isFieldAllowedByRule(weblogbean, "XSS", key, ambiguous) { // E：已知富文本或规则豁免字段跳过
 			continue
 		}
 		if bodyValueIsXSS(key) {
@@ -83,7 +98,8 @@ func (waf *WafEngine) bodyXSSHit(formValue url.Values, bodyFields, bodyValues []
 		}
 	}
 	for i, v := range bodyValues {
-		if isBodyFieldExcluded(fieldAt(bodyFields, i)) { // E
+		field := fieldAt(bodyFields, i)
+		if isBodyFieldExcluded(field) || isFieldAllowedByRule(weblogbean, "XSS", field, ambiguous) { // E
 			continue
 		}
 		if bodyValueIsXSS(v) {

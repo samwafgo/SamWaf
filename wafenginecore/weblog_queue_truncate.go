@@ -20,6 +20,8 @@ func truncateWebLogBodyForQueue(weblog *innerbean.WebLog) {
 	weblog.CookiesDecoded = ""
 	weblog.BodyValues = nil
 	weblog.BodyFields = nil
+	weblog.BodyJSONKeys = nil
+	weblog.RuleSkipFields = nil
 
 	limit := int(global.GCONFIG_RECORD_MAX_BODY_LENGTH)
 	if limit <= 0 {

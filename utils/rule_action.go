@@ -59,11 +59,69 @@ func RuleSkipModules() []string {
 	return out
 }
 
+// ruleFieldSkipModules 允许按参数/字段级跳过（RF.AllowField）的检测模块白名单
+var ruleFieldSkipModules = []string{
+	"SQLI",
+	"XSS",
+	"RCE",
+	"DIR",
+}
+
+var ruleFieldSkipModuleSet = func() map[string]bool {
+	m := make(map[string]bool, len(ruleFieldSkipModules))
+	for _, v := range ruleFieldSkipModules {
+		m[v] = true
+	}
+	return m
+}()
+
+const maxRuleAllowFieldsPerCall = 50
+
+// RuleFieldSkipModules 返回支持字段级放行的模块名列表（供接口/前端提示使用）
+func RuleFieldSkipModules() []string {
+	out := make([]string, len(ruleFieldSkipModules))
+	copy(out, ruleFieldSkipModules)
+	return out
+}
+
 // RuleActionInfo 一条规则的动作信息
 type RuleActionInfo struct {
-	Action      string   // deny / allow / log / ban
-	SkipModules []string // 仅 allow 有效，元素为大写模块名；含 "ALL" 表示跳过全部
-	BanMinutes  int64    // 仅 ban 有效，封禁时长（分钟）
+	Action      string              // deny / allow / log / ban
+	SkipModules []string            // 仅 allow 有效，元素为大写模块名；含 "ALL" 表示跳过全部
+	SkipFields  map[string][]string // 仅 allow 有效，key 为大写模块名，value 为小写去重排序的字段名列表
+	BanMinutes  int64               // 仅 ban 有效，封禁时长（分钟）
+}
+
+// MergeSkipFields 把 src 中的按模块字段跳过集合并入 dst（返回排序去重后的新 map 或原地更新）。
+func MergeSkipFields(dst, src map[string][]string) map[string][]string {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string][]string, len(src))
+	}
+	for mod, fields := range src {
+		if len(fields) == 0 {
+			continue
+		}
+		seen := make(map[string]struct{}, len(dst[mod])+len(fields))
+		merged := make([]string, 0, len(dst[mod])+len(fields))
+		for _, f := range dst[mod] {
+			if _, ok := seen[f]; !ok {
+				seen[f] = struct{}{}
+				merged = append(merged, f)
+			}
+		}
+		for _, f := range fields {
+			if _, ok := seen[f]; !ok {
+				seen[f] = struct{}{}
+				merged = append(merged, f)
+			}
+		}
+		sort.Strings(merged)
+		dst[mod] = merged
+	}
+	return dst
 }
 
 // SkipAll 是否跳过后续所有检测
@@ -81,8 +139,8 @@ var (
 	ruleBlockRegex = regexp.MustCompile(`(?m)\brule\s+([A-Za-z0-9_]+)`)
 	// then 关键字
 	ruleThenRegex = regexp.MustCompile(`\bthen\b`)
-	// 动作标记：RF.Allow(...) / RF.AllowAll() / RF.Deny() / RF.Log() / RF.Ban(分钟)
-	ruleActionRegex = regexp.MustCompile(`RF\s*\.\s*(AllowAll|Allow|Deny|Log|Ban)\s*\(([^)]*)\)`)
+	// 动作标记：RF.AllowField(...) / RF.AllowAll() / RF.Allow(...) / RF.Deny() / RF.Log() / RF.Ban(分钟)
+	ruleActionRegex = regexp.MustCompile(`RF\s*\.\s*(AllowField|AllowAll|Allow|Deny|Log|Ban)\s*\(([^)]*)\)`)
 	// 优先级：rule Rxxx "描述" salience 10 {
 	ruleSalienceRegex = regexp.MustCompile(`\bsalience\s+(\d+)`)
 )
@@ -257,22 +315,162 @@ func parseActionArgs(argsRaw string) (modules []string, invalid []string) {
 	return modules, invalid
 }
 
+// splitRuleStringArgs 按词法解析规则动作的字符串参数列表（支持双引号/单引号、转义与行内注释）。
+// 严格要求每个参数都是完整的引号字符串字面量且以逗号分隔，防止字段名含逗号或行内注释导致错误切分。
+func splitRuleStringArgs(argsRaw string) ([]string, error) {
+	var args []string
+	n := len(argsRaw)
+	i := 0
+	skipWSAndComments := func() error {
+		for i < n {
+			c := argsRaw[i]
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				i++
+				continue
+			}
+			if c == '/' && i+1 < n && argsRaw[i+1] == '/' {
+				i += 2
+				for i < n && argsRaw[i] != '\n' {
+					i++
+				}
+				continue
+			}
+			if c == '/' && i+1 < n && argsRaw[i+1] == '*' {
+				i += 2
+				closed := false
+				for i+1 < n {
+					if argsRaw[i] == '*' && argsRaw[i+1] == '/' {
+						i += 2
+						closed = true
+						break
+					}
+					i++
+				}
+				if !closed {
+					return fmt.Errorf("RF.AllowField 参数存在未闭合注释")
+				}
+				continue
+			}
+			break
+		}
+		return nil
+	}
+
+	if err := skipWSAndComments(); err != nil {
+		return nil, err
+	}
+	if i >= n {
+		return nil, nil
+	}
+	for i < n {
+		if err := skipWSAndComments(); err != nil {
+			return nil, err
+		}
+		if i >= n {
+			return nil, fmt.Errorf("RF.AllowField 末尾存在多余逗号")
+		}
+		quote := argsRaw[i]
+		if quote != '"' && quote != '\'' {
+			return nil, fmt.Errorf("RF.AllowField 所有参数必须使用引号包裹的字符串字面量")
+		}
+		i++
+		var sb strings.Builder
+		closed := false
+		for i < n {
+			c := argsRaw[i]
+			if c == '\\' && i+1 < n {
+				sb.WriteByte(argsRaw[i+1])
+				i += 2
+				continue
+			}
+			if c == quote {
+				if i+1 < n && argsRaw[i+1] == quote {
+					sb.WriteByte(quote)
+					i += 2
+					continue
+				}
+				i++
+				closed = true
+				break
+			}
+			sb.WriteByte(c)
+			i++
+		}
+		if !closed {
+			return nil, fmt.Errorf("RF.AllowField 字符串参数未闭合")
+		}
+		args = append(args, sb.String())
+		if err := skipWSAndComments(); err != nil {
+			return nil, err
+		}
+		if i < n {
+			if argsRaw[i] != ',' {
+				return nil, fmt.Errorf("RF.AllowField 参数之间必须以逗号分隔")
+			}
+			i++
+		}
+	}
+	return args, nil
+}
+
+// parseAllowFieldArgs 解析 RF.AllowField("SQLI", "pass", ...) 的参数。
+// 返回大写模块名、小写去重排序后的字段名列表、非法模块名以及字段参数错误信息。
+func parseAllowFieldArgs(argsRaw string) (module string, fields []string, invalidMod string, fieldErr string) {
+	parts, err := splitRuleStringArgs(argsRaw)
+	if err != nil {
+		return "", nil, "", err.Error()
+	}
+	if len(parts) < 2 {
+		return "", nil, "", `RF.AllowField 至少需要 1 个模块名和 1 个字段名，例如 RF.AllowField("SQLI", "pass")`
+	}
+	mod := strings.ToUpper(strings.TrimSpace(parts[0]))
+	if !ruleFieldSkipModuleSet[mod] {
+		return "", nil, mod, ""
+	}
+	seen := make(map[string]struct{}, len(parts)-1)
+	for _, raw := range parts[1:] {
+		f := strings.ToLower(strings.TrimSpace(raw))
+		if f == "" {
+			return mod, nil, "", "RF.AllowField 不允许空字段名"
+		}
+		if f == "*" {
+			return mod, nil, "", `RF.AllowField 不允许使用通配符 "*"，如需跳过整个模块请显式使用 RF.Allow("` + mod + `")`
+		}
+		for i := 0; i < len(f); i++ {
+			if f[i] < 0x20 || f[i] == 0x7f {
+				return mod, nil, "", "RF.AllowField 字段名包含非法控制字符"
+			}
+		}
+		if _, ok := seen[f]; !ok {
+			seen[f] = struct{}{}
+			fields = append(fields, f)
+			if len(fields) > maxRuleAllowFieldsPerCall {
+				return mod, nil, "", fmt.Sprintf("RF.AllowField 单次最多指定 %d 个字段名", maxRuleAllowFieldsPerCall)
+			}
+		}
+	}
+	sort.Strings(fields)
+	return mod, fields, "", ""
+}
+
 // extractBlockAction 解析单个规则块的动作
 // 只扫描 then 之后的部分，避免 when 里的内容干扰
 // banErr：Ban 的分钟数非法（非正整数）时为 true，由调用方决定宽容还是报错
-func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, count int, invalid []string, banErr bool) {
+func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, count int, invalid []string, invalidFieldMods []string, fieldErr string, banErr bool, mixedActions bool) {
 	info = RuleActionInfo{Action: RuleActionDeny}
 
 	thenLoc := ruleThenRegex.FindStringIndex(skeletonBlock)
 	if thenLoc == nil {
-		return info, 0, nil, false
+		return info, 0, nil, nil, "", false, false
 	}
 	offset := thenLoc[1]
 	matches := ruleActionRegex.FindAllStringSubmatchIndex(skeletonBlock[offset:], -1)
 	if len(matches) == 0 {
-		return info, 0, nil, false
+		return info, 0, nil, nil, "", false, false
 	}
 
+	skipModSet := make(map[string]bool)
+	allAllow := true
 	for i, m := range matches {
 		fnName := skeletonBlock[offset+m[2] : offset+m[3]]
 		// 参数从原文同位置取（骨架里字符串内容已被抹空；Ban 的分钟数是数字，骨架与原文一致）
@@ -284,41 +482,75 @@ func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, co
 		var cur RuleActionInfo
 		switch fnName {
 		case "Deny":
+			allAllow = false
 			cur = RuleActionInfo{Action: RuleActionDeny}
 		case "Log":
+			allAllow = false
 			cur = RuleActionInfo{Action: RuleActionLog}
 		case "AllowAll":
 			cur = RuleActionInfo{Action: RuleActionAllow, SkipModules: []string{RuleSkipAll}}
+			skipModSet[RuleSkipAll] = true
 		case "Allow":
 			mods, bad := parseActionArgs(argsRaw)
 			invalid = append(invalid, bad...)
 			cur = RuleActionInfo{Action: RuleActionAllow, SkipModules: mods}
+			for _, mod := range mods {
+				skipModSet[mod] = true
+			}
+		case "AllowField":
+			mod, fields, badMod, fErr := parseAllowFieldArgs(argsRaw)
+			if badMod != "" {
+				invalidFieldMods = append(invalidFieldMods, badMod)
+			}
+			if fErr != "" && fieldErr == "" {
+				fieldErr = fErr
+			}
+			cur = RuleActionInfo{Action: RuleActionAllow}
+			if mod != "" && len(fields) > 0 {
+				cur.SkipFields = map[string][]string{mod: fields}
+			}
 		case "Ban":
+			allAllow = false
 			minutes, err := strconv.ParseInt(strings.TrimSpace(argsRaw), 10, 64)
 			if err != nil || minutes <= 0 || minutes > int64((1<<63-1)/time.Minute) {
 				banErr = true
 			}
 			cur = RuleActionInfo{Action: RuleActionBan, BanMinutes: minutes}
 		}
-		// 多个标记时以第一个为准
 		if i == 0 {
 			info = cur
+		} else if allAllow && info.Action == RuleActionAllow && cur.Action == RuleActionAllow {
+			// 同规则块内多条放行动作（如多条 RF.AllowField 或与 RF.Allow 组合）合并取并集
+			info.SkipFields = MergeSkipFields(info.SkipFields, cur.SkipFields)
+		} else {
+			mixedActions = true
 		}
 	}
-	return info, len(matches), invalid, banErr
+	if allAllow && info.Action == RuleActionAllow && len(skipModSet) > 0 {
+		info.SkipModules = nil
+		for m := range skipModSet {
+			info.SkipModules = append(info.SkipModules, m)
+		}
+		sort.Strings(info.SkipModules)
+	}
+	return info, len(matches), invalid, invalidFieldMods, fieldErr, banErr, mixedActions
 }
 
 // ExtractRuleActions 从规则文本中解析出每条规则的动作
 // 支持一段文本包含多条规则。没有声明动作的规则不会出现在结果里（查不到即默认拦截）。
-// 运行期使用：宽容处理，多个动作标记取第一个，非法模块名忽略；
+// 运行期使用：宽容处理，多个动作标记取第一个（多条 Allow/AllowField 合并），非法模块名忽略；
 // Ban 分钟数非法时降级为普通拦截（不封禁），保证行为偏安全
 func ExtractRuleActions(ruleText string) map[string]RuleActionInfo {
 	result := make(map[string]RuleActionInfo)
 	skeleton := BuildGrlSkeleton(ruleText)
 	for _, block := range splitRuleBlocks(skeleton) {
-		info, count, _, banErr := extractBlockAction(skeleton[block.Start:block.End], ruleText[block.Start:block.End])
+		info, count, _, _, _, banErr, mixedActions := extractBlockAction(skeleton[block.Start:block.End], ruleText[block.Start:block.End])
 		if count == 0 {
 			continue
+		}
+		if mixedActions && info.Action == RuleActionAllow {
+			// 同块混写放行与非放行动作时，运行期 Fail-Closed 降级为拦截
+			info = RuleActionInfo{Action: RuleActionDeny}
 		}
 		if info.Action == RuleActionBan && (banErr || info.BanMinutes <= 0) {
 			info = RuleActionInfo{Action: RuleActionDeny}
@@ -330,8 +562,8 @@ func ExtractRuleActions(ruleText string) map[string]RuleActionInfo {
 
 // ExtractRuleActionForCheck 保存规则时的动作校验（严格模式）
 // 返回该规则的动作；发现下列情况直接报错：
-//   - 声明了多个不同的动作标记
-//   - Allow 的参数里有不认识的模块名
+//   - 声明了多个不同的动作标记（多条 AllowField / Allow 组合除外）
+//   - Allow / AllowField 的参数里有不认识的模块名或非法字段名
 //   - Ban 的分钟数不是正整数
 func ExtractRuleActionForCheck(ruleText string) (RuleActionInfo, error) {
 	skeleton := BuildGrlSkeleton(ruleText)
@@ -343,18 +575,25 @@ func ExtractRuleActionForCheck(ruleText string) (RuleActionInfo, error) {
 	info := RuleActionInfo{Action: RuleActionDeny}
 	for _, block := range blocks {
 		skeletonBlock := skeleton[block.Start:block.End]
-		blockInfo, count, invalid, banErr := extractBlockAction(skeletonBlock, ruleText[block.Start:block.End])
+		blockInfo, count, invalid, invalidFieldMods, fieldErr, banErr, mixedActions := extractBlockAction(skeletonBlock, ruleText[block.Start:block.End])
 		if len(invalid) > 0 {
 			return info, fmt.Errorf("规则动作 RF.Allow 参数中存在无法识别的检测模块: %s，可用模块: %s",
 				strings.Join(invalid, ", "), strings.Join(ruleSkipModules, ", "))
 		}
+		if len(invalidFieldMods) > 0 {
+			return info, fmt.Errorf("规则动作 RF.AllowField 仅支持字段级检测模块，无法识别: %s，可用模块: %s",
+				strings.Join(invalidFieldMods, ", "), strings.Join(ruleFieldSkipModules, ", "))
+		}
+		if fieldErr != "" {
+			return info, fmt.Errorf("规则 %s 中 %s", block.Name, fieldErr)
+		}
 		if blockInfo.Action == RuleActionBan && banErr {
 			return info, fmt.Errorf("规则 %s 中 RF.Ban 的封禁时长必须是正整数分钟且不超过 %d，例如 RF.Ban(10)", block.Name, int64((1<<63-1)/time.Minute))
 		}
-		if count > 1 {
+		if count > 1 && mixedActions {
 			// 多个标记：只要动作语义不完全一致就报错
 			if !hasSingleAction(skeletonBlock) {
-				return info, fmt.Errorf("规则 %s 中声明了多个不同的动作，一条规则只能有一个动作(RF.Deny/RF.Allow/RF.Log/RF.Ban)", block.Name)
+				return info, fmt.Errorf("规则 %s 中声明了多个不同的动作，一条规则只能有一个动作(RF.Deny/RF.Allow/RF.AllowField/RF.Log/RF.Ban)", block.Name)
 			}
 		}
 		info = blockInfo

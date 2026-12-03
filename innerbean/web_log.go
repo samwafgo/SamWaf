@@ -33,22 +33,25 @@ type WebLog struct {
 	RES_BODY           string `gorm:"type:text" json:"res_body"`  //返回信息
 	POST_FORM          string `gorm:"type:text" json:"post_form"` //提交的表单数据
 	// ── S1 检测归一化副本（gorm:"-" 不落库、json:"-" 不外传，仅供各 check 使用）──
-	BodyClassified       bool     `gorm:"-" json:"-"`                                                        //请求体是否已完成协议分流装配
-	IsMultipart          bool     `gorm:"-" json:"-"`                                                        //请求体为结构合法的 multipart/*（文本字段已入 formValues/BodyValues）
-	IsBinaryBody         bool     `gorm:"-" json:"-"`                                                        //请求体经 Content-Type 与字节分布双校验确认为二进制流
-	IsUrlEncodedForm     bool     `gorm:"-" json:"-"`                                                        //请求体为已完整解析入 formValues 的 x-www-form-urlencoded
-	HasAmbiguousBodyType bool     `gorm:"-" json:"-"`                                                        //多值 Content-Type 或畸形表单/multipart，强制保留第一阶段整串检测防降级绕过
-	MultipartText        string   `gorm:"-" json:"-"`                                                        //multipart 提取出的纯文本拼接副本（供 AI/敏感词只读检测，不含文件字节）
-	MultipartPlainFiles  []string `gorm:"-" json:"-"`                                                        //multipart 文件 part 中的纯文本/脚本片段（供 RCE 检出，不含二进制图片）
-	BodyDecoded          string   `gorm:"-" json:"-"`                                                        //body 多轮URL解码（RCE 等按整串匹配用）
-	CookiesDecoded       string   `gorm:"-" json:"-"`                                                        //cookie 多轮URL解码
-	BodyValues           []string `gorm:"-" json:"-"`                                                        //JSON 请求体逐值提取(已解码)，供 XSS/SQLi/RCE 逐值检测降误报
-	BodyFields           []string `gorm:"-" json:"-"`                                                        //与 BodyValues 平行的直接父键名，供“按字段排除”(E)
-	TASK_FLAG            int      `json:"task_flag" gorm:"default:-1;index"`                                 //任务处理标记 -1 等待处理；1 可以进行处理；2 处理完毕
-	UNIX_ADD_TIME        int64    `json:"unix_add_time" gorm:"index"`                                        //添加日期unix
-	RISK_LEVEL           int      `json:"risk_level"`                                                        //危险等级 0:正常 1:轻微 2:有害 3:严重 4:特别严重
-	GUEST_IDENTIFICATION string   `gorm:"column:guest_id_entification;size:191" json:"guest_identification"` //访客身份识别
-	IsBot                int      `json:"is_bot"`                                                            //是否是机器人  0 不是机器人 1 机器人
+	BodyClassified       bool                           `gorm:"-" json:"-"`                                                        //请求体是否已完成协议分流装配
+	IsMultipart          bool                           `gorm:"-" json:"-"`                                                        //请求体为结构合法的 multipart/*（文本字段已入 formValues/BodyValues）
+	IsBinaryBody         bool                           `gorm:"-" json:"-"`                                                        //请求体经 Content-Type 与字节分布双校验确认为二进制流
+	IsUrlEncodedForm     bool                           `gorm:"-" json:"-"`                                                        //请求体为已完整解析入 formValues 的 x-www-form-urlencoded
+	HasAmbiguousBodyType bool                           `gorm:"-" json:"-"`                                                        //多值 Content-Type 或畸形表单/multipart，强制保留第一阶段整串检测防降级绕过
+	MultipartText        string                         `gorm:"-" json:"-"`                                                        //multipart 提取出的纯文本拼接副本（供 AI/敏感词只读检测，不含文件字节）
+	MultipartPlainFiles  []string                       `gorm:"-" json:"-"`                                                        //multipart 文件 part 中的纯文本/脚本片段（供 RCE 检出，不含二进制图片）
+	BodyDecoded          string                         `gorm:"-" json:"-"`                                                        //body 多轮URL解码（RCE 等按整串匹配用）
+	CookiesDecoded       string                         `gorm:"-" json:"-"`                                                        //cookie 多轮URL解码
+	BodyValues           []string                       `gorm:"-" json:"-"`                                                        //JSON 请求体逐值提取(已解码)，供 XSS/SQLi/RCE 逐值检测降误报
+	BodyFields           []string                       `gorm:"-" json:"-"`                                                        //与 BodyValues 平行的直接父键名，供“按字段排除”(E)
+	BodyJSONKeys         []string                       `gorm:"-" json:"-"`                                                        //JSON 请求体所有对象键名（不享受字段豁免，防键名注入）
+	BodyJSONComplete     bool                           `gorm:"-" json:"-"`                                                        //JSON 逐值提取是否完整（未超体积/数量上限，false 时不得跳过整串兜底）
+	RuleSkipFields       map[string]map[string]struct{} `gorm:"-" json:"-"`                                                        //自定义规则 RF.AllowField 命中的按模块字段跳过集（仅本次请求检测期使用）
+	TASK_FLAG            int                            `json:"task_flag" gorm:"default:-1;index"`                                 //任务处理标记 -1 等待处理；1 可以进行处理；2 处理完毕
+	UNIX_ADD_TIME        int64                          `json:"unix_add_time" gorm:"index"`                                        //添加日期unix
+	RISK_LEVEL           int                            `json:"risk_level"`                                                        //危险等级 0:正常 1:轻微 2:有害 3:严重 4:特别严重
+	GUEST_IDENTIFICATION string                         `gorm:"column:guest_id_entification;size:191" json:"guest_identification"` //访客身份识别
+	IsBot                int                            `json:"is_bot"`                                                            //是否是机器人  0 不是机器人 1 机器人
 	// BotVerifyStrong 爬虫身份是否走完完整验证闭环（正向确认的反向DNS / 厂商公布网段）。
 	// 仅进程内使用，不落库也不出接口：它只影响运行期判定，存下来没有意义。
 	BotVerifyStrong  int     `gorm:"-" json:"-"`

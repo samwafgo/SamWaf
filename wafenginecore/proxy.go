@@ -6,6 +6,7 @@ import (
 	"SamWaf/innerbean"
 	"SamWaf/model"
 	"SamWaf/model/wafenginmodel"
+	"SamWaf/utils"
 	"SamWaf/wafproxy"
 	"context"
 	"crypto/tls"
@@ -116,7 +117,7 @@ func (waf *WafEngine) pickLoadBalanceProxy(w http.ResponseWriter, r *http.Reques
 	// 记录使用的负载均衡IP和端口信息
 	if proxyIndex >= 0 && proxyIndex < len(hostTarget.LoadBalanceLists) {
 		selectedLoadBalance := hostTarget.LoadBalanceLists[proxyIndex]
-		balanceInfo := fmt.Sprintf("%s:%d", selectedLoadBalance.Remote_ip, selectedLoadBalance.Remote_port)
+		balanceInfo := net.JoinHostPort(utils.SanitizeDialHost(selectedLoadBalance.Remote_ip), strconv.Itoa(selectedLoadBalance.Remote_port))
 
 		// 记录到WebLog的BalanceInfo字段
 		weblog.BalanceInfo = balanceInfo
@@ -143,10 +144,7 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 
 	// 构建后端 URL（后端协议可显式选择，修复 #857：与客户端协议解耦）
 	scheme := resolvePathRuleScheme(r, rule)
-	targetStr := scheme + "://" + rule.RemoteHost
-	if rule.RemotePort > 0 {
-		targetStr += ":" + strconv.Itoa(rule.RemotePort)
-	}
+	targetStr := utils.BuildSchemeHostPortURL(scheme, rule.RemoteHost, rule.RemotePort)
 	remoteUrl, err := url.Parse(targetStr)
 	if err != nil {
 		http.Error(w, "Bad Gateway", http.StatusBadGateway)
@@ -228,8 +226,8 @@ func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostP
 			Timeout:   time.Duration(global.GCONFIG_RECORD_CONNECT_TIME_OUT) * time.Second,
 			KeepAlive: time.Duration(global.GCONFIG_RECORD_KEEPALIVE_TIME_OUT) * time.Second,
 		}
-		if rule.RemoteIP != "" {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(rule.RemoteIP, strconv.Itoa(rule.RemotePort)))
+		if dialIP := utils.SanitizeDialHost(rule.RemoteIP); dialIP != "" {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(rule.RemotePort)))
 			if err == nil {
 				return conn, nil
 			}
@@ -290,13 +288,15 @@ func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoad
 			KeepAlive: time.Duration(global.GCONFIG_RECORD_KEEPALIVE_TIME_OUT) * time.Second,
 		}
 		if isEnableLoadBalance > 0 {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(loadBalance.Remote_ip, strconv.Itoa(loadBalance.Remote_port)))
-			if err == nil {
-				return conn, nil
+			if dialIP := utils.SanitizeDialHost(loadBalance.Remote_ip); dialIP != "" {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(loadBalance.Remote_port)))
+				if err == nil {
+					return conn, nil
+				}
 			}
 		} else {
-			if hostTarget.Host.Remote_ip != "" {
-				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(hostTarget.Host.Remote_ip, strconv.Itoa(hostTarget.Host.Remote_port)))
+			if dialIP := utils.SanitizeDialHost(hostTarget.Host.Remote_ip); dialIP != "" {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(hostTarget.Host.Remote_port)))
 				if err == nil {
 					return conn, nil
 				}

@@ -2,6 +2,7 @@ package wafhealth
 
 import (
 	"SamWaf/model"
+	"SamWaf/utils"
 	"context"
 	"crypto/tls"
 	"io"
@@ -115,20 +116,22 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 	if checkPath == "" {
 		checkPath = "/"
 	}
-	mainHost := host.Remote_host
-	if host.Host == "*" {
-		mainHost = strings.ReplaceAll(mainHost, "*", host.Remote_ip)
-	}
-	result.URL = mainHost + ":" + strconv.Itoa(host.Remote_port) + checkPath
+	targetBase := utils.BuildBackendTargetURL(host.Remote_host, host.Remote_port, host.Remote_ip, host.Host == "*")
+	result.URL = targetBase + checkPath
 	parsedURL, err := url.Parse(result.URL)
 	if err != nil || parsedURL.Host == "" || strings.Contains(parsedURL.Host, "*") {
 		result.ErrorReason = "URL 无效或包含未解析通配符"
 		return result
 	}
 	if host.IsEnableLoadBalance > 0 {
-		result.DialAddress = net.JoinHostPort(ip, strconv.Itoa(port))
-	} else if host.Remote_ip != "" {
-		result.DialAddress = net.JoinHostPort(host.Remote_ip, strconv.Itoa(host.Remote_port))
+		dialIP := utils.SanitizeDialHost(ip)
+		if dialIP != "" {
+			result.DialAddress = net.JoinHostPort(dialIP, strconv.Itoa(port))
+		} else {
+			result.DialAddress = parsedURL.Host
+		}
+	} else if dialIP := utils.SanitizeDialHost(host.Remote_ip); dialIP != "" {
+		result.DialAddress = net.JoinHostPort(dialIP, strconv.Itoa(host.Remote_port))
 	} else {
 		result.DialAddress = parsedURL.Host
 	}
@@ -144,9 +147,8 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 		return result
 	}
 	if host.IsTransBackDomain == 1 {
-		hostPort := strings.Split(host.Remote_host, ":")
-		if len(hostPort) == 2 && req.Host != hostPort[0] {
-			req.Host = hostPort[0]
+		if backHost := utils.FormatHostHeaderFromURL(parsedURL); backHost != "" && req.Host != backHost {
+			req.Host = backHost
 		}
 	}
 	result.Method = req.Method

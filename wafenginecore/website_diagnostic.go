@@ -3,6 +3,7 @@ package wafenginecore
 import (
 	"SamWaf/model"
 	"SamWaf/model/wafenginmodel"
+	"SamWaf/utils"
 	"SamWaf/wafproxy"
 	"crypto/tls"
 	"encoding/json"
@@ -105,11 +106,11 @@ func (waf *WafEngine) diagnosticOriginPlan(req *http.Request, host *wafenginmode
 	if backend != nil {
 		lb = *backend
 		plan.Kind, plan.BackendID = "load_balance", lb.Id
-		if lb.Remote_port > 0 {
-			plan.FixedAddress = net.JoinHostPort(lb.Remote_ip, strconv.Itoa(lb.Remote_port))
+		if dialIP := utils.SanitizeDialHost(lb.Remote_ip); dialIP != "" && lb.Remote_port > 0 {
+			plan.FixedAddress = net.JoinHostPort(dialIP, strconv.Itoa(lb.Remote_port))
 		}
-	} else if host.Host.Remote_ip != "" && host.Host.Remote_port > 0 {
-		plan.FixedAddress = net.JoinHostPort(host.Host.Remote_ip, strconv.Itoa(host.Host.Remote_port))
+	} else if dialIP := utils.SanitizeDialHost(host.Host.Remote_ip); dialIP != "" && host.Host.Remote_port > 0 {
+		plan.FixedAddress = net.JoinHostPort(dialIP, strconv.Itoa(host.Host.Remote_port))
 	}
 	target, err := url.Parse(host.TargetHost)
 	if err != nil || target == nil || target.Hostname() == "" || (target.Scheme != "http" && target.Scheme != "https") {
@@ -122,13 +123,10 @@ func (waf *WafEngine) diagnosticOriginPlan(req *http.Request, host *wafenginmode
 
 func (waf *WafEngine) diagnosticPathPlan(req *http.Request, host *wafenginmodel.HostSafe, rule *model.HostPathRule) wafenginmodel.WebsiteDiagnosticOriginPlan {
 	plan := wafenginmodel.WebsiteDiagnosticOriginPlan{Kind: "path_proxy"}
-	if rule.RemoteIP != "" && rule.RemotePort > 0 {
-		plan.FixedAddress = net.JoinHostPort(rule.RemoteIP, strconv.Itoa(rule.RemotePort))
+	if dialIP := utils.SanitizeDialHost(rule.RemoteIP); dialIP != "" && rule.RemotePort > 0 {
+		plan.FixedAddress = net.JoinHostPort(dialIP, strconv.Itoa(rule.RemotePort))
 	}
-	targetString := resolvePathRuleScheme(req, rule) + "://" + rule.RemoteHost
-	if rule.RemotePort > 0 {
-		targetString += ":" + strconv.Itoa(rule.RemotePort)
-	}
+	targetString := utils.BuildSchemeHostPortURL(resolvePathRuleScheme(req, rule), rule.RemoteHost, rule.RemotePort)
 	target, err := url.Parse(targetString)
 	if err != nil || target.Hostname() == "" {
 		plan.Error = "invalid runtime path origin URL"

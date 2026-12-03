@@ -81,7 +81,7 @@ func TestHealthProbeRequestSemantics(t *testing.T) {
 				}
 				wantHost := "url.example:54321"
 				if trans == 1 {
-					wantHost = "http"
+					wantHost = "url.example"
 				}
 				wantMethod := method
 				if wantMethod == "" {
@@ -147,8 +147,45 @@ func TestHealthProbeIPv6(t *testing.T) {
 	host.IsEnableLoadBalance = 1
 	host.IsTransBackDomain = 1
 	got = Probe(context.Background(), host, "::1", port, probeConfig(), "0", false)
-	if got.Outcome != Passed || got.DialAddress != listener.Addr().String() || got.RequestHost != listener.Addr().String() {
+	if got.Outcome != Passed || got.DialAddress != listener.Addr().String() || got.RequestHost != "[::1]" {
 		t.Fatalf("IPv6 LB: %+v", got)
+	}
+}
+
+func TestHealthProbeIPv6DirtyAndWildcard(t *testing.T) {
+	listener, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	_, portText, _ := net.SplitHostPort(listener.Addr().String())
+	port, _ := strconv.Atoi(portText)
+
+	for _, tc := range []struct {
+		name       string
+		host       string
+		remoteHost string
+		remoteIP   string
+		wantURL    string
+	}{
+		{name: "legacy http bracketed ipv6", host: "nas.xxxx.com", remoteHost: "http://nas.invalid", remoteIP: "http://[::1]", wantURL: "http://nas.invalid:" + portText + "/"},
+		{name: "legacy bracketed ipv6", host: "nas.xxxx.com", remoteHost: "http://nas.invalid", remoteIP: "[::1]", wantURL: "http://nas.invalid:" + portText + "/"},
+		{name: "bare ipv6 remote_host", host: "nas.xxxx.com", remoteHost: "http://::1", remoteIP: "::1", wantURL: "http://[::1]:" + portText + "/"},
+		{name: "wildcard ipv6", host: "*", remoteHost: "http://*", remoteIP: "::1", wantURL: "http://[::1]:" + portText + "/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := model.Hosts{Host: tc.host, Remote_host: tc.remoteHost, Remote_port: port, Remote_ip: tc.remoteIP}
+			got := Probe(context.Background(), h, h.Remote_ip, port, probeConfig(), "single", false)
+			if got.Outcome != Passed || got.DialAddress != listener.Addr().String() || got.URL != tc.wantURL {
+				t.Fatalf("got %+v, want passed dial=%s url=%s", got, listener.Addr().String(), tc.wantURL)
+			}
+		})
 	}
 }
 
@@ -160,10 +197,10 @@ func TestHealthProbeTLS(t *testing.T) {
 	host.Remote_host = "https://url.example"
 	host.IsTransBackDomain = 1
 	got := Probe(context.Background(), host, host.Remote_ip, host.Remote_port, probeConfig(), "single", false)
-	if got.Outcome != Passed || got.RequestHost != "https" {
+	if got.Outcome != Passed || got.RequestHost != "url.example" {
 		t.Fatalf("TLS: %+v", got)
 	}
-	if gotHost := <-seen; gotHost != "https" {
+	if gotHost := <-seen; gotHost != "url.example" {
 		t.Fatalf("TLS Host: %q", gotHost)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"SamWaf/model"
 	"SamWaf/model/wafenginmodel"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"SamWaf/wafenginecore"
 	"SamWaf/wafhealth"
 	"context"
@@ -31,14 +32,14 @@ func buildValidKeys(hosts []model.Hosts) (statusKeys map[string]struct{}, dialAd
 			loadBalances := waf_service.WafLoadBalanceServiceApp.GetListByHostCodeApi(host.Code)
 			for i, lb := range loadBalances {
 				statusKeys[host.Code+"_"+fmt.Sprintf("%d", i)] = struct{}{}
-				if lb.Remote_ip != "" {
-					dialAddrs[net.JoinHostPort(lb.Remote_ip, strconv.Itoa(lb.Remote_port))] = struct{}{}
+				if dialIP := utils.SanitizeDialHost(lb.Remote_ip); dialIP != "" {
+					dialAddrs[net.JoinHostPort(dialIP, strconv.Itoa(lb.Remote_port))] = struct{}{}
 				}
 			}
 		} else {
 			statusKeys[host.Code+"_single"] = struct{}{}
-			if host.Remote_ip != "" {
-				dialAddrs[net.JoinHostPort(host.Remote_ip, strconv.Itoa(host.Remote_port))] = struct{}{}
+			if dialIP := utils.SanitizeDialHost(host.Remote_ip); dialIP != "" {
+				dialAddrs[net.JoinHostPort(dialIP, strconv.Itoa(host.Remote_port))] = struct{}{}
 			}
 		}
 	}

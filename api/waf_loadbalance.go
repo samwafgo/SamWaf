@@ -6,6 +6,7 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/model/spec"
+	"SamWaf/utils"
 	"errors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -28,6 +29,12 @@ func (w *WafLoadBalanceApi) AddApi(c *gin.Context) {
 	var req request.WafLoadBalanceAddReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		normIP, verr := utils.NormalizeRemoteIP(req.Remote_ip, false)
+		if verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		}
+		req.Remote_ip = normIP
 		err = wafLoadBalanceService.CheckIsExistApi(req)
 		if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 			err = wafLoadBalanceService.AddApi(req)
@@ -140,6 +147,12 @@ func (w *WafLoadBalanceApi) ModifyApi(c *gin.Context) {
 	var req request.WafLoadBalanceEditReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		normIP, verr := utils.NormalizeRemoteIP(req.Remote_ip, false)
+		if verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		}
+		req.Remote_ip = normIP
 		//编辑前先取旧记录，拿到可能被本次编辑改掉的旧 host_code(issue #898)
 		bean := wafLoadBalanceService.GetDetailByIdApi(req.Id)
 		err = wafLoadBalanceService.ModifyApi(req)

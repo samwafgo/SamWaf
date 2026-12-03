@@ -8,6 +8,7 @@ import (
 	"SamWaf/model/request"
 	"SamWaf/model/spec"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"errors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -21,6 +22,20 @@ func (w *WafHostPathRuleApi) AddApi(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage("解析失败", c)
 		return
+	}
+	if req.TargetType == 0 || req.TargetType == 1 {
+		if normIP, verr := utils.NormalizeRemoteIP(req.RemoteIP, true); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteIP = normIP
+		}
+		if normHost, verr := utils.NormalizePathRuleRemoteHost(req.RemoteHost); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteHost = normHost
+		}
 	}
 	if wafHostPathRuleService.CheckIsExistApi(req) > 0 {
 		response.FailWithMessage("当前记录已经存在", c)
@@ -99,6 +114,20 @@ func (w *WafHostPathRuleApi) ModifyApi(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage("解析失败", c)
 		return
+	}
+	if req.TargetType == 0 || req.TargetType == 1 {
+		if normIP, verr := utils.NormalizeRemoteIP(req.RemoteIP, true); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteIP = normIP
+		}
+		if normHost, verr := utils.NormalizePathRuleRemoteHost(req.RemoteHost); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteHost = normHost
+		}
 	}
 	//编辑前先取旧记录，拿到可能被本次编辑改掉的旧 host_code(issue #898)
 	bean := wafHostPathRuleService.GetDetailByIdApi(req.Id)

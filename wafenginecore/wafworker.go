@@ -188,7 +188,7 @@ func (waf *WafEngine) LoadHost(inHost model.Hosts) []innerbean.ServerRunTime {
 		},
 		LoadBalanceLists:       loadBalanceList,
 		Rule:                   ruleHelper,
-		TargetHost:             inHost.Remote_host + ":" + strconv.Itoa(inHost.Remote_port),
+		TargetHost:             utils.BuildBackendTargetURL(inHost.Remote_host, inHost.Remote_port, inHost.Remote_ip, inHost.Host == "*"),
 		RuleData:               ruleconfigs,
 		RuleVersionSum:         vcnt,
 		Host:                   inHost,

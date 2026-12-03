@@ -169,6 +169,19 @@ func (w *WafHostAPi) AddApi(c *gin.Context) {
 	var req request.WafHostAddReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		if normHost, verr := utils.NormalizeRemoteHost(req.Remote_host); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.Remote_host = normHost
+		}
+		if normIP, verr := utils.NormalizeRemoteIP(req.Remote_ip, true); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.Remote_ip = normIP
+		}
+
 		ipCfg := ipSourceConfig{Mode: req.IPSourceMode, Depth: req.IPTrustDepth, Header: req.IPRealHeader,
 			TrustProxies: req.IPTrustProxies, Provider: req.CDNProvider}
 		if verr := checkIPSourceConfig(&ipCfg); verr != nil {
@@ -481,6 +494,19 @@ func (w *WafHostAPi) ModifyHostApi(c *gin.Context) {
 	var req request.WafHostEditReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		if normHost, verr := utils.NormalizeRemoteHost(req.Remote_host); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.Remote_host = normHost
+		}
+		if normIP, verr := utils.NormalizeRemoteIP(req.Remote_ip, true); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.Remote_ip = normIP
+		}
+
 		ipCfg := ipSourceConfig{Mode: req.IPSourceMode, Depth: req.IPTrustDepth, Header: req.IPRealHeader,
 			TrustProxies: req.IPTrustProxies, Provider: req.CDNProvider}
 		if verr := checkIPSourceConfig(&ipCfg); verr != nil {

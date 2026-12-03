@@ -2,6 +2,7 @@ package wafproxy
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -50,5 +51,32 @@ func TestCustomRequestHostAtOrigin(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTransBackDomainIPv6HostHeader(t *testing.T) {
+	ln, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+	}
+	origin := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Host)
+	}))
+	origin.Listener.Close()
+	origin.Listener = ln
+	origin.Start()
+	defer origin.Close()
+
+	target, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := NewSingleHostReverseProxyCustomHeader(target, map[string]string{}, map[string]string{"IsTransBackDomain": "1"})
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Host = "nas.xxxx.com"
+	rec := httptest.NewRecorder()
+	proxy.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "[::1]" {
+		t.Fatalf("got status %d host %q, want 200 [::1]", rec.Code, rec.Body.String())
 	}
 }

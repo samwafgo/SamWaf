@@ -800,7 +800,8 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		remoteUrl, err := url.Parse(hostTarget.TargetHost)
 		if err != nil {
-			zlog.Debug("target parse fail:", zap.Any("", err))
+			zlog.Error("target parse fail:", zap.String("target", hostTarget.TargetHost), zap.Error(err))
+			http.Error(w, "Bad Gateway", http.StatusBadGateway)
 			return
 		}
 

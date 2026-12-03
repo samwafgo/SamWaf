@@ -314,6 +314,12 @@ func (rf *RuleFunc) Allow(modules ...string) {}
 // 使用示例: then RF.AllowAll();
 func (rf *RuleFunc) AllowAll() {}
 
+// AllowField 命中后放行，并仅对指定检测模块跳过给定参数/字段名（Query/Form/Multipart/JSON 均生效，大小写不敏感）
+// module: 仅支持可按字段检测的模块 "SQLI"、"XSS"、"RCE"、"DIR"
+// fields: 一个或多个参数/字段名（不允许为空或通配符 *）
+// 使用示例: then RF.AllowField("SQLI", "pass");
+func (rf *RuleFunc) AllowField(module string, fields ...string) {}
+
 // Ban 命中后拦截当前请求，并将客户端IP在该站点封禁指定分钟数
 // minutes: 封禁时长（分钟），必须是正整数
 // 使用示例: then RF.Ban(10);

@@ -428,6 +428,21 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							ruleSkipModules[m] = true
 						}
 					}
+					if len(detectionResult.SkipFields) > 0 {
+						if weblogbean.RuleSkipFields == nil {
+							weblogbean.RuleSkipFields = make(map[string]map[string]struct{}, len(detectionResult.SkipFields))
+						}
+						for mod, fields := range detectionResult.SkipFields {
+							set := weblogbean.RuleSkipFields[mod]
+							if set == nil {
+								set = make(map[string]struct{}, len(fields))
+								weblogbean.RuleSkipFields[mod] = set
+							}
+							for _, f := range fields {
+								set[f] = struct{}{}
+							}
+						}
+					}
 					weblogbean.RULE = "自定义规则放行:" + detectionResult.Title
 					return false
 				}

@@ -12,6 +12,27 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_rule_allow_field
+    version: v1.3.26
+    kind: notice
+    level: normal
+    page: /waf-host/wafrule
+    apply:
+      type: navigate
+    zh:
+      title: 查询串 SQLi 改为按参数拆分检测，自定义规则新增 RF.AllowField 字段级放行
+      detail: >-
+        针对含特殊字符的复杂密码或业务字段在登录等接口触发误报的场景，本次更新改进了查询串解析与自定义规则放行粒度：
+        1. SQL 注入与 XSS 检测现基于原始查询串按参数拆分后逐项归一化检测，保留 %26/%3D 等编码参数边界；存在格式畸形时自动回退整串兜底检测；
+        2. 自定义规则新增字段级放行动作 RF.AllowField("模块", "字段名", ...)，支持对 SQLI/XSS/RCE/DIR 四个模块按「URL 条件 + 指定字段名（Query/表单/Multipart/JSON 均生效，大小写不敏感）」精准放行，无需关闭整站防护或跳过同请求其他参数；
+        3. 与 RF.Allow 一致，RF.AllowField 需配合系统参数 rule_chain_mode=1（规则优先）方可在内置检测之前生效。
+    en:
+      title: Per-parameter query SQLi inspection and field-level custom rule exemption RF.AllowField
+      detail: >-
+        To reduce false positives on complex passwords or high-entropy fields on endpoints such as login APIs:
+        1. SQLi and XSS inspection now splits query strings by parameter before per-parameter normalization, preserving encoded delimiters (%26/%3D) while falling back to full-string inspection on malformed queries;
+        2. Custom rules add RF.AllowField("MODULE", "field", ...) supporting SQLI, XSS, RCE, and DIR so you can exempt specific query, form, multipart, or JSON fields (case-insensitive) under a URL condition without disabling protection for the whole site or other parameters in the same request;
+        3. As with RF.Allow, set system parameter rule_chain_mode=1 (rule-first chain order) so RF.AllowField runs before built-in detectors.
   - id: v1_3_26_config_backup
     version: v1.3.26
     kind: notice

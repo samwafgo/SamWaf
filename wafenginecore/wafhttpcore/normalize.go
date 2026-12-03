@@ -74,21 +74,27 @@ func ExtractJSONFieldValues(body string) (fields, values []string) {
 // ExtractJSONFieldValuesComplete 与 ExtractJSONFieldValues 相同，但额外返回 complete 指示是否完整提取了所有字符串叶节点
 // （未因超体积上限、解析错误或超 2000 值上限而提前截断）。
 func ExtractJSONFieldValuesComplete(body string) (fields, values []string, complete bool) {
+	fields, values, _, complete = ExtractJSONFieldValuesAndKeys(body)
+	return fields, values, complete
+}
+
+// ExtractJSONFieldValuesAndKeys 提取 JSON 中所有字符串叶节点及其父键名，同时收集全部对象键名（keys）与完整性标记。
+func ExtractJSONFieldValuesAndKeys(body string) (fields, values, keys []string, complete bool) {
 	s := strings.TrimSpace(body)
 	if len(s) == 0 || len(s) > maxJSONBodyForDetection {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	if s[0] != '{' && s[0] != '[' {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	var v interface{}
 	if err := json.Unmarshal([]byte(s), &v); err != nil {
-		return nil, nil, false // 非合法 JSON：正常非 JSON 体不参与，避免误报
+		return nil, nil, nil, false // 非合法 JSON：正常非 JSON 体不参与，避免误报
 	}
 	capped := false
 	var walk func(field string, x interface{})
 	walk = func(field string, x interface{}) {
-		if len(values) >= maxJSONValuesForDetection {
+		if len(values) >= maxJSONValuesForDetection || len(keys) >= maxJSONValuesForDetection {
 			capped = true
 			return
 		}
@@ -101,13 +107,18 @@ func ExtractJSONFieldValuesComplete(body string) (fields, values []string, compl
 				walk(field, e) // 数组元素继承父键名
 			}
 		case map[string]interface{}:
-			for k, e := range t { // 进入 map，键名成为子值的 field（只取值不取键名）
+			for k, e := range t { // 进入 map，记录键名本身并传递给子值
+				if len(keys) >= maxJSONValuesForDetection {
+					capped = true
+					return
+				}
+				keys = append(keys, k)
 				walk(k, e)
 			}
 		}
 	}
 	walk("", v)
-	return fields, values, !capped
+	return fields, values, keys, !capped
 }
 
 // ExtractJSONStringValues 仅取值（向后兼容）。

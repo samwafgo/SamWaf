@@ -460,3 +460,96 @@ rule Revil "偷偷放行" salience 999 {
 		t.Fatalf("字符串里的 rule 不该被算成规则, 实际 %d", got)
 	}
 }
+
+func TestAllowFieldAction(t *testing.T) {
+	t.Run("正常解析多字段与多条合并", func(t *testing.T) {
+		ruleText := `rule RLogin "登录放行密码" salience 10 {
+    when
+        MF.URL.HasPrefix("/api/Login")
+    then
+        RF.AllowField("sqli", "PASS", "old_pass");
+        RF.AllowField("XSS", "content");
+        Retract("RLogin");
+}`
+		info, err := ExtractRuleActionForCheck(ruleText)
+		if err != nil {
+			t.Fatalf("不应报错: %v", err)
+		}
+		if info.Action != RuleActionAllow {
+			t.Fatalf("动作应为 allow, 实际 %s", info.Action)
+		}
+		if got := strings.Join(info.SkipFields["SQLI"], ","); got != "old_pass,pass" {
+			t.Fatalf("SQLI SkipFields 不对: got=%q", got)
+		}
+		if got := strings.Join(info.SkipFields["XSS"], ","); got != "content" {
+			t.Fatalf("XSS SkipFields 不对: got=%q", got)
+		}
+	})
+
+	t.Run("S9_字符串字面量伪造AllowField不生效", func(t *testing.T) {
+		ruleText := `rule RFake "伪造" salience 10 {
+    when
+        MF.URL.Contains("RF.AllowField(\"SQLI\", \"pass\")") == true
+    then
+        RF.Deny();
+}`
+		info, err := ExtractRuleActionForCheck(ruleText)
+		if err != nil {
+			t.Fatalf("不应报错: %v", err)
+		}
+		if info.Action != RuleActionDeny || len(info.SkipFields) != 0 {
+			t.Fatalf("字面量伪造不应生效: %+v", info)
+		}
+	})
+
+	invalidCases := []struct {
+		name string
+		call string
+	}{
+		{"S10_非字段级模块CC", `RF.AllowField("CC", "pass");`},
+		{"S10_非字段级模块ALL", `RF.AllowField("ALL", "pass");`},
+		{"S10_通配符拒绝", `RF.AllowField("SQLI", "*");`},
+		{"S10_空字段名拒绝", `RF.AllowField("SQLI", "");`},
+		{"S10_缺少字段参数", `RF.AllowField("SQLI");`},
+		{"S10_混合Deny与AllowField拒绝", `RF.AllowField("SQLI", "pass"); RF.Deny();`},
+		{"M1_无引号参数拒绝", `RF.AllowField(SQLI, pass);`},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ruleText := `rule RBad "非法" salience 10 {
+    when
+        MF.URL.HasPrefix("/api")
+    then
+        ` + tc.call + `
+}`
+			if _, err := ExtractRuleActionForCheck(ruleText); err == nil {
+				t.Fatalf("%s 预期报错但返回 nil", tc.name)
+			}
+		})
+	}
+
+	t.Run("M1_含逗号字段名不被误拆为独立字段", func(t *testing.T) {
+		ruleText := `rule RComma "逗号" salience 10 {
+    when MF.URL.Contains("/api") == true
+    then RF.AllowField("SQLI", "a,pass,b" /* 注释 */);
+}`
+		info, err := ExtractRuleActionForCheck(ruleText)
+		if err != nil {
+			t.Fatalf("不应报错: %v", err)
+		}
+		if got := strings.Join(info.SkipFields["SQLI"], "|"); got != "a,pass,b" {
+			t.Fatalf("逗号字段被错误拆分: got=%q", got)
+		}
+	})
+
+	t.Run("L2_运行期混写AllowField与Deny降级为Deny", func(t *testing.T) {
+		ruleText := `rule RMix "混写" salience 10 {
+    when MF.URL.Contains("/api") == true
+    then RF.AllowField("SQLI", "pass"); RF.Deny();
+}`
+		actions := ExtractRuleActions(ruleText)
+		if actions["RMix"].Action != RuleActionDeny {
+			t.Fatalf("运行期混写应 Fail-Closed 降级为 deny, 实际 %+v", actions["RMix"])
+		}
+	})
+}

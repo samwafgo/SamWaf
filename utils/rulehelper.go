@@ -194,7 +194,7 @@ func (rulehelper *RuleHelper) ExtractRuleName(ruleText string) (string, error) {
 	// 查找匹配项
 	matches := re.FindStringSubmatch(ruleText)
 	if len(matches) < 2 {
-		return "", fmt.Errorf("未找到匹配的 rule 名称")
+		return "", fmt.Errorf("未找到合法的规则标识，规则名需以 R 开头（例如 rule Rexample）")
 	}
 
 	return matches[1], nil

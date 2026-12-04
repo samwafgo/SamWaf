@@ -17,6 +17,9 @@ type WafRuleService struct{}
 
 var WafRuleServiceApp = new(WafRuleService)
 
+// ErrRuleNameAlreadyExists 同站点下已存在同名有效规则
+var ErrRuleNameAlreadyExists = errors.New("当前规则名称已经存在")
+
 func (receiver *WafRuleService) AddApi(wafRuleAddReq request.WafRuleAddReq, ruleCode string, chsName string, hostCode string, ruleContent string) error {
 	// 如果没有传入规则状态，默认为开启（1）
 	ruleStatus := wafRuleAddReq.RuleStatus
@@ -64,12 +67,12 @@ func (receiver *WafRuleService) CheckIsExistApi(ruleName string, hostCode string
 func (receiver *WafRuleService) ModifyApi(wafRuleEditReq request.WafRuleEditReq, chsName string, hostCode string, ruleContent string) error {
 	var rule model.Rules
 
-	global.GWAF_LOCAL_DB.Where("rule_name = ? and host_code= ?",
+	global.GWAF_LOCAL_DB.Where("rule_name = ? and host_code= ? and rule_status <> 999",
 		chsName, hostCode).Find(&rule)
 
 	if rule.Id != "" && rule.RuleCode != wafRuleEditReq.CODE {
 
-		return errors.New("当前规则名称已经存在")
+		return ErrRuleNameAlreadyExists
 	}
 
 	global.GWAF_LOCAL_DB.Where("rule_code=?", wafRuleEditReq.CODE).Find(&rule)

@@ -219,3 +219,34 @@ func testSingleRuleFile(t *testing.T, ruleHelper *RuleHelper, fileName string, r
 	// 规则能被加载和执行即视为测试通过
 	t.Logf("规则文件 %s 测试通过", fileName)
 }
+
+func TestRuleHelper_ExtractRuleName(t *testing.T) {
+	helper := &RuleHelper{}
+
+	t.Run("valid R prefix", func(t *testing.T) {
+		got, err := helper.ExtractRuleName(`rule RApiV1Allow01 "qa" salience 10 { when MF.URL.HasPrefix("/web/api/v1") then RF.AllowAll(); }`)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got != "ApiV1Allow01" {
+			t.Fatalf("expected ApiV1Allow01, got %q", got)
+		}
+	})
+
+	t.Run("missing R prefix", func(t *testing.T) {
+		_, err := helper.ExtractRuleName(`rule ApiV1Allow01 "qa" salience 10 { when MF.URL.HasPrefix("/web/api/v1") then RF.AllowAll(); }`)
+		if err == nil {
+			t.Fatalf("expected error for missing R prefix")
+		}
+		if !strings.Contains(err.Error(), "R 开头") {
+			t.Fatalf("expected clear R-prefix hint, got %q", err.Error())
+		}
+	})
+
+	t.Run("empty content", func(t *testing.T) {
+		_, err := helper.ExtractRuleName("")
+		if err == nil {
+			t.Fatalf("expected error for empty content")
+		}
+	})
+}

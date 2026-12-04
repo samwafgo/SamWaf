@@ -10,6 +10,7 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/model/spec"
+	"SamWaf/service/waf_service"
 	"SamWaf/utils"
 	"SamWaf/wafenginecore/wafhttpcore"
 	"errors"
@@ -87,6 +88,7 @@ func (w *WafRuleAPi) AddApi(c *gin.Context) {
 			ruleCodeFormDRL, err := ruleHelper.ExtractRuleName(req.RuleJson)
 			if err != nil {
 				response.FailWithMessage(err.Error(), c)
+				return
 			}
 			if ruleCodeFormDRL != "{SamWafUUID}" {
 				ruleCode = ruleCodeFormDRL
@@ -259,11 +261,16 @@ func (w *WafRuleAPi) ModifyRuleApi(c *gin.Context) {
 	if err == nil {
 		var ruleTool = model.RuleTool{}
 		rule := wafRuleService.GetDetailByCodeApi(req.CODE)
+		if rule.RuleCode == "" {
+			response.FailWithMessage("规则不存在", c)
+			return
+		}
 
 		if req.IsManualRule == 1 {
 			ruleCodeFormDRL, err := ruleHelper.ExtractRuleName(req.RuleJson)
 			if err != nil {
 				response.FailWithMessage(err.Error(), c)
+				return
 			}
 			if rule.RuleCode != ruleCodeFormDRL {
 				zlog.Debug(fmt.Sprintf("原始的规则码 %v， 需要替换的规则码 %v", rule.RuleCode, ruleCodeFormDRL))
@@ -299,7 +306,12 @@ func (w *WafRuleAPi) ModifyRuleApi(c *gin.Context) {
 
 		err = wafRuleService.ModifyApi(req, ruleName, ruleInfo.RuleBase.RuleDomainCode, ruleContent)
 		if err != nil {
-			response.FailWithMessage("编辑发生错误", c)
+			if errors.Is(err, waf_service.ErrRuleNameAlreadyExists) {
+				response.FailWithMessage(err.Error(), c)
+			} else {
+				zlog.Error("编辑规则失败", err)
+				response.FailWithMessage("编辑发生错误", c)
+			}
 		} else {
 			//rule 是编辑前按 CODE 取出的旧记录，若本次把规则挪到了别的网站，旧网站也要一并刷新(issue #898)
 			notifyWafHostChanged(w.NotifyWaf, rule.HostCode, ruleInfo.RuleBase.RuleDomainCode)

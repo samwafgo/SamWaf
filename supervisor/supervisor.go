@@ -323,6 +323,9 @@ func (s *Supervisor) spawn(takeover bool) (int, error) {
 	if takeover {
 		args = append(args, "--takeover")
 	}
+	if s.opts.ServiceManaged {
+		args = append(args, "--service-managed")
+	}
 	cmd := exec.Command(s.opts.ExePath, args...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

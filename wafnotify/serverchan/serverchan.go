@@ -1,13 +1,19 @@
 package serverchan
 
 import (
+	"errors"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+)
+
+var (
+	scxSendKeyRe  = regexp.MustCompile(`^scx-([1-9][0-9]{0,19})-(.+)$`)
+	sctpSendKeyRe = regexp.MustCompile(`^sctp(\d+)t`)
 )
 
 // Server酱对标题/正文的长度上限
@@ -52,30 +58,34 @@ func truncateBytes(s string, max int) string {
 
 // ServerChanNotifier Server酱通知器
 type ServerChanNotifier struct {
-	SendKey string
-	ApiURL  string
+	SendKey    string
+	ApiURL     string
+	httpClient *http.Client
 }
 
 // NewServerChanNotifier 创建Server酱通知器
-// sendKey: Server酱的SendKey
+// sendKey: Server酱的SendKey（支持 Server酱 Max `scx-`、Server酱³ `sctp`、Server酱 Turbo `SCT`）
 func NewServerChanNotifier(sendKey string) (*ServerChanNotifier, error) {
+	sendKey = strings.TrimSpace(sendKey)
 	if sendKey == "" {
 		return nil, fmt.Errorf("SendKey不能为空")
 	}
 
-	// 根据 sendkey 是否以 "sctp" 开头决定 API 的 URL
 	var apiUrl string
-	if strings.HasPrefix(sendKey, "sctp") {
-		// 使用正则表达式提取数字部分
-		re := regexp.MustCompile(`sctp(\d+)t`)
-		matches := re.FindStringSubmatch(sendKey)
-		if len(matches) > 1 {
-			num := matches[1]
-			apiUrl = fmt.Sprintf("https://%s.push.ft07.com/send/%s.send", num, sendKey)
-		} else {
-			return nil, fmt.Errorf("SendKey格式错误: %s", sendKey)
+	switch {
+	case strings.HasPrefix(sendKey, "scx-"):
+		matches := scxSendKeyRe.FindStringSubmatch(sendKey)
+		if len(matches) < 2 {
+			return nil, fmt.Errorf("Server酱 Max SendKey 格式错误")
 		}
-	} else {
+		apiUrl = fmt.Sprintf("https://%s.max.ft07.com/%s.send", matches[1], sendKey)
+	case strings.HasPrefix(sendKey, "sctp"):
+		matches := sctpSendKeyRe.FindStringSubmatch(sendKey)
+		if len(matches) < 2 {
+			return nil, fmt.Errorf("Server酱³ SendKey 格式错误")
+		}
+		apiUrl = fmt.Sprintf("https://%s.push.ft07.com/send/%s.send", matches[1], sendKey)
+	default:
 		apiUrl = fmt.Sprintf("https://sctapi.ftqq.com/%s.send", sendKey)
 	}
 
@@ -97,56 +107,13 @@ func (s *ServerChanNotifier) SendText(title, content string) error {
 
 // send 内部发送方法
 func (s *ServerChanNotifier) send(title, content string) error {
-	if title == "" {
-		return fmt.Errorf("消息标题不能为空")
-	}
-
-	title = clampTitle(title)
-	content = truncateBytes(content, maxDespBytes)
-
-	// 构建POST表单数据
-	data := url.Values{}
-	data.Set("title", title)
-	data.Set("desp", content)
-
-	// 创建HTTP客户端
-	client := &http.Client{}
-	req, err := http.NewRequest("POST", s.ApiURL, strings.NewReader(data.Encode()))
-	if err != nil {
-		return fmt.Errorf("创建请求失败: %v", err)
-	}
-
-	// 设置请求头
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	// 发送请求
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("发送请求失败: %v", err)
-	}
-	defer resp.Body.Close()
-
-	// 读取响应
-	body, err := ioutil.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("读取响应失败: %v", err)
-	}
-
-	// 检查HTTP状态码
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Server酱返回错误状态码: %d, 响应: %s", resp.StatusCode, string(body))
-	}
-
-	// 这里可以进一步解析响应JSON，检查具体的返回状态
-	// Server酱的返回格式类似：{"code":0,"message":"success","data":{"pushid":"xxxx","readkey":"yyyy"}}
-	// 如果需要严格验证，可以解析JSON检查code是否为0
-
-	return nil
+	return s.SendWithOptions(title, content, nil)
 }
 
 // SendWithOptions 发送带额外选项的消息
 // options支持的参数：
 // - short: 消息卡片内容，最大长度64
+// - tags: 消息标签（Server酱 Max / Server酱³）
 // - noip: 是否隐藏调用IP，"1"表示隐藏
 // - channel: 动态指定消息通道，如 "9|66"
 // - openid: 消息抄送的openid
@@ -168,6 +135,10 @@ func (s *ServerChanNotifier) SendWithOptions(title, content string, options map[
 		data.Set("short", truncateRunes(short, maxShortRunes))
 	}
 
+	if tags, ok := options["tags"]; ok && tags != "" {
+		data.Set("tags", tags)
+	}
+
 	if noip, ok := options["noip"]; ok && noip != "" {
 		data.Set("noip", noip)
 	}
@@ -180,11 +151,18 @@ func (s *ServerChanNotifier) SendWithOptions(title, content string, options map[
 		data.Set("openid", openid)
 	}
 
-	// 创建HTTP客户端
-	client := &http.Client{}
+	return s.postForm(data)
+}
+
+func (s *ServerChanNotifier) postForm(data url.Values) error {
+	client := s.httpClient
+	if client == nil {
+		client = &http.Client{}
+	}
+
 	req, err := http.NewRequest("POST", s.ApiURL, strings.NewReader(data.Encode()))
 	if err != nil {
-		return fmt.Errorf("创建请求失败: %v", err)
+		return fmt.Errorf("创建请求失败: %s", sanitizeError(err, s.SendKey))
 	}
 
 	// 设置请求头
@@ -193,14 +171,14 @@ func (s *ServerChanNotifier) SendWithOptions(title, content string, options map[
 	// 发送请求
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("发送请求失败: %v", err)
+		return fmt.Errorf("发送请求失败: %s", sanitizeError(err, s.SendKey))
 	}
 	defer resp.Body.Close()
 
 	// 读取响应
-	body, err := ioutil.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("读取响应失败: %v", err)
+		return fmt.Errorf("读取响应失败: %s", sanitizeError(err, s.SendKey))
 	}
 
 	// 检查HTTP状态码
@@ -208,5 +186,18 @@ func (s *ServerChanNotifier) SendWithOptions(title, content string, options map[
 		return fmt.Errorf("Server酱返回错误状态码: %d, 响应: %s", resp.StatusCode, string(body))
 	}
 
+	// Server酱的返回格式类似：{"code":0,"message":"success","data":{"pushid":"xxxx","readkey":"yyyy"}}
 	return nil
+}
+
+func sanitizeError(err error, sendKey string) string {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr.Err != nil {
+		err = urlErr.Err
+	}
+	msg := err.Error()
+	if sendKey != "" {
+		msg = strings.ReplaceAll(msg, sendKey, "[REDACTED]")
+	}
+	return msg
 }

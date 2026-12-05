@@ -1168,7 +1168,7 @@ func main() {
 	// lumberjack 滚动时 rename 会因文件被另一进程占用而失败(Windows)，导致日志再也滚不动。
 	// 故 Supervisor 角色单独写 supervisor.log；Worker 仍写 log.log（主业务日志名不变）。
 	// parseWorkerRole 仅扫描 os.Args，不依赖日志/配置，可安全前置调用。
-	if isWorker, _, _, _ := parseWorkerRole(); !isWorker {
+	if isWorker, _, _, _, _ := parseWorkerRole(); !isWorker {
 		zlog.FileName = "supervisor.log"
 	}
 	// 自升级交接助手是与 Supervisor 并存的第三个短命进程，同理单独写一个日志文件，
@@ -1205,8 +1205,11 @@ func main() {
 	}
 
 	// 角色分流：带 --worker 的进程由 Supervisor 拉起，直接运行业务引擎 + 控制通道客户端。
-	if workerRole, ctrlAddr, ctrlToken, takeover := parseWorkerRole(); workerRole {
+	if workerRole, ctrlAddr, ctrlToken, takeover, serviceManaged := parseWorkerRole(); workerRole {
 		global.GWAF_RUNTIME_IS_TAKEOVER = takeover
+		// Worker 由 Supervisor 拉起，其父进程不是 systemd/SCM，不能在子进程里直接调 service.Interactive()，
+		// 而是由 Supervisor 判定后通过 --service-managed 显式透传。
+		global.GWAF_RUNTIME_SERVER_TYPE = serviceManaged
 		//获取外网IP
 		global.GWAF_RUNTIME_IP = utils.GetExternalIp()
 		wp := &wafSystenService{}
@@ -1281,12 +1284,12 @@ func main() {
 		}))
 	}
 
-	if service.Interactive() {
+	serviceManaged := !service.Interactive()
+	global.GWAF_RUNTIME_SERVER_TYPE = serviceManaged
+	if serviceManaged {
 		zlog.Info("main server under service manager")
-		global.GWAF_RUNTIME_SERVER_TYPE = service.Interactive()
 	} else {
 		zlog.Info("main server not under service manager")
-		global.GWAF_RUNTIME_SERVER_TYPE = service.Interactive()
 	}
 	// 以常规方式运行
 	err = s.Run()
@@ -1299,14 +1302,20 @@ func main() {
 // ===== 优雅升级 Worker 侧控制通道客户端（与 Supervisor 通信） =====
 
 // parseWorkerRole 解析进程角色与控制参数。
-// 由 Supervisor 拉起的 Worker 会带 --worker --ctrl-addr=127.0.0.1:port --token=xxx [--takeover]。
-func parseWorkerRole() (worker bool, ctrlAddr, token string, takeover bool) {
-	for _, a := range os.Args[1:] {
+// 由 Supervisor 拉起的 Worker 会带 --worker --ctrl-addr=127.0.0.1:port --token=xxx [--takeover] [--service-managed]。
+func parseWorkerRole() (worker bool, ctrlAddr, token string, takeover, serviceManaged bool) {
+	return parseWorkerArgs(os.Args[1:])
+}
+
+func parseWorkerArgs(args []string) (worker bool, ctrlAddr, token string, takeover, serviceManaged bool) {
+	for _, a := range args {
 		switch {
 		case a == "--worker":
 			worker = true
 		case a == "--takeover":
 			takeover = true
+		case a == "--service-managed":
+			serviceManaged = true
 		case strings.HasPrefix(a, "--ctrl-addr="):
 			ctrlAddr = strings.TrimPrefix(a, "--ctrl-addr=")
 		case strings.HasPrefix(a, "--token="):

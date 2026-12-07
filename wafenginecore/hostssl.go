@@ -1,7 +1,6 @@
 package wafenginecore
 
 import (
-	"SamWaf/common/domaintool"
 	"SamWaf/common/zlog"
 	"SamWaf/global"
 	"SamWaf/utils"
@@ -162,10 +161,7 @@ func (waf *WafEngine) isHTTP2DisabledForServerName(serverName string, port strin
 		return false
 	}
 	pureDomain := utils.GetPureDomain(serverName)
-	hostKey := pureDomain
-	if port != "" {
-		hostKey = pureDomain + ":" + port
-	}
+	hostKey := formatHostPortKey(pureDomain, port)
 	rt := waf.rt()
 
 	// 1) 宽松端口：按纯域名映射到具体 host:port
@@ -174,18 +170,53 @@ func (waf *WafEngine) isHTTP2DisabledForServerName(serverName string, port strin
 			return target.Host.DisableHTTP2 == 1
 		}
 	}
-	// 2) 精确 host:port
+	if lower := strings.ToLower(pureDomain); lower != pureDomain {
+		if hp, ok := rt.HostTargetNoPort[lower]; ok {
+			if target, ok := rt.HostTarget[hp]; ok && target != nil {
+				return target.Host.DisableHTTP2 == 1
+			}
+		}
+	}
+	// 2) 精确 host:port（含小写回退）
 	if target, ok := rt.HostTarget[hostKey]; ok && target != nil {
 		return target.Host.DisableHTTP2 == 1
 	}
+	if lowerKey := formatHostPortKey(strings.ToLower(pureDomain), port); lowerKey != hostKey {
+		if target, ok := rt.HostTarget[lowerKey]; ok && target != nil {
+			return target.Host.DisableHTTP2 == 1
+		}
+	}
 	// 3) 泛域名 host:port
-	if target, ok := rt.HostTarget[domaintool.MaskSubdomain(hostKey)]; ok && target != nil {
-		return target.Host.DisableHTTP2 == 1
+	if masked := maskRouteSubdomain(pureDomain, port); masked != "" {
+		if target, ok := rt.HostTarget[masked]; ok && target != nil {
+			return target.Host.DisableHTTP2 == 1
+		}
+	}
+	if lower := strings.ToLower(pureDomain); lower != pureDomain {
+		if masked := maskRouteSubdomain(lower, port); masked != "" {
+			if target, ok := rt.HostTarget[masked]; ok && target != nil {
+				return target.Host.DisableHTTP2 == 1
+			}
+		}
 	}
 	// 4) 绑定多域名 domain:port -> code -> HostSafe（含泛域名兜底）
 	code, ok := rt.HostTargetMoreDomain[hostKey]
 	if !ok {
-		code, ok = rt.HostTargetMoreDomain[domaintool.MaskSubdomain(hostKey)]
+		if lowerKey := formatHostPortKey(strings.ToLower(pureDomain), port); lowerKey != hostKey {
+			code, ok = rt.HostTargetMoreDomain[lowerKey]
+		}
+	}
+	if !ok {
+		if masked := maskRouteSubdomain(pureDomain, port); masked != "" {
+			code, ok = rt.HostTargetMoreDomain[masked]
+		}
+	}
+	if !ok {
+		if lower := strings.ToLower(pureDomain); lower != pureDomain {
+			if masked := maskRouteSubdomain(lower, port); masked != "" {
+				code, ok = rt.HostTargetMoreDomain[masked]
+			}
+		}
 	}
 	if ok {
 		if h := rt.HostTarget[rt.HostCode[code]]; h != nil {

@@ -3,6 +3,7 @@ package wafenginecore
 import (
 	"SamWaf/common/domaintool"
 	"SamWaf/utils"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -109,11 +110,14 @@ func (waf *WafEngine) lookupHostCode(hostWithPort string) (string, bool) {
 	}
 	rt := waf.rt()
 	host := strings.ToLower(strings.TrimSpace(hostWithPort))
-	candidates := []string{host}
-	if !strings.Contains(host, ":") {
-		candidates = []string{host + ":443", host + ":80"}
+	pure := utils.GetPureDomain(host)
+	var candidates []string
+	if h, p, err := net.SplitHostPort(host); err == nil && p != "" {
+		candidates = []string{formatHostPortKey(h, p)}
+	} else {
+		candidates = []string{formatHostPortKey(pure, "443"), formatHostPortKey(pure, "80")}
 	}
-	if key, ok := rt.HostTargetNoPort[utils.GetPureDomain(host)]; ok {
+	if key, ok := rt.HostTargetNoPort[pure]; ok && pure != "*" {
 		if h, ok2 := rt.HostTarget[key]; ok2 && h != nil {
 			return h.Host.Code, true
 		}
@@ -148,13 +152,14 @@ func (waf *WafEngine) isManagedHost(hostWithPort string) bool {
 	}
 	rt := waf.rt()
 	host := strings.ToLower(strings.TrimSpace(hostWithPort))
+	pure := utils.GetPureDomain(host)
 
-	// 未带端口时按 ServeHTTP 的规则补默认端口。
-	// 这里没有 r.TLS 可依据，所以 80/443 都试一遍——只是判定"是否受管"，
-	// 放宽到两个端口不会引入越权，漏判反而会让 HTTPS 站点回跳失败。
-	candidates := []string{host}
-	if !strings.Contains(host, ":") {
-		candidates = []string{host + ":443", host + ":80"}
+	// 未带端口时按 ServeHTTP 的规则补默认端口（同时兼容 IPv6 字面量）。
+	var candidates []string
+	if h, p, err := net.SplitHostPort(host); err == nil && p != "" {
+		candidates = []string{formatHostPortKey(h, p)}
+	} else {
+		candidates = []string{formatHostPortKey(pure, "443"), formatHostPortKey(pure, "80")}
 	}
 
 	// 刻意不认「不指定域名」的通配站点（HostTargetNoPort["*"] 与 HostTarget["*:port"]）。
@@ -169,7 +174,6 @@ func (waf *WafEngine) isManagedHost(hostWithPort string) bool {
 	// 回跳目标必须是具名站点，这个方向上宁可少一点便利。
 	//
 	// lookupHostCode 也刻意不认 catch-all，与本函数保持同一口径 —— 别"顺手补全"。
-	pure := utils.GetPureDomain(host)
 	if _, ok := rt.HostTargetNoPort[pure]; ok && pure != "*" {
 		return true
 	}

@@ -228,45 +228,47 @@ func (waf *WafEngine) LoadHost(inHost model.Hosts) []innerbean.ServerRunTime {
 			}
 		}
 		nt.removeAliases(inHost.Code)
-		//目标关系情况
-		nt.HostTarget[inHost.Host+":"+strconv.Itoa(inHost.Port)] = hostsafe
+		//目标关系情况（统一用 formatHostPortKey，确保 IPv6 正确包裹 []）
+		normHost := normalizeRouteHost(inHost.Host)
+		mainKey := formatHostPortKey(normHost, strconv.Itoa(inHost.Port))
+		nt.HostTarget[mainKey] = hostsafe
 		//赋值到对照表里面
-		nt.HostCode[inHost.Code] = inHost.Host + ":" + strconv.Itoa(inHost.Port)
+		nt.HostCode[inHost.Code] = mainKey
 
 		if len(ports) > 0 {
 			for _, port := range ports {
 				//目标关系情况
-				nt.HostTarget[inHost.Host+":"+strconv.Itoa(port)] = hostsafe
+				nt.HostTarget[formatHostPortKey(normHost, strconv.Itoa(port))] = hostsafe
 				// 注意：HostCode[code] 始终指向主端口 key（已在上方赋值），不在此处覆盖
 			}
 		}
 
 		//如果存在强制跳转
 		if inHost.AutoJumpHTTPS == 1 {
-			nt.HostTarget[inHost.Host+":80"] = hostsafe
+			nt.HostTarget[formatHostPortKey(normHost, "80")] = hostsafe
 		}
 		//如果是不限制端口的情况
 		if inHost.UnrestrictedPort == 1 {
 			zlog.Debug("来源端口宽松模式")
-			nt.HostTargetNoPort[inHost.Host] = inHost.Host + ":" + strconv.Itoa(inHost.Port)
+			nt.HostTargetNoPort[normHost] = mainKey
 			// 多域名也注册到宽松端口映射
 			if inHost.BindMoreHost != "" {
 				for _, moreLine := range strings.Split(inHost.BindMoreHost, "\n") {
-					moreLine = strings.TrimSpace(moreLine)
+					moreLine = normalizeRouteHost(moreLine)
 					if moreLine != "" {
-						nt.HostTargetNoPort[moreLine] = inHost.Host + ":" + strconv.Itoa(inHost.Port)
+						nt.HostTargetNoPort[moreLine] = mainKey
 					}
 				}
 			}
 		} else {
-			if _, ok := nt.HostTargetNoPort[inHost.Host]; ok {
+			if _, ok := nt.HostTargetNoPort[normHost]; ok {
 				zlog.Debug("来源端口严苛模式")
-				delete(nt.HostTargetNoPort, inHost.Host)
+				delete(nt.HostTargetNoPort, normHost)
 			}
 			// 多域名也从宽松端口映射中移除
 			if inHost.BindMoreHost != "" {
 				for _, moreLine := range strings.Split(inHost.BindMoreHost, "\n") {
-					moreLine = strings.TrimSpace(moreLine)
+					moreLine = normalizeRouteHost(moreLine)
 					if moreLine != "" {
 						delete(nt.HostTargetNoPort, moreLine)
 					}
@@ -277,17 +279,17 @@ func (waf *WafEngine) LoadHost(inHost model.Hosts) []innerbean.ServerRunTime {
 		if inHost.BindMoreHost != "" {
 			lines := strings.Split(inHost.BindMoreHost, "\n")
 			for _, line := range lines {
-				line = strings.TrimSpace(line)
+				line = normalizeRouteHost(line)
 				if line == "" {
 					continue
 				}
 				// 主端口
-				nt.HostTargetMoreDomain[line+":"+strconv.Itoa(inHost.Port)] = inHost.Code
+				nt.HostTargetMoreDomain[formatHostPortKey(line, strconv.Itoa(inHost.Port))] = inHost.Code
 				for _, listen := range listens {
 					if listen.IsMain {
 						continue
 					}
-					key := line + ":" + strconv.Itoa(listen.Port)
+					key := formatHostPortKey(line, strconv.Itoa(listen.Port))
 					if listen.Implied {
 						if hasHTTPS {
 							nt.addRedirectAlias(key, inHost.Code)
@@ -408,15 +410,16 @@ func (waf *WafEngine) RemoveHost(host model.Hosts) {
 		//a.移除对照关系
 		delete(nt.HostCode, host.Code)
 		//b.移除主机保护信息：主端口/副端口/AutoJumpHTTPS 的 80 统一按监听表清理，避免残留 stale 指针
-		delete(nt.HostTarget, host.Host+":"+strconv.Itoa(host.Port))
+		normHost := normalizeRouteHost(host.Host)
+		delete(nt.HostTarget, formatHostPortKey(normHost, strconv.Itoa(host.Port)))
 		for _, listen := range utils.ResolveHostListens(host) {
-			delete(nt.HostTarget, host.Host+":"+strconv.Itoa(listen.Port))
+			delete(nt.HostTarget, formatHostPortKey(normHost, strconv.Itoa(listen.Port)))
 		}
 		//b4.移除 HostTargetNoPort 中的主域名和多域名条目
-		delete(nt.HostTargetNoPort, host.Host)
+		delete(nt.HostTargetNoPort, normHost)
 		if host.BindMoreHost != "" {
 			for _, moreLine := range strings.Split(host.BindMoreHost, "\n") {
-				moreLine = strings.TrimSpace(moreLine)
+				moreLine = normalizeRouteHost(moreLine)
 				if moreLine != "" {
 					delete(nt.HostTargetNoPort, moreLine)
 				}

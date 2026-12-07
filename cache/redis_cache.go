@@ -59,6 +59,9 @@ func NewRedisCache(cfg *RedisCacheConfig) (*RedisCache, error) {
 	defer cancel()
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()
+		if hint := redisConnectHint(err); hint != "" {
+			return nil, fmt.Errorf("Redis连接失败 %s:%d (%s) : %w", cfg.Host, cfg.Port, hint, err)
+		}
 		return nil, fmt.Errorf("Redis连接失败 %s:%d : %w", cfg.Host, cfg.Port, err)
 	}
 	opTimeout := cfg.OpTimeout
@@ -348,4 +351,24 @@ func (r *RedisCache) ListAvailableKeysWithPrefix(prefix string) map[string]time.
 		}
 	}
 	return result
+}
+
+// redisConnectHint 按常见连接/鉴权报错返回中文定位提示，原始错误仍通过 %w 完整保留。
+func redisConnectHint(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "noauth"):
+		return "Redis 需要认证，请在 conf/config.yml 的 cache.redis.password 中填写密码"
+	case strings.Contains(msg, "wrongpass"), strings.Contains(msg, "invalid username-password"):
+		return "Redis 认证失败，请检查 conf/config.yml 的 cache.redis.password 是否正确"
+	case strings.Contains(msg, "protected mode"):
+		return "Redis 处于保护模式且未设密码，请为 Redis 设置密码并配置 cache.redis.password，或在确认内网安全后关闭 protected-mode"
+	case strings.Contains(msg, "connection refused"), strings.Contains(msg, "i/o timeout"), strings.Contains(msg, "deadline exceeded"):
+		return "无法连接到 Redis，请检查 cache.redis.host/port、Redis 服务状态及防火墙"
+	default:
+		return ""
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 )
@@ -125,8 +126,36 @@ func InfoCall(message string, fields ...zap.Field) {
 	logger.Info(message, fields...)
 }
 
+// normalizeLogArgs 将变长日志参数中的 error 转为字符串，避免 zap.Any 走 JSON 序列化时把无导出字段的 error 打成 {}。
+func normalizeLogArgs(inter []interface{}) []interface{} {
+	if len(inter) == 0 {
+		return inter
+	}
+	var out []interface{}
+	for i, v := range inter {
+		err, ok := v.(error)
+		if !ok {
+			continue
+		}
+		if out == nil {
+			out = make([]interface{}, len(inter))
+			copy(out, inter)
+		}
+		rv := reflect.ValueOf(err)
+		if rv.Kind() == reflect.Ptr && rv.IsNil() {
+			out[i] = "<nil>"
+		} else {
+			out[i] = err.Error()
+		}
+	}
+	if out != nil {
+		return out
+	}
+	return inter
+}
+
 func Info(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("info", inter))
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("info", normalizeLogArgs(inter)))
 	logger.Info(message, fields...)
 }
 
@@ -136,7 +165,7 @@ func DebugCall(message string, fields ...zap.Field) {
 	logger.Debug(message, fields...)
 }
 func Debug(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("debug", inter))
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("debug", normalizeLogArgs(inter)))
 	logger.Debug(message, fields...)
 }
 
@@ -146,7 +175,7 @@ func ErrorCall(message string, fields ...zap.Field) {
 	logger.Error(message, fields...)
 }
 func Error(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("err", inter))
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("err", normalizeLogArgs(inter)))
 
 	logger.Error(message, fields...)
 }
@@ -163,7 +192,7 @@ func WarnFields(message string, fields ...zap.Field) {
 }
 
 func Warn(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("warn", inter))
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("warn", normalizeLogArgs(inter)))
 	logger.Warn(message, fields...)
 }
 

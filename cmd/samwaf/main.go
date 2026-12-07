@@ -245,7 +245,7 @@ func (m *wafSystenService) run() {
 			OpTimeout:   time.Duration(global.GCACHE_REDIS_OP_TIMEOUT_SEC) * time.Second,
 		})
 		if err != nil {
-			zlog.Error("初始化缓存失败，程序退出，请检查conf/config.yml缓存配置是否正确", "error", err)
+			zlog.Error("初始化缓存失败，程序退出: " + err.Error())
 			os.Exit(1)
 		}
 		global.GCACHE_WAFCACHE = cacheStore

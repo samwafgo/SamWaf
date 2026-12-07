@@ -227,10 +227,7 @@ func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostP
 			KeepAlive: time.Duration(global.GCONFIG_RECORD_KEEPALIVE_TIME_OUT) * time.Second,
 		}
 		if dialIP := utils.SanitizeDialHost(rule.RemoteIP); dialIP != "" {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(rule.RemotePort)))
-			if err == nil {
-				return conn, nil
-			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(rule.RemotePort)))
 		}
 		return dialer.DialContext(ctx, network, addr)
 	}
@@ -289,17 +286,11 @@ func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoad
 		}
 		if isEnableLoadBalance > 0 {
 			if dialIP := utils.SanitizeDialHost(loadBalance.Remote_ip); dialIP != "" {
-				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(loadBalance.Remote_port)))
-				if err == nil {
-					return conn, nil
-				}
+				return dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(loadBalance.Remote_port)))
 			}
 		} else {
 			if dialIP := utils.SanitizeDialHost(hostTarget.Host.Remote_ip); dialIP != "" {
-				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(hostTarget.Host.Remote_port)))
-				if err == nil {
-					return conn, nil
-				}
+				return dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(hostTarget.Host.Remote_port)))
 			}
 		}
 

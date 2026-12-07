@@ -549,12 +549,17 @@ func IsValidIPv6(ip string) bool {
 	return parsedIP != nil && strings.Contains(ip, ":") && parsedIP.To4() == nil
 }
 
-// 获取纯域名
-
+// GetPureDomain 提取不含端口和 IPv6 方括号的主机名或 IP。
 func GetPureDomain(host string) string {
-	// 检查是否包含端口号
-	if strings.Contains(host, ":") {
-		host, _, _ = net.SplitHostPort(host)
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		return host[1 : len(host)-1]
 	}
 	return host
 }
@@ -654,4 +659,3 @@ func IsIP(input string) bool {
 	// 如果是有效的 IP，返回非 nil
 	return net.ParseIP(input) != nil
 }
-

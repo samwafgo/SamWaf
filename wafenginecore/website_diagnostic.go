@@ -45,6 +45,12 @@ func (waf *WafEngine) DiagnosticSnapshot(hostCode, visitorURL, method string, he
 	if host == nil {
 		return snapshot, nil
 	}
+	if !match.Found && host.Host.Port > 0 {
+		lp := strconv.Itoa(host.Host.Port)
+		if lpMatch := resolveRequestHostWithListenPort(rt, req.Host, lp, req.TLS != nil, true); lpMatch.Found {
+			snapshot.Steps = append(snapshot.Steps, "fallback_listen_port="+lp+"->"+lpMatch.Kind+"="+lpMatch.Code)
+		}
+	}
 	snapshot.Loaded = true
 	snapshot.Host, snapshot.TargetHost = host.Host, host.TargetHost
 	snapshot.Backends = append([]model.LoadBalance(nil), host.LoadBalanceLists...)

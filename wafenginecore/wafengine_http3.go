@@ -59,16 +59,13 @@ func (waf *WafEngine) altSvcHandler(holder *innerbean.H3Holder, port string) htt
 		if h3 := holder.Server(); h3 != nil {
 			// 关了 h2 的站点不广告 h3(Alt-Svc)：原生 WebSocket 客户端同样不能走 h3，
 			// 避免其被诱导升级到 h3 后再次握手失败，让该站点彻底只走 http/1.1。
-			reqDomain := r.Host
-			if idx := strings.IndexByte(reqDomain, ':'); idx >= 0 {
-				reqDomain = reqDomain[:idx]
-			}
+			reqDomain := utils.GetPureDomain(r.Host)
 			if !waf.isHTTP2DisabledForServerName(reqDomain, port) {
 				// 监听器尚未就绪时返回 ErrNoAltSvcPort，忽略即可(下一次请求自然会带上)
 				_ = h3.SetQUICHeaders(w.Header())
 			}
 		}
-		waf.ServeHTTP(w, r)
+		waf.ServeHTTP(w, r.WithContext(withListenPort(r.Context(), port)))
 	})
 }
 
@@ -152,9 +149,12 @@ func (waf *WafEngine) startHTTP3(port int, ipVersion string, holder *innerbean.H
 		return
 	}
 
+	portStr := strconv.Itoa(port)
 	h3 := &http3.Server{
-		Addr:      addr,
-		Handler:   waf,
+		Addr: addr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			waf.ServeHTTP(w, r.WithContext(withListenPort(r.Context(), portStr)))
+		}),
 		TLSConfig: waf.newH3TLSConfig(),
 		// QUICConfig 必须显式初始化：它是 *quic.Config，零值为 nil，
 		// 直接写 h3.QUICConfig.Congestion 会空指针 panic，且 panic 发生在 TCP 监听之前，

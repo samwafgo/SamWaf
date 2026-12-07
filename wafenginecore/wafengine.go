@@ -203,10 +203,14 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	rt := waf.rt()
-	route := resolveRequestHost(rt, r.Host, r.TLS != nil, false)
+	listenPort := listenPortFromRequest(r)
+	route := resolveRequestHostWithListenPort(rt, r.Host, listenPort, r.TLS != nil, false)
 	host, targetCode, findHost := route.Host, route.Code, route.Found
 	if route.CatchAllLog != "" {
 		zlog.Debug(fmt.Sprintf("%s %s", innerLogName, route.CatchAllLog))
+	}
+	if !findHost {
+		zlog.Debug(fmt.Sprintf("%s unmatched host=%s listen_port=%s", innerLogName, r.Host, listenPort))
 	}
 
 	// 检查域名是否已经注册

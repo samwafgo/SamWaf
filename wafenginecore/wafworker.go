@@ -1049,7 +1049,7 @@ func (waf *WafEngine) purgeTransportForHost(host model.Hosts) {
 	defer waf.TransportMux.Unlock()
 	for key := range waf.TransportPool {
 		parts := strings.Split(key, "_")
-		if len(parts) != 5 {
+		if len(parts) != 6 {
 			if t, ok := waf.TransportPool[key]; ok && t != nil {
 				t.CloseIdleConnections()
 			}

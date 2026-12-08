@@ -14,6 +14,7 @@ import (
 	"SamWaf/wafdb/dialect"
 	"SamWaf/wafdb/partition"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -287,29 +288,31 @@ func doLogShardCut(innerLogName, reason string, swapWebLog bool, periodKey strin
 				zlog.Error(innerLogName, "切换关闭时候错误", err)
 			}
 		}
-		// 等待连接彻底关闭（Count 报错即连接已关闭，可安全重命名文件）。
+		// 等待连接彻底关闭（直接用 sqlDB.Ping 探测，避免走 GORM 触发误导性的 SQL错误 日志）。
 		// 加最大重试上限，避免连接异常未报错时无限循环卡住切库（高频切库后该段执行更频繁）。
-		var testTotal int64
-		for attempt := 0; attempt < 10; attempt++ {
-			testError := global.GWAF_LOCAL_LOG_DB.Model(&innerbean.WebLog{}).Count(&testTotal).Error
-			if testError != nil {
-				zlog.Debug(innerLogName, "连接已关闭，可切库", testError)
-				break
+		if sqlDB != nil {
+			for attempt := 0; attempt < 10; attempt++ {
+				testError := sqlDB.Ping()
+				if testError != nil {
+					zlog.Debug(innerLogName, "连接已关闭，可切库", testError)
+					break
+				}
+				if attempt == 9 {
+					zlog.Warn(innerLogName, "等待日志库连接关闭超时，强制继续切库")
+					break
+				}
+				time.Sleep(1 * time.Second)
 			}
-			if attempt == 9 {
-				zlog.Warn(innerLogName, "等待日志库连接关闭超时，强制继续切库")
-				break
-			}
-			time.Sleep(1 * time.Second)
 		}
 
 		if err := os.Rename(oldPath, newPath); err != nil {
 			zlog.Error(innerLogName, "Error renaming database file:", err)
 		}
-		if err := os.Rename(oldPath+"-shm", newPath+"-shm"); err != nil {
+		// SQLite WAL 模式正常 Close 后会自动 checkpoint 并清理 -shm/-wal，不存在属于正常情况
+		if err := os.Rename(oldPath+"-shm", newPath+"-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			zlog.Error(innerLogName, "Error renaming .db-shm file:", err)
 		}
-		if err := os.Rename(oldPath+"-wal", newPath+"-wal"); err != nil {
+		if err := os.Rename(oldPath+"-wal", newPath+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			zlog.Error(innerLogName, "Error renaming .db-wal file:", err)
 		}
 		global.GWAF_LOCAL_DB.Create(sharDbBean)

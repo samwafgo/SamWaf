@@ -4,14 +4,35 @@ import (
 	"SamWaf/common/zlog"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/wafssl"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	"os"
+	"strings"
 )
 
 type WafPrivateInfoApi struct {
+}
+
+func validatePrivateInfoInput(belongCloud, groupName, privateKey string) error {
+	if !wafssl.IsSupportedDNSCloud(belongCloud) {
+		return errors.New("不支持的分组归属云")
+	}
+	if !wafssl.IsAllowedDNSProviderKey(belongCloud, privateKey) {
+		return errors.New("密钥键不在所选云服务商支持的范围内")
+	}
+	if groupName == "" {
+		return errors.New("分组名称不能为空")
+	}
+	if wafPrivateGroupService.CheckIsExistApi(request.WafPrivateGroupAddReq{
+		PrivateGroupName:        groupName,
+		PrivateGroupBelongCloud: belongCloud,
+	}) == 0 {
+		return errors.New("指定的密钥分组不存在，请先创建分组")
+	}
+	return nil
 }
 
 // AddApi 新增私有信息
@@ -28,6 +49,13 @@ func (w *WafPrivateInfoApi) AddApi(c *gin.Context) {
 	var req request.WafPrivateInfoAddReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		req.PrivateGroupBelongCloud = strings.TrimSpace(req.PrivateGroupBelongCloud)
+		req.PrivateGroupName = strings.TrimSpace(req.PrivateGroupName)
+		req.PrivateKey = strings.TrimSpace(req.PrivateKey)
+		if err := validatePrivateInfoInput(req.PrivateGroupBelongCloud, req.PrivateGroupName, req.PrivateKey); err != nil {
+			response.FailWithMessage(err.Error(), c)
+			return
+		}
 
 		cnt := wafPrivateInfoService.CheckIsExistApi(req)
 		if cnt == 0 {
@@ -154,6 +182,15 @@ func (w *WafPrivateInfoApi) ModifyApi(c *gin.Context) {
 	var req request.WafPrivateInfoEditReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		req.Id = strings.TrimSpace(req.Id)
+		req.PrivateGroupBelongCloud = strings.TrimSpace(req.PrivateGroupBelongCloud)
+		req.PrivateGroupName = strings.TrimSpace(req.PrivateGroupName)
+		req.PrivateKey = strings.TrimSpace(req.PrivateKey)
+		if err := validatePrivateInfoInput(req.PrivateGroupBelongCloud, req.PrivateGroupName, req.PrivateKey); err != nil {
+			response.FailWithMessage(err.Error(), c)
+			return
+		}
+
 		if req.PrivateValue == "****" {
 			err = wafPrivateInfoService.ModifyWithOutValueApi(req)
 		} else {

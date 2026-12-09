@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"SamWaf/binarydist"
@@ -130,7 +131,7 @@ func createUpdate(path string, platform string, desc string) {
 			//fmt.Println(filepath.Join(genDir, file.Name(), version, platform))
 			err2 := ioutil.WriteFile(filepath.Join(genDir, file.Name(), version, platform), patch.Bytes(), 0755)
 			if err2 != nil {
-				fmt.Errorf(err2.Error())
+				fmt.Fprintf(os.Stderr, "%v\n", err2)
 			}
 		}
 
@@ -148,10 +149,22 @@ func createBuildDir() {
 	os.MkdirAll(genDir, 0755)
 }
 
+func resolveDescription(descText string, descFile string) (string, error) {
+	if strings.TrimSpace(descFile) == "" {
+		return descText, nil
+	}
+	b, err := os.ReadFile(descFile)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
 func main() {
 	outputDirFlag := flag.String("o", "public", "Output directory for writing updates")
 
 	descFlag := flag.String("desc", "same update", "Input program update description")
+	descFileFlag := flag.String("desc-file", "", "Optional path to a UTF-8 file containing the update description (overrides -desc)")
 
 	var defaultPlatform string
 	goos := os.Getenv("GOOS")
@@ -177,7 +190,11 @@ func main() {
 	platform := *platformFlag
 	appPath := flag.Arg(0)
 	version = flag.Arg(1)
-	desc := *descFlag
+	desc, err := resolveDescription(*descFlag, *descFileFlag)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to read -desc-file %s: %v\n", *descFileFlag, err)
+		os.Exit(1)
+	}
 	genDir = *outputDirFlag
 
 	fmt.Println(platform)

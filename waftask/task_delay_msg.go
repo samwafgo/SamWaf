@@ -7,10 +7,40 @@ import (
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/service/waf_service"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+const (
+	upgradeDelayPrefix  = "升级成功，当前版本为："
+	upgradeDelayDescSep = " 版本说明:"
+)
+
+// parseUpgradeDelayAttach 从升级结果延迟消息中提取结构化的版本与更新说明，
+// 供前端按当前语言渲染富文本弹窗，同时保留 DelayContent 兼容旧版前端。
+func parseUpgradeDelayAttach(content string) map[string]string {
+	if !strings.HasPrefix(content, upgradeDelayPrefix) {
+		return nil
+	}
+	rest := strings.TrimPrefix(content, upgradeDelayPrefix)
+	version := rest
+	releaseNotes := ""
+	if idx := strings.Index(rest, upgradeDelayDescSep); idx >= 0 {
+		version = rest[:idx]
+		releaseNotes = rest[idx+len(upgradeDelayDescSep):]
+	}
+	version = strings.TrimSpace(version)
+	releaseNotes = strings.TrimSpace(releaseNotes)
+	if version == "" && releaseNotes == "" {
+		return nil
+	}
+	return map[string]string{
+		"version":       version,
+		"release_notes": releaseNotes,
+	}
+}
 
 // TaskDelayInfo 定时发送延迟信息
 func TaskDelayInfo() {
@@ -22,14 +52,18 @@ func TaskDelayInfo() {
 				msg := models[i]
 
 				cmdType := "Info"
+				var attach interface{}
 				if msg.DelayType == "升级结果" {
 					cmdType = "RELOAD_PAGE"
+					if parsed := parseUpgradeDelayAttach(msg.DelayContent); parsed != nil {
+						attach = parsed
+					}
 				}
 				dataPacket := model.MsgDataPacket{
 					MessageId:           uuid.GenUUID(),
 					MessageType:         msg.DelayType,
 					MessageData:         msg.DelayContent,
-					MessageAttach:       nil,
+					MessageAttach:       attach,
 					MessageDateTime:     time.Now().Format("2006-01-02 15:04:05"),
 					MessageUnReadStatus: true,
 				}

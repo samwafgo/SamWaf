@@ -1,0 +1,24 @@
+{
+  "version": "v1.3.25-beta.16",
+  "include_upgrade_notes": true,
+  "summary": {
+    "zh": "本次测试版优化了版本发布与管理后台升级弹窗的多语言体验，并修复证书续期与隐私信息筛选相关问题。",
+    "en": "This beta release introduces bilingual release notes with language-aware upgrade dialogs in the admin UI, and fixes certificate renewal and private-info filtering issues."
+  },
+  "highlights": [],
+  "features": [
+    {
+      "zh": "**发布说明与升级弹窗**：GitHub Release 改版为中英双语版面，管理后台升级前与升级后弹窗按当前界面语言精准渲染富文本更新说明，正式版同步支持 `-desc-file` 双语说明",
+      "en": "**Release Notes & Upgrade Dialogs**: Introduced bilingual GitHub Release notes and language-aware rich-text rendering for pre-upgrade and post-upgrade dialogs in the admin UI, with `-desc-file` support for stable releases",
+      "pr": 1127
+    }
+  ],
+  "fixes": [
+    {
+      "zh": "**证书与隐私信息**：锁定 DNS 私钥编辑字段防止误改、证书自动续期时保留原有分组，并完善隐私信息（`private_info`）筛选逻辑",
+      "en": "**SSL & Private Info**: Locked DNS private key fields against accidental modification, preserved certificate group on renewal, and improved `private_info` filtering",
+      "pr": 1126
+    }
+  ],
+  "improvements": []
+}

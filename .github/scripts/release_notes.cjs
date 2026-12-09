@@ -419,10 +419,19 @@ function runCli(argv) {
   }
   const fromArg = getArg('--from');
   const outPath = getArg('--out');
-  const baseline = fromArg || credits.previousTag(tag, git);
+  const refArg = getArg('--ref');
+  let gitRef = refArg || tag;
+  if (!refArg) {
+    try {
+      git('rev-parse', '--verify', '--quiet', `${tag}^{commit}`);
+    } catch {
+      gitRef = 'HEAD';
+    }
+  }
+  const baseline = fromArg || credits.previousTag(gitRef === 'HEAD' ? 'HEAD' : tag, git);
   const draft = loadDraft(tag, process.cwd());
-  const upgradeNotes = collectAddedUpgradeNotes({ tag, baseline, runGit: git });
-  const commits = collectCommits({ tag, baseline, runGit: git });
+  const upgradeNotes = collectAddedUpgradeNotes({ tag: gitRef, baseline, runGit: git });
+  const commits = collectCommits({ tag: gitRef, baseline, runGit: git });
   const body = renderReleaseBody({ tag, baseline, draft, upgradeNotes, commits, people: [] });
 
   if (outPath) {

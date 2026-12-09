@@ -5,6 +5,7 @@ import (
 	"SamWaf/model"
 	"SamWaf/model/baseorm"
 	"SamWaf/model/request"
+	"SamWaf/model/wafenginmodel"
 	"SamWaf/service/waf_service"
 	"SamWaf/wafenginecore"
 	"SamWaf/wafhealth"
@@ -249,5 +250,121 @@ func TestHealthTestRouteRegistered(t *testing.T) {
 	}
 	if !bytes.Contains(server, []byte("middleware.Auth()")) || !bytes.Contains(server, []byte("InitHostRouter(g)")) || !bytes.Contains(server, []byte("sharedGroup.Use(middleware.RoutePolicy())")) {
 		t.Fatal("host routes must use authenticated group")
+	}
+}
+
+func TestLoadBalanceNotifyCleansHealthStatus(t *testing.T) {
+	setupNotifyTestEnv(t, &model.Hosts{}, &model.LoadBalance{})
+	status := wafenginecore.GetHostStatus()
+	status.Mux.Lock()
+	previous := status.HealthyStatus
+	status.HealthyStatus = map[string]*wafenginmodel.HostHealthy{
+		"siteLB_0":     {IsHealthy: true, BackIP: "172.16.128.25", BackPort: 9001},
+		"siteLB_1":     {IsHealthy: true, BackIP: "172.16.127.222", BackPort: 9001},
+		"other_single": {IsHealthy: true, BackIP: "127.0.0.1", BackPort: 8080},
+	}
+	status.Mux.Unlock()
+	t.Cleanup(func() {
+		status.Mux.Lock()
+		status.HealthyStatus = previous
+		status.Mux.Unlock()
+	})
+
+	lbAPI := &WafLoadBalanceApi{}
+	lbAPI.NotifyWaf("siteLB")
+	drainChanMsg()
+
+	if wafenginecore.GetBackendHealthy("siteLB", "0") != nil || wafenginecore.GetBackendHealthy("siteLB", "1") != nil {
+		t.Fatal("load balance host health status should be cleaned on NotifyWaf")
+	}
+	if wafenginecore.GetBackendHealthy("other", "single") == nil {
+		t.Fatal("unrelated host health status should not be affected")
+	}
+}
+
+func TestHostListReturnsLoadBalances(t *testing.T) {
+	setupNotifyTestEnv(t, &model.Hosts{}, &model.LoadBalance{}, &model.StatsSiteDay{}, &model.StatsIPDay{})
+	oldStatsDB := global.GWAF_LOCAL_STATS_DB
+	global.GWAF_LOCAL_STATS_DB = global.GWAF_LOCAL_DB
+	t.Cleanup(func() { global.GWAF_LOCAL_STATS_DB = oldStatsDB })
+	hosts := []model.Hosts{
+		{
+			BaseOrm:             baseorm.BaseOrm{Id: "h-lb", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE},
+			Code:                "code-lb",
+			Host:                "lb.example",
+			Port:                80,
+			Remote_ip:           "172.16.2.1",
+			Remote_port:         8082,
+			IsEnableLoadBalance: 1,
+		},
+		{
+			BaseOrm:             baseorm.BaseOrm{Id: "h-lb-empty", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE},
+			Code:                "code-lb-empty",
+			Host:                "lb-empty.example",
+			Port:                80,
+			Remote_ip:           "172.16.2.2",
+			Remote_port:         8083,
+			IsEnableLoadBalance: 1,
+		},
+		{
+			BaseOrm:             baseorm.BaseOrm{Id: "h-single", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE},
+			Code:                "code-single",
+			Host:                "single.example",
+			Port:                80,
+			Remote_ip:           "172.16.2.3",
+			Remote_port:         8084,
+			IsEnableLoadBalance: 0,
+		},
+	}
+	for i := range hosts {
+		if err := global.GWAF_LOCAL_DB.Create(&hosts[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	lbs := []model.LoadBalance{
+		{BaseOrm: baseorm.BaseOrm{Id: "lb-1", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE}, HostCode: "code-lb", Remote_ip: "172.16.128.25", Remote_port: 9001, Weight: 5},
+		{BaseOrm: baseorm.BaseOrm{Id: "lb-2", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE}, HostCode: "code-lb", Remote_ip: "172.16.127.222", Remote_port: 9001, Weight: 5},
+	}
+	for i := range lbs {
+		if err := global.GWAF_LOCAL_DB.Create(&lbs[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Set("is_openapi", true)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/wafhost/host/list", bytes.NewBufferString(`{"pageIndex":1,"pageSize":20}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	(&WafHostAPi{}).GetListApi(c)
+
+	var env struct {
+		Code int `json:"code"`
+		Data struct {
+			List []struct {
+				Code         string          `json:"code"`
+				LoadBalances json.RawMessage `json:"load_balances"`
+			} `json:"list"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal response failed: %v body=%s", err, rec.Body.String())
+	}
+	if env.Code != 0 || len(env.Data.List) != 3 {
+		t.Fatalf("unexpected list response: code=%d len=%d", env.Code, len(env.Data.List))
+	}
+	got := make(map[string]string, 3)
+	for _, item := range env.Data.List {
+		got[item.Code] = string(item.LoadBalances)
+	}
+	if got["code-single"] != "null" {
+		t.Fatalf("non-LB host load_balances should be null, got %s", got["code-single"])
+	}
+	if got["code-lb-empty"] != "[]" {
+		t.Fatalf("LB host with 0 nodes should return [], got %s", got["code-lb-empty"])
+	}
+	if !bytes.Contains([]byte(got["code-lb"]), []byte(`"172.16.128.25"`)) || !bytes.Contains([]byte(got["code-lb"]), []byte(`"172.16.127.222"`)) {
+		t.Fatalf("LB host load_balances missing expected nodes: %s", got["code-lb"])
 	}
 }

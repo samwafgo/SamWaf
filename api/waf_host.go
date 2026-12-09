@@ -347,6 +347,7 @@ func (w *WafHostAPi) GetListApi(c *gin.Context) {
 		var repList []response2.HostRep
 		for _, srcHost := range wafHosts {
 			var healthy []wafenginmodel.HostHealthy
+			var lbItems []response2.HostLoadBalanceItem
 			if srcHost.IsEnableLoadBalance == 0 {
 				backendHealthy := wafenginecore.GetBackendHealthy(srcHost.Code, "single")
 				if backendHealthy != nil {
@@ -355,8 +356,15 @@ func (w *WafHostAPi) GetListApi(c *gin.Context) {
 			} else {
 				//获取负载信息
 				loadBalances := waf_service.WafLoadBalanceServiceApp.GetListByHostCodeApi(srcHost.Code)
+				lbItems = make([]response2.HostLoadBalanceItem, 0, len(loadBalances))
 				// 检查每个后端服务器
-				for i, _ := range loadBalances {
+				for i, lb := range loadBalances {
+					lbItems = append(lbItems, response2.HostLoadBalanceItem{
+						RemoteIP:   lb.Remote_ip,
+						RemotePort: lb.Remote_port,
+						Weight:     lb.Weight,
+						Remarks:    lb.Remarks,
+					})
 					backendHealthy := wafenginecore.GetBackendHealthy(srcHost.Code, strconv.Itoa(i))
 					if backendHealthy != nil {
 						healthy = append(healthy, *backendHealthy)
@@ -373,6 +381,7 @@ func (w *WafHostAPi) GetListApi(c *gin.Context) {
 				TodayTrafficIn:     todayStatsMap[srcHost.Code].TodayTrafficIn,
 				TodayTrafficOut:    todayStatsMap[srcHost.Code].TodayTrafficOut,
 				HealthyStatus:      healthy,
+				LoadBalances:       lbItems,
 				PortConflict:       conflictCodes[srcHost.Code],
 				ResolvedListens:    utils.ResolveHostListens(srcHost),
 			}
@@ -563,8 +572,11 @@ func (w *WafHostAPi) ModifyHostApi(c *gin.Context) {
 		if err != nil {
 			response.FailWithMessage("编辑发生错误", c)
 		} else {
-			// 健康检测配置变化时重置该站点的健康计票：关闭后立即清除旧状态，开启后从头计票
-			if wafHostOld.HealthyJSON != req.HealthyJSON {
+			// 健康检测配置或后端目标/负载均衡模式变化时重置该站点的健康状态缓存
+			if wafHostOld.HealthyJSON != req.HealthyJSON ||
+				wafHostOld.Remote_ip != req.Remote_ip ||
+				wafHostOld.Remote_port != req.Remote_port ||
+				wafHostOld.IsEnableLoadBalance != req.IsEnableLoadBalance {
 				wafenginecore.CleanupHostHealthStatus(req.CODE)
 			}
 			w.NotifyWaf(req.CODE, wafHostOld)

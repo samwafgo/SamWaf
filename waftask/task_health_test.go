@@ -206,3 +206,20 @@ func TestHealthDisabledHostStatusCleaned(t *testing.T) {
 		t.Fatal("enabled host entry should be kept")
 	}
 }
+
+func TestUpdateHealthStatusRefreshesBackendAddress(t *testing.T) {
+	isolateHealthStatus(t)
+	config := model.HealthyConfig{FailCount: 1, SuccessCount: 2}
+	updateHealthStatus("siteA", "0", false, 15, "dial refused", "172.16.2.1", 8082, config)
+	old := wafenginecore.GetBackendHealthy("siteA", "0")
+	if old == nil || old.IsHealthy || old.BackIP != "172.16.2.1" || old.BackPort != 8082 || old.FailCount != 1 {
+		t.Fatalf("unexpected initial state: %+v", old)
+	}
+
+	// 同 key 后端地址变更后，应刷新 BackIP/BackPort 并重置旧失败状态
+	updateHealthStatus("siteA", "0", true, 8, "", "172.16.128.25", 9001, config)
+	updated := wafenginecore.GetBackendHealthy("siteA", "0")
+	if updated == nil || !updated.IsHealthy || updated.BackIP != "172.16.128.25" || updated.BackPort != 9001 || updated.FailCount != 0 || updated.SuccessCount != 1 || updated.LastErrorReason != "" {
+		t.Fatalf("backend address change did not refresh health status: %+v", updated)
+	}
+}

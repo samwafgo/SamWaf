@@ -7,6 +7,7 @@ import (
 	"SamWaf/model/request"
 	"SamWaf/model/spec"
 	"SamWaf/utils"
+	"SamWaf/wafenginecore"
 	"errors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -173,7 +174,9 @@ func (w *WafLoadBalanceApi) ModifyApi(c *gin.Context) {
 通知到waf引擎实时生效
 */
 func (w *WafLoadBalanceApi) NotifyWaf(host_code string) {
-
+	if host_code != "" {
+		wafenginecore.CleanupHostHealthStatus(host_code)
+	}
 	var chanInfo = spec.ChanCommonHost{
 		HostCode: host_code,
 		Type:     enums.ChanTypeLoadBalance,

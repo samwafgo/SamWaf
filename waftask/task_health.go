@@ -146,7 +146,7 @@ func updateHealthStatus(hostCode, backendID string, isSuccess bool, responseTime
 	}
 	key := hostCode + "_" + backendID
 	status, exists := hostStatus.HealthyStatus[key]
-	if !exists {
+	if !exists || status.BackIP != ip || status.BackPort != port {
 		status = &wafenginmodel.HostHealthy{
 			IsHealthy:     true,
 			LastCheckTime: time.Now(),

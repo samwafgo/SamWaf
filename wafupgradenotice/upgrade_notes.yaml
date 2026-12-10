@@ -13,7 +13,7 @@
 
 notes:
   - id: v1_3_26_rule_allow_field
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /waf-host/wafrule
@@ -34,7 +34,7 @@ notes:
         2. Custom rules add RF.AllowField("MODULE", "field", ...) supporting SQLI, XSS, RCE, and DIR so you can exempt specific query, form, multipart, or JSON fields (case-insensitive) under a URL condition without disabling protection for the whole site or other parameters in the same request;
         3. As with RF.Allow, set system parameter rule_chain_mode=1 (rule-first chain order) so RF.AllowField runs before built-in detectors.
   - id: v1_3_26_config_backup
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /sys/ConfigBackup
@@ -59,7 +59,7 @@ notes:
         4. Admin accounts/2FA/sessions/API keys, logs and stats databases, application management, and conf/config.yml are excluded from .samwafconfig; for a 100% full server clone, stop SamWaf and copy the entire SamWaf directory to the same path on the new server.
       revert: To undo an import, open Config Backup -> Local Rollback Snapshots and roll back to the automatic pre-import snapshot in one click.
   - id: v1_3_26_blocking_page_waf_only
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /waf-host/wafBlockingPagelist
@@ -80,7 +80,7 @@ notes:
         2. New general 403 templates default to "WAF Blocks Only", new non-403 templates default to "Backend Response First", and attack-specific templates are always restricted to WAF blocks and never override origin responses;
         3. Existing saved 403 templates keep their configured Content Priority (rows that also override origin 403 responses are highlighted with a badge in the list). If requests logged as Allowed ever displayed a WAF block page, edit the matching 403 template and switch it to "WAF Blocks Only".
   - id: v1_3_26_notify_dedup_title_location
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /sys/wafnotifysubscription
@@ -101,7 +101,7 @@ notes:
         2. DingTalk Markdown messages now include the rendered title template (including instance prefix and aggregation count) at the top of the message body, matching preview and other IM channels;
         3. Built-in attack notifications include IP geolocation in default messages and expose a new {{.Location}} template variable while keeping {{.Ip}} as a plain IP address; users with custom attack templates can insert {{.Location}} as needed. Exclude-IP filtering also normalizes addresses that carry a location suffix.
   - id: v1_3_26_threat_ip_tag_source
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /waf-host/wafThreatIP
@@ -126,7 +126,7 @@ notes:
         feeds and displays disabled-feed snapshots, built-in auto-exclusion matches for snapshot entries, and
         historical threat-intel tag records when an IP is no longer on any active feed.
   - id: acme_directory_retry
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     apply:
@@ -145,7 +145,7 @@ notes:
         To change these defaults, set acme.directory_timeout_seconds (5–120 seconds) and acme.directory_max_retries (0–5, where 0 disables retries) in conf/config.yml, then restart.
         For locally tested or privately hosted ACME CAs, acme.trusted_cas can match a directory URL to a PEM trust file in conf/acme-ca. Unconfigured CAs are unchanged.
   - id: v1_3_26_host_role_static_root
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: high
     page: /sys/wafaccessaudit
@@ -175,7 +175,7 @@ notes:
       revert: To keep using an existing directory, add it to security.static_site_allowed_dirs and restart. If a System Admin needs to manage sites, change that account to Security Admin.
 
   - id: v1_3_26_tunnel_access_protection
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /tunnel/Tunnel
@@ -200,7 +200,7 @@ notes:
       revert: Turn off country rules or disable dynamic bindings. Review the fixed allowlist before disabling the last binding so the tunnel does not open more broadly than intended.
 
   - id: v1_3_26_log_event_fold
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /waf/wafvisitlog
@@ -234,7 +234,7 @@ notes:
       revert: Set "Fold repeated security events" to 0 in system config for full per-minute detail; for high-write scenarios set it to 5 together with batch insert 500.
 
   - id: v1_3_26_account_session_state
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /account/Account
@@ -259,7 +259,7 @@ notes:
       revert: No configuration or schema changes are required. Sign in with the current login name after account changes.
 
   - id: v1_3_26_security_report
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: normal
     page: /waf/security-report
@@ -622,7 +622,7 @@ notes:
       revert: Clear the dedicated HTML and save to restore the built-in guidance page. The HTTP status remains 403.
 
   - id: v1_3_26_backend_unavailable_response
-    version: v1.3.26
+    version: v1.3.25
     kind: notice
     level: low
     page: /waf-host/wafBlockingPagelist

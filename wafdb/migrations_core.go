@@ -2502,6 +2502,28 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 				return safeDropIndex(tx, "notify_subscriptions", "uni_notify_sub_tenant_user_ch_type")
 			},
 		},
+		{
+			ID: "202610300001_add_log_export_task_user_code",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.LogExportTask{}) {
+					return nil
+				}
+				if !tx.Migrator().HasColumn(&model.LogExportTask{}, "user_code") {
+					if err := tx.Migrator().AddColumn(&model.LogExportTask{}, "UserCode"); err != nil {
+						return fmt.Errorf("新增 log_export_task.user_code 列失败: %w", err)
+					}
+				}
+				if global.GWAF_USER_CODE != "" {
+					if err := tx.Model(&model.LogExportTask{}).
+						Where("user_code IS NULL OR user_code = ''").
+						Update("user_code", global.GWAF_USER_CODE).Error; err != nil {
+						return fmt.Errorf("回填 log_export_task.user_code 失败: %w", err)
+					}
+				}
+				return nil
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
 	})
 
 	// 执行迁移

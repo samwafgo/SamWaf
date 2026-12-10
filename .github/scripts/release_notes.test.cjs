@@ -16,7 +16,7 @@ test('parseUpgradeNotesYaml parses real upgrade_notes.yaml entries', () => {
   assert.ok(parsed.length > 0, 'should parse entries from upgrade_notes.yaml');
   const sample = parsed.find((n) => n.id === 'v1_3_26_rule_allow_field');
   assert.ok(sample, 'should find known entry v1_3_26_rule_allow_field');
-  assert.equal(sample.version, 'v1.3.26');
+  assert.equal(sample.version, 'v1.3.25');
   assert.ok(sample.zh.title.includes('SQLi'));
   assert.ok(sample.en.title.includes('RF.AllowField'));
 });

@@ -1,7 +1,7 @@
 @echo on
 chcp 65001
 set currentpath=%cd%
-set currentversion=v1.3.24
+set currentversion=v1.3.25
 set currentdescription=请在闲时升级,升级前先查看详情，https://doc.samwaf.com/quickstart/Update.html
 set descfile=%currentpath%\release\release_notes_%currentversion%.md
 if not exist "%currentpath%\release" mkdir "%currentpath%\release"

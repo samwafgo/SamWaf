@@ -1,0 +1,116 @@
+{
+  "version": "v1.3.25",
+  "include_upgrade_notes": false,
+  "summary": {
+    "zh": "v1.3.25 是自 v1.3.24 以来的重要正式版本，带来日志分层存储与按月分区、多规则 CC 防护与紧急模式、配置加密备份与跨引擎迁移、安全运营报告、本机 CLI 网站管理、隧道地区与动态域名防护，以及上传/查询串精准检测与多项稳定性加固。",
+    "en": "v1.3.25 is a major stable release since v1.3.24, introducing tiered log storage with monthly partitioning, rule-based CC protection and Emergency Mode, encrypted config backup and cross-engine migration, security operations reports, local CLI site management, tunnel geo/DDNS protection, content-type-aware upload and per-parameter query inspection, plus broad reliability and security hardening."
+  },
+  "highlights": [
+    {
+      "zh": "升级前建议先备份 data 目录或导出配置；历史访问日志量较大的实例首次启动会自动为 web_logs 创建查询索引，耗时可能需 1–5 分钟，请耐心等待勿强杀进程",
+      "en": "Back up your data directory or export settings before upgrading; instances with large historical web_logs tables will build query indexes on first startup (which may take 1–5 minutes—please wait instead of force-stopping)"
+    },
+    {
+      "zh": "网站「自定义请求头」中的有效 Host 配置开始生效并优先于「传递后端域名」；开启「强制80跳转HTTPS」的站点其绑定域名同步遵循跳转（请确认证书覆盖所有绑定域名）",
+      "en": "Valid custom Host headers in site settings now take effect ahead of 'Pass backend domain', and bound domains follow the site's HTTP-to-HTTPS redirect setting (ensure TLS certificates cover all bound domains)"
+    },
+    {
+      "zh": "内置检测（Bot/SQLi/XSS/扫描/RCE/目录穿越）告警统一归入「攻击信息」订阅分类，原仅订阅「规则触发」的用户请核对通知订阅",
+      "en": "Built-in detector alerts (Bot/SQLi/XSS/Scanner/RCE/Directory Traversal) now route to the 'Attack Info' subscription category—review subscriptions if you previously enabled only 'Rule Trigger'"
+    },
+    {
+      "zh": "网站/路由/负载均衡/批量任务写操作按角色授权（需安全管理员或超级管理员），新增或修改静态站点目录须位于 data/static_site 或 config.yml 中 security.static_site_allowed_dirs 允许清单内（存量未改动目录照常生效）",
+      "en": "Write operations for sites, path rules, load balancing, and batch tasks now require Security Admin or Super Admin roles; newly added or modified static site directories must reside under data/static_site or security.static_site_allowed_dirs in config.yml (unchanged existing directories keep working)"
+    },
+    {
+      "zh": "IP 黑名单回归纯 WAF 应用层，系统层封禁统一收口至全局「防火墙 IP 封禁」页并拒绝全网段封禁；自定义 403 拦截页新增「仅用于WAF拦截」策略，新建 403 模板默认不再覆盖源站 403",
+      "en": "IP Blacklist is now WAF-layer only while system-layer blocking is consolidated under global 'Firewall IP Block' (rejecting whole-network CIDRs); custom blocking pages add 'WAF Blocks Only' priority so new 403 templates no longer override origin 403 responses by default"
+    },
+    {
+      "zh": "完整逐条升级须知（含影响说明与回退方式）可在升级后前往管理端「系统设置 → 升级须知」查看",
+      "en": "Full item-by-item upgrade notices (including impact and revert steps) are available after upgrading under System Settings → Upgrade Notes"
+    }
+  ],
+  "features": [
+    {
+      "zh": "**日志存储分层与按月分区**：访问窄行（`access_log`）、安全事件（`security_event`）与报文（`event_payload`）分表存储，按月自动切分分区并在过期时整分区回收（MySQL/PostgreSQL 归档表首次支持自动回收）；查询按时间范围自动路由分区，支持按访问识别码全库直查、按 URL 关键字筛选、按来源 IP 排除日志记录与同类安全事件按分钟折叠",
+      "en": "**Tiered Log Storage & Monthly Partitioning**: Split narrow access logs (`access_log`), security events (`security_event`), and payloads (`event_payload`) with monthly partitioning and whole-partition expiration (enabling automatic archive cleanup on MySQL/PostgreSQL); queries auto-route across partitions with cross-partition visit ID lookup, URL keyword filtering, source-IP log exclusion, and per-minute folding of repeated security events",
+      "pr": 1007
+    },
+    {
+      "zh": "**来源与路径分析及重点观察名单**：新增「来源与路径分析」页面从来源与路径双视角洞察流量构成；新增重点 IP 观察名单（命中请求全量留痕）；访问日志导出升级为后台任务，支持 SQLite/MySQL/PostgreSQL 三库导出 JSONL / CSV / 加密 SQLite ZIP 包",
+      "en": "**Source & Path Analysis, Watchlist & Unified Export**: Added Source & Path Analysis for traffic breakdown by origin and target path, an IP Watchlist for full request capture, and background log export tasks supporting JSONL / CSV / encrypted SQLite ZIP packages across SQLite, MySQL, and PostgreSQL"
+    },
+    {
+      "zh": "**多规则 CC 防护与紧急模式**：CC 防护升级为多规则引擎，支持豁免经正向 DNS 回查验证的搜索引擎爬虫、人机验证通过后免反复挑战，并新增「紧急模式」一键让全站访客先过人机验证",
+      "en": "**Rule-Based CC Protection & Emergency Mode**: Upgraded CC protection to a multi-rule engine supporting forward-DNS-verified crawler exemptions, post-challenge pass-through without repeated prompts, and one-click Emergency Mode for site-wide human verification"
+    },
+    {
+      "zh": "**配置备份与跨引擎迁移**：新增「配置备份」，支持按 7 大模块勾选导出 Argon2id + AES-256-GCM 加密的 `.samwafconfig` 文件，并提供「上传解锁 → 只读预检 → 原子导入」向导与最近 5 份自动回滚快照，支持 SQLite / MySQL / PostgreSQL 跨引擎迁移",
+      "en": "**Config Backup & Cross-Engine Migration**: Added Config Backup to export 7 configuration groups into an Argon2id + AES-256-GCM encrypted `.samwafconfig` archive, with a 3-step import wizard (Unlock → Dry-Run Preview → Atomic Import), 5 automatic local rollback snapshots, and cross-engine migration across SQLite, MySQL, and PostgreSQL"
+    },
+    {
+      "zh": "**安全运营报告中心**：新增日/周/月离线单文件 HTML 安全运营报告，支持定时生成、手动生成、预览下载与按订阅投递摘要",
+      "en": "**Security Operations Report Center**: Added scheduled and on-demand daily, weekly, and monthly single-file offline HTML security reports with preview, download, and subscription summary delivery"
+    },
+    {
+      "zh": "**精准检测与规则能力增强**：上传与二进制请求体按内容类型分流检测，支持 `sqli_fp_exclude` 指纹豁免；查询串 SQLi/XSS 改为按参数拆分检测，自定义规则新增字段级放行 `RF.AllowField` 及临时封禁 IP 动作；增强人机验证码安全性与行为验证",
+      "en": "**Precision Detection & Rule Enhancements**: Added content-type-aware demuxing for multipart/binary bodies with `sqli_fp_exclude` fingerprint exclusions, per-parameter query inspection for SQLi/XSS, field-level exemption `RF.AllowField` and temporary IP ban actions in custom rules, and stronger CAPTCHA behavioral verification",
+      "pr": 1011
+    },
+    {
+      "zh": "**网站管理与运维诊断**：新增网站分组、逐端口协议显式选择、保存前健康检测手动测试、分段式「网站访问诊断」、未匹配网站全局自定义引导页、源站不可用自定义响应页、自定义响应头「删除」动作与 `xss_protection_header` 开关、网站密码访问有效期/在线会话管理/按路径保护与免密 IP 组",
+      "en": "**Site Management & Diagnostics**: Added website groups, per-port protocol selection, pre-save manual health check testing, staged Website Access Diagnostics, global unmatched-site and origin-unavailable custom pages, custom response header Delete action and `xss_protection_header` toggle, plus website password access session lifetime, online session management, path scoping, and password-free IP groups"
+    },
+    {
+      "zh": "**隧道防护与名单精细化**：隧道新增按国家/地区防御规则与动态域名白名单；IP/URL 黑白名单支持按条目启用/停用；防火墙 IP 封禁全局化并增加 WAF 全网段规则二次确认",
+      "en": "**Tunnel Protection & List Controls**: Added per-tunnel country rules and dynamic DNS allowlists, per-entry enable switches for IP/URL allow/block lists, global Firewall IP Blocking, and secondary confirmation for whole-network WAF rules"
+    },
+    {
+      "zh": "**本机 CLI 与后台易用性**：新增基于 Cobra 的本机命令行工具（`apikey init`、`site list/get/apply/delete/start/stop`）；支持统一自定义管理后台标题、升级 8 阶段实时进度条、中英双语升级弹窗与发布说明、应用管理未开启配置引导、文件管理跨页批量删除与统计库空间清理/压缩、风险日志全结果排序",
+      "en": "**Local CLI & Console Usability**: Added Cobra-based local CLI (`apikey init`, `site list/get/apply/delete/start/stop`), shared custom admin title, 8-stage real-time upgrade progress bar, bilingual upgrade dialogs, application management setup guidance, multi-page batch file deletion, stats DB cleanup/compaction, and full-result sorting in risk logs"
+    },
+    {
+      "zh": "**通知与证书增强**：通知订阅支持按规则名排除；Server酱支持 Max（`scx-`）SendKey 路由；Webhook 支持在 `config.yml` 通过 `security.outbound_allowed_hosts` 声明放行内网告警平台；ACME 申请与续期读取 CA 目录支持自动重试与超时配置",
+      "en": "**Notifications & ACME Enhancements**: Added rule-name exclusion in notification subscriptions, ServerChan Max (`scx-`) SendKey routing, intranet webhook allowlisting via `security.outbound_allowed_hosts` in `config.yml`, and configurable timeout/retry for ACME CA directory requests"
+    }
+  ],
+  "fixes": [
+    {
+      "zh": "**防护与请求体回源**：请求体检测完整覆盖分块传输与大报文并约束队列内存；修复放行的大文件上传回源截断、自定义回源 Host 未生效、绑定域名未遵循 HTTPS 跳转、显式配置 `Remote_ip` 拨号失败时静默回退 `Remote_host`、反代非标端口及 IPv6 代理/回源/健康检测/Host 头处理等问题",
+      "en": "**Inspection & Origin Proxying**: Extended request body inspection to cover chunked and large payloads with bounded queue memory; fixed truncated allowed large uploads, custom origin Host application, bound-domain HTTPS redirects, silent fallback to `Remote_host` when explicit `Remote_ip` fails, and non-standard reverse-proxy port & IPv6 origin/health-check/Host handling"
+    },
+    {
+      "zh": "**安全与权限收口**：网站写操作按角色授权并约束静态目录允许范围；CA 服务器与 SSL 订单写操作限系统管理员并收紧 ACME 挑战文件名及 CA 地址校验；管理账号变更（角色/登录名/状态/重置密码/删除）立即失效存量会话；日志落库凭据脱敏并统一报文限长与 UTF-8 清理；修复管理端可信代理包含客户端自身时的 IP 解析及统一访问认证按站点隔离凭据与 CORS 支持",
+      "en": "**Security & Authorization**: Enforced role-based authorization on site writes and directory allowlists for static sites; restricted CA server and SSL order writes to system admins with stricter ACME challenge filename and CA URL validation; invalidated active sessions on admin account changes; masked credentials and enforced consistent UTF-8 payload bounds in stored logs; fixed management client IP resolution under overlapping trusted proxy ranges and scoped Unified Access credentials per site with CORS support"
+    },
+    {
+      "zh": "**数据库与缓存稳定性**：修复 Redis 缓存读失败误踢登录、跨缓存后端泛型读取异常、删除站点后遗留孤儿 CC 规则、迁移记录查询误带租户条件、SQLite 日志分片偶发误报关闭/WAL 重命名错误，以及补齐 `log_export_task.user_code` 升级迁移与启动期 `ip_tags` 唯一索引自愈",
+      "en": "**Database & Cache Reliability**: Fixed unexpected sign-outs on transient Redis read errors, cross-backend typed cache reads, orphan CC rules after host deletion, tenant-scoped migration table lookups, false-positive closed-DB/WAL rename errors during SQLite log sharding, missing `log_export_task.user_code` upgrade migration, and startup self-healing for missing `ip_tags` unique indexes",
+      "pr": 1013
+    },
+    {
+      "zh": "**升级回滚与运行环境**：修复部分旧款 x86-64 CPU 上 Linux 发布包触发 `Illegal instruction` 启动失败、应用内升级失败回滚异常、Supervisor 向 Worker 传递服务托管启动模式标记，并补充 Redis 启动失败可操作提示与管理端时间偏差超过 5 分钟校时提示",
+      "en": "**Upgrade Rollback & Runtime**: Fixed Linux release `Illegal instruction` crashes on older x86-64 CPUs, in-app upgrade rollback failures, Supervisor-to-Worker service-managed mode propagation, actionable Redis startup error hints, and console clock-skew warnings (>5 min)"
+    },
+    {
+      "zh": "**通知、证书与业务细节**：修复重复通知订阅（启动迁移自动去重并建唯一索引）、聚合邮件合并丢失域名字段、钉钉正文缺标题、Server酱按字节截断标题、内置攻击告警缺 IP 归属地、通知日志与非调试模式错误日志重复写入、证书夹绑定与私钥配对校验、DNS 私钥锁定与续期分组保留、隧道客户端 IP 解析、API GET 参数小写统一、健康检测改配置状态未重置、网站 Excel 各位宽整数导入及应用目录解析与执行权限保留",
+      "en": "**Notifications, SSL & Operational Fixes**: Fixed duplicate notification subscriptions (with startup deduplication and unique index), missing domain in aggregated emails, missing DingTalk Markdown headings, byte-based ServerChan title truncation, missing IP geolocation in attack alerts, duplicate error logging outside debug mode, SSL folder binding & key-pair validation, DNS private key locking & renewal group preservation, tunnel client IP parsing, lowercase API GET parameters, health status reset on config change, website Excel integer import, and application directory resolution & execute permissions",
+      "pr": 1086
+    }
+  ],
+  "improvements": [
+    {
+      "zh": "**日志与统计性能**：日志批量插入默认值由 100 提升至 500 且积压时不再空等；优化启动期历史 IP 标签清理 I/O 并将统计写入改为批量事务；CC 阈值推荐改为按时间预算流式扫描较新分片",
+      "en": "**Logging & Stats Performance**: Raised default log batch insert size from 100 to 500 with no idle sleep under backlog, reduced startup `ip_tags` cleanup I/O with batched stats writes, and switched CC threshold recommendations to time-budgeted streaming over recent shards"
+    },
+    {
+      "zh": "**威胁情报与排查体验**：威胁情报拦截日志与 IP 标签携带来源渠道名；IP 策略命中查询覆盖系统防火墙渠道、退榜快照与历史标签；自定义拦截页列表醒目标注仍接管源站 403 的历史模板",
+      "en": "**Threat-Intel & Diagnostics UX**: Added source feed names to threat-intel logs and IP tags, expanded IP Policy Match Lookup to firewall-only feeds, disabled snapshots, and historical tags, and highlighted legacy 403 templates that override origin responses"
+    },
+    {
+      "zh": "**构建与发布工程**：加固 Ubuntu 构建依赖镜像源回退与重试并精简交叉编译依赖，发布产物新增校验清单与重试机制，Release 自动致谢关联 Issue 反馈者与 PR 贡献者",
+      "en": "**Build & Release Engineering**: Hardened Ubuntu apt mirror fallback and trimmed cross-compilation dependencies, added release artifact checksums with download/upload retries, and automated acknowledgements for issue reporters and PR contributors"
+    }
+  ]
+}

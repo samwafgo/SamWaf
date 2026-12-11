@@ -165,8 +165,9 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	notBenign := benignNotCond(len(tags))
 	// 首次/最近时间只看风险行：「正常」标签分层后不再更新，用户排除项（如 ACME 证书校验）
 	// 也不是风险活动——这个口径是「第一次/最近一次触发规则」，正是风险日志该有的语义。
-	// （update_time 落库即本地时间，方言层只负责渲染，不做时区换算）
-	firstTimeExpr := dialect.Get().FormatLocalTime("MIN(CASE WHEN " + notBenign + " THEN update_time END)")
+	// 首次时间取 create_time（COALESCE 兜底极早期无 create_time 的历史行），
+	// 最近时间取 update_time（两者落库即本地时间，方言层只负责渲染，不做时区换算）。
+	firstTimeExpr := dialect.Get().FormatLocalTime("MIN(CASE WHEN " + notBenign + " THEN COALESCE(create_time, update_time) END)")
 	latestTimeExpr := dialect.Get().FormatLocalTime("MAX(CASE WHEN " + notBenign + " THEN update_time END)")
 	// 聚合去重拼接：SQLite/MySQL 用 GROUP_CONCAT，PostgreSQL 用 string_agg
 	ipTotalTagExpr := dialect.Get().GroupConcatDistinct("CASE WHEN " + notBenign + " THEN ip_tag END")

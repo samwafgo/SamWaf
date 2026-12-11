@@ -245,5 +245,36 @@ func runIPTagCases(t *testing.T, coredb *gorm.DB, statsdb *gorm.DB) {
 		check("injection fallback", "deny_num DESC; DROP TABLE ip_tags --", "asc", []string{"10.1.0.2", "10.1.0.3", "10.1.0.1"})
 	})
 
+	// —— 首次/最新访问时间语义（#795）：单标签多次触发时 first_time 取 create_time、latest_time 取 update_time ——
+	t.Run("first_time_uses_create_time", func(t *testing.T) {
+		must(t, coredb.Exec("DELETE FROM ip_tags").Error)
+		base := time.Date(2026, 11, 13, 13, 43, 42, 0, time.Local)
+		latest := base.Add(20*24*time.Hour + 5*time.Hour)
+		b1 := newBase(uuid.GenUUID())
+		b1.CREATE_TIME = customtype.JsonTime(base)
+		b1.UPDATE_TIME = customtype.JsonTime(latest)
+		must(t, coredb.Create(&model.IPTag{
+			BaseOrm: b1, IP: "45.138.12.44", IPTag: "威胁情报IP", Cnt: 85,
+		}).Error)
+		// 更早与更晚的排除标签均不应干扰 first_time / latest_time
+		bBenign := newBase(uuid.GenUUID())
+		bBenign.CREATE_TIME = customtype.JsonTime(base.Add(-24 * time.Hour))
+		bBenign.UPDATE_TIME = customtype.JsonTime(latest.Add(24 * time.Hour))
+		must(t, coredb.Create(&model.IPTag{
+			BaseOrm: bBenign, IP: "45.138.12.44", IPTag: "ACME证书校验", Cnt: 2,
+		}).Error)
+
+		list, total, err := svc.GetAttackIpListApi(req.WafAttackIpTagSearch{
+			SrcIp: "45.138.12.44", PageInfo: request.PageInfo{PageIndex: 1, PageSize: 10},
+		})
+		fatalIf(t, err)
+		eq64(t, "单标签总数", total, 1)
+		const layout = "2006-01-02 15:04:05"
+		if len(list) != 1 || list[0].FirstTime != base.Format(layout) || list[0].LatestTime != latest.Format(layout) {
+			t.Fatalf("first_time/latest_time 不符: got=%+v want first=%s latest=%s",
+				list, base.Format(layout), latest.Format(layout))
+		}
+	})
+
 	must(t, coredb.Exec("DELETE FROM ip_tags").Error)
 }

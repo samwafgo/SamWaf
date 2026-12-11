@@ -262,3 +262,64 @@ func TestGetAttackIpListApi_Sorting(t *testing.T) {
 		assertIPOrder(t, "malicious fallback", list, []string{"10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.1"})
 	})
 }
+
+func insertIPTagSpan(t *testing.T, db *gorm.DB, ip, tag string, cnt int64, createdAt, updatedAt time.Time) {
+	t.Helper()
+	rec := model.IPTag{
+		BaseOrm: baseorm.BaseOrm{
+			Id:          uuid.GenUUID(),
+			USER_CODE:   global.GWAF_USER_CODE,
+			Tenant_ID:   global.GWAF_TENANT_ID,
+			CREATE_TIME: customtype.JsonTime(createdAt),
+			UPDATE_TIME: customtype.JsonTime(updatedAt),
+		},
+		IP:    ip,
+		IPTag: tag,
+		Cnt:   cnt,
+	}
+	if err := db.Create(&rec).Error; err != nil {
+		t.Fatalf("写入 ip_tags 失败: %v", err)
+	}
+}
+
+func TestGetAttackIpListApi_FirstAndLatestTime(t *testing.T) {
+	db := setupIPTagSortTestDB(t)
+	svc := WafLogService{}
+
+	base := time.Date(2026, 11, 13, 13, 43, 42, 0, time.Local)
+	tSingleLatest := base.Add(20*24*time.Hour + 5*time.Hour)
+	// 单标签多次触发：仅一行记录，create_time 早于 update_time，另含更早和更晚的排除标签
+	insertIPTagSpan(t, db, "45.138.12.44", "威胁情报IP", 85, base, tSingleLatest)
+	insertIPTagSpan(t, db, "45.138.12.44", "ACME证书校验", 3, base.Add(-24*time.Hour), tSingleLatest.Add(24*time.Hour))
+
+	// 多标签：标签1 create 更早但 update 较晚；标签2 create 较晚但 update 更早
+	tMultiFirst := base.Add(2 * time.Hour)
+	tMultiLatest := base.Add(10 * time.Hour)
+	insertIPTagSpan(t, db, "10.9.0.1", "SQL注入", 10, tMultiFirst, tMultiLatest)
+	insertIPTagSpan(t, db, "10.9.0.1", "XSS跨站注入", 5, base.Add(4*time.Hour), base.Add(6*time.Hour))
+
+	list, total, err := svc.GetAttackIpListApi(request.WafAttackIpTagSearch{
+		SortBy:         "first_time",
+		SortDescending: "asc",
+		PageInfo:       commonreq.PageInfo{PageIndex: 1, PageSize: 20},
+	})
+	if err != nil {
+		t.Fatalf("查询失败: %v", err)
+	}
+	if total != 2 || len(list) != 2 {
+		t.Fatalf("total=%d len=%d, want 2", total, len(list))
+	}
+
+	// first_time ASC: 45.138.12.44 (base) 应排在 10.9.0.1 (base+2h) 之前
+	assertIPOrder(t, "first_time asc by create_time", list, []string{"45.138.12.44", "10.9.0.1"})
+
+	const layout = "2006-01-02 15:04:05"
+	if list[0].FirstTime != base.Format(layout) || list[0].LatestTime != tSingleLatest.Format(layout) {
+		t.Fatalf("单标签时间不符: got first=%q latest=%q, want first=%q latest=%q",
+			list[0].FirstTime, list[0].LatestTime, base.Format(layout), tSingleLatest.Format(layout))
+	}
+	if list[1].FirstTime != tMultiFirst.Format(layout) || list[1].LatestTime != tMultiLatest.Format(layout) {
+		t.Fatalf("多标签时间不符: got first=%q latest=%q, want first=%q latest=%q",
+			list[1].FirstTime, list[1].LatestTime, tMultiFirst.Format(layout), tMultiLatest.Format(layout))
+	}
+}

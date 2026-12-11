@@ -31,7 +31,8 @@ const latestAPIVersion = "2026-12-11"
 type apiVersionChange struct {
 	// Date 是变更上线的日期；声明早于该日期的客户端会套用这条改写。
 	Date string
-	// Route 与 gin 的 c.FullPath() 一致（"METHOD /path"）。空串表示作用于全部接口。
+	// Route 与 middleware 路由策略表同口径（"METHOD /path"，见 requestRouteKey）。
+	// 空串表示作用于全部接口。
 	Route string
 	// Rewrite 把响应改回 Date 之前的形状。入参是 JSON 通用结构
 	// （map[string]interface{} / []interface{}），返回值同样。

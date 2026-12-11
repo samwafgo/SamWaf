@@ -1,0 +1,51 @@
+name: Go Unit Tests
+
+# 仓库原有的两个 workflow 只做编译与启动冒烟，从不跑 go test。
+# 本 workflow 补上单测这一环，并把本 PR 新增的 API 日期化版本用例列为必过项。
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          # 与 ci-test.yml 同一版本，避免测试与产物构建跑在不同工具链上
+          go-version: '1.25.11'
+          check-latest: false
+
+      # SamWaf 的 sqlite 驱动依赖 cgo，缺了 C 编译器连 test 包都编译不出来
+      - name: Install build dependencies
+        timeout-minutes: 15
+        run: bash .github/scripts/apt-install.sh build-essential
+
+      - name: Go mod download
+        run: go mod download
+
+      - name: Unit tests (API version)
+        run: |
+          # 直接跑整包，不用 -run 过滤：过滤式写法在测试文件不存在时会以
+          # "no tests to run" 静默通过，等于门禁失效。
+          go test ./model/common/response/ ./middleware/ -count=1 -v
+
+      # 全量单测不阻断：存量用例里有依赖本地数据/网络的，失败原因常常与本次改动无关。
+      # 但输出保留在日志里，便于判断是否为自己引入的回归。
+      - name: Unit tests (all, non-blocking)
+        continue-on-error: true
+        run: go test ./... -count=1

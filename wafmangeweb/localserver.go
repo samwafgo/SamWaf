@@ -202,13 +202,13 @@ func registerSharedRoutes(g *gin.RouterGroup) {
 func (web *WafWebManager) initRouter(r *gin.Engine) {
 
 	PublicRouterGroup := r.Group("")
-	PublicRouterGroup.Use(middleware.SecApi(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.ReplayProtect())
+	PublicRouterGroup.Use(middleware.SecApi(), middleware.APIVersion(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.ReplayProtect())
 	router.PublicApiGroupApp.InitLoginRouter(PublicRouterGroup)
 	router.PublicApiGroupApp.InitSecKeyRouter(PublicRouterGroup)
 	router.ApiGroupApp.InitAdminTitlesPublicRouter(PublicRouterGroup)
 
 	RouterGroup := r.Group("")
-	RouterGroup.Use(logExportTransportLimit(), middleware.Auth(), middleware.ReplayProtect(), middleware.OpenApiLogMiddleware(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.SecApi(), middleware.GinGlobalExceptionMiddleWare())
+	RouterGroup.Use(logExportTransportLimit(), middleware.Auth(), middleware.APIVersion(), middleware.ReplayProtect(), middleware.OpenApiLogMiddleware(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.SecApi(), middleware.GinGlobalExceptionMiddleWare())
 	{
 		// 共享组：读接口任意已登录角色可访问，写接口按 middleware/route_policy.go 的路由策略表授权
 		sharedGroup := RouterGroup.Group("")
@@ -263,7 +263,7 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 
 		// 导出任务下载凭短效票据访问：仍走管理端共有安全链，常规Auth由service核验票据并重查账号。
 		exportDownloadGroup := r.Group("")
-		exportDownloadGroup.Use(middleware.SecApi(), middleware.ReplayProtect(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.GinGlobalExceptionMiddleWare())
+		exportDownloadGroup.Use(middleware.SecApi(), middleware.APIVersion(), middleware.ReplayProtect(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.GinGlobalExceptionMiddleWare())
 		exportDownloadGroup.GET("/api/v1/waflog/exports/:id/download", api.WafLogExportAPI{}.Download)
 	}
 
@@ -271,7 +271,7 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 	// 整组归属「系统管理员域」：账户管理/OTP/开放平台Key/SQL查询/应用管理/AI模型均为系统级敏感操作
 	// superAdmin 兜底放行；空角色(历史账号)经 NormalizeRole 视为 superAdmin，向后兼容
 	TokenOnlyRouterGroup := r.Group("")
-	TokenOnlyRouterGroup.Use(middleware.TokenOnlyAuth(), middleware.RequireRole(enums.ROLE_SYSTEM_ADMIN), middleware.ReplayProtect(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.SecApi(), middleware.GinGlobalExceptionMiddleWare())
+	TokenOnlyRouterGroup.Use(middleware.TokenOnlyAuth(), middleware.APIVersion(), middleware.RequireRole(enums.ROLE_SYSTEM_ADMIN), middleware.ReplayProtect(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.SecApi(), middleware.GinGlobalExceptionMiddleWare())
 	{
 		// 开放平台管理接口
 		router.ApiGroupApp.InitOPlatformKeyRouter(TokenOnlyRouterGroup)
@@ -353,8 +353,8 @@ func (web *WafWebManager) cors() gin.HandlerFunc {
 		if origin != "" && isCorsOriginAllowed(origin) {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Methods", "POST, GET, OPTIONS, PUT, DELETE, UPDATE")
-			c.Header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization,X-Token,Remote-Waf-User-Id,OPEN-X-Token,X-Login-Type,X-Mobile-Token,X-API-Key,X-Request-Time,X-Request-Id,X-APP-OP-PASSWORD,X-Sec-Ver,X-Key-Id")
-			c.Header("Access-Control-Expose-Headers", "Content-Length, Access-Control-Allow-Origin, Access-Control-Allow-Headers, Cache-Control, Content-Language, Content-Type")
+			c.Header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization,X-Token,Remote-Waf-User-Id,OPEN-X-Token,X-Login-Type,X-Mobile-Token,X-API-Key,X-Request-Time,X-Request-Id,X-APP-OP-PASSWORD,X-Sec-Ver,X-Key-Id,X-SamWaf-Api-Version")
+			c.Header("Access-Control-Expose-Headers", "Content-Length, Access-Control-Allow-Origin, Access-Control-Allow-Headers, Cache-Control, Content-Language, Content-Type, X-SamWaf-Api-Version")
 			//允许客户端传递校验信息比如 cookie
 			c.Header("Access-Control-Allow-Credentials", "true")
 		}

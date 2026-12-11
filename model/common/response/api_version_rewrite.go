@@ -1,17 +1,26 @@
 package response
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+)
 
 // toGenericJSON 把任意值转成 map[string]interface{} / []interface{} / 标量。
 // 版本改写只操作这个通用结构：改写方法不必知道原始类型，
 // 也不会因为字段增删在不同结构体之间失配。
+//
+// 必须用 UseNumber：默认的 interface{} 解码会把所有数字变成 float64，
+// 而 SamWaf 的雪花 ID 超过 2^53，先解成 float64 再重新序列化会安静地改掉末几位。
+// 这里只做形状改写，一个字节的数字都不该被改动。
 func toGenericJSON(data interface{}) (interface{}, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return nil, err
 	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
 	var generic interface{}
-	if err := json.Unmarshal(raw, &generic); err != nil {
+	if err := decoder.Decode(&generic); err != nil {
 		return nil, err
 	}
 	return generic, nil

@@ -211,6 +211,32 @@ func TestApplyAPIVersionFailsClosedOnMissingRewrite(t *testing.T) {
 	}
 }
 
+// 改写只该改形状，不该动任何数字。雪花 ID 超过 2^53，
+// 走默认的 interface{} 解码会被转成 float64 并丢掉末几位，重新序列化后 ID 就变了。
+func TestRewritePreservesLargeIntegerPrecision(t *testing.T) {
+	const snowflakeID = "7234567890123456789"
+
+	raw := `{"id":"x","snow_id":` + snowflakeID + `,"nested":{"snow_id":` + snowflakeID + `},"list":[{"snow_id":` + snowflakeID + `}]}`
+	var payload map[string]interface{}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := ApplyAPIVersion(recommendRoute, "2026-11-01", true, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritten, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rewritten), snowflakeID) {
+		t.Fatalf("大整数在改写后失真: %s", rewritten)
+	}
+}
+
 // 列表接口在某个日期之前没有逐条字段：改写必须只作用于列表项，不动外层结构。
 func TestDeleteKeysFromItemsOnlyTouchesListItems(t *testing.T) {
 	data := map[string]interface{}{

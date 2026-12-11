@@ -266,3 +266,15 @@ func (waf *WafEngine) GetTLSConfigForClient(clientInfo *tls.ClientHelloInfo) (*t
 		NextProtos:     nextProtos,
 	}, nil
 }
+
+// newHTTPSServerTLSConfig 构造 HTTPS 监听端口共用的 TLSConfig，供普通 HTTPS 与 HTTPS 重定向模式统一复用。
+func (waf *WafEngine) newHTTPSServerTLSConfig() *tls.Config {
+	return &tls.Config{
+		GetCertificate: waf.GetCertificateFunc,
+		// 按 SNI 逐连接定制 ALPN，实现 per-host 的对外 HTTP/2 开关：
+		// 命中 DisableHTTP2==1 的站点只广告 http/1.1，兼容原生 WebSocket 客户端。
+		GetConfigForClient: waf.GetTLSConfigForClient,
+		MinVersion:         utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMinVerson),
+		MaxVersion:         utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMaxVerson),
+	}
+}

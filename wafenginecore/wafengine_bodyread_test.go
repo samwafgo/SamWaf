@@ -1,6 +1,8 @@
 package wafenginecore
 
 import (
+	"SamWaf/global"
+	"SamWaf/innerbean"
 	"bytes"
 	"compress/gzip"
 	"io"
@@ -8,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newBodyRequest 构造一个携带请求体的测试请求；chunked 时把 ContentLength 置为 -1，
@@ -153,5 +156,50 @@ func TestReadRequestBodyCacheBranchFullRead(t *testing.T) {
 	}
 	if !bytes.Equal(rest, payload) {
 		t.Fatalf("缓存分支转发不完整: 读到%d字节，期望%d字节", len(rest), len(payload))
+	}
+}
+
+type slowReader struct {
+	data  []byte
+	delay time.Duration
+	done  bool
+}
+
+func (s *slowReader) Read(p []byte) (int, error) {
+	if s.done {
+		return 0, io.EOF
+	}
+	time.Sleep(s.delay)
+	n := copy(p, s.data)
+	s.done = true
+	return n, io.EOF
+}
+
+// TestServeHTTP_TimingIncludesSlowBodyRead 护栏：UNIX_ADD_TIME 必须在读请求体之前打点，
+// 否则客户端慢速发包耗时不会被计入 TimeSpent，导致访问日志耗时失真。
+func TestServeHTTP_TimingIncludesSlowBodyRead(t *testing.T) {
+	waf, cleanup := setupCCBanEngine(t, "10.1.2.3", nil)
+	defer cleanup()
+
+	delay := 80 * time.Millisecond
+	req := httptest.NewRequest(http.MethodPost, "http://ccb-test.com/slow-post", &slowReader{
+		data:  []byte("a=1"),
+		delay: delay,
+	})
+	req.RemoteAddr = "10.1.2.3:40001"
+	rec := httptest.NewRecorder()
+
+	waf.ServeHTTP(rec, req)
+
+	raw, ok := global.GQEQUE_LOG_DB.Dequeue()
+	if !ok {
+		t.Fatal("预期写入一条访问日志，实际队列为空")
+	}
+	wl, ok := raw.(*innerbean.WebLog)
+	if !ok {
+		t.Fatalf("日志类型异常: %T", raw)
+	}
+	if wl.TimeSpent < 60 {
+		t.Fatalf("TimeSpent=%dms 偏小，未能覆盖 %v 的请求体读取耗时", wl.TimeSpent, delay)
 	}
 }

@@ -65,26 +65,23 @@ func (l *GormZLogger) Error(ctx context.Context, msg string, data ...interface{}
 	}
 }
 
-// Trace 记录 SQL 执行情况
+// Trace 记录 SQL 执行情况（仅在当前级别/条件确实需要输出时才惰性调用 fc，避免正常 SQL 触发 ExplainSQL 空跑分配）
 func (l *GormZLogger) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
 	if l.LogLevel <= logger.Silent {
 		return
 	}
 
 	elapsed := time.Since(begin)
-	sql, rows := fc()
-
-	// 构建日志消息，简化格式使其更加整洁
-	logMsg := fmt.Sprintf("SQL执行 [%.3fms] [rows:%v] %s", float64(elapsed.Nanoseconds())/1e6, rows, sql)
-
-	// 根据不同情况记录不同级别的日志
 	switch {
 	case err != nil && l.LogLevel >= logger.Error && (!l.IgnoreRecordNotFound || !isRecordNotFoundError(err)):
-		zlog.Error(fmt.Sprintf("SQL错误 %v %s", err, logMsg))
+		sql, rows := fc()
+		zlog.Error(fmt.Sprintf("SQL错误 %v SQL执行 [%.3fms] [rows:%v] %s", err, float64(elapsed.Nanoseconds())/1e6, rows, sql))
 	case elapsed > l.SlowThreshold && l.SlowThreshold != 0 && l.LogLevel >= logger.Warn:
-		zlog.Warn(fmt.Sprintf("慢SQL %s", logMsg))
+		sql, rows := fc()
+		zlog.Warn(fmt.Sprintf("慢SQL SQL执行 [%.3fms] [rows:%v] %s", float64(elapsed.Nanoseconds())/1e6, rows, sql))
 	case l.LogLevel >= logger.Info:
-		zlog.Debug(logMsg)
+		sql, rows := fc()
+		zlog.Debug(fmt.Sprintf("SQL执行 [%.3fms] [rows:%v] %s", float64(elapsed.Nanoseconds())/1e6, rows, sql))
 	}
 }
 

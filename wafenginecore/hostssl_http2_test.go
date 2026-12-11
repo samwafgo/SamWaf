@@ -159,3 +159,27 @@ func TestGetTLSConfigForClient_ALPN(t *testing.T) {
 		t.Errorf("返回的 TLS config 应仍提供 GetCertificate")
 	}
 }
+
+// TestNewHTTPSServerTLSConfig_IncludesGetConfigForClient 守护：普通 HTTPS 与 RedirectingHTTPSServer 共用的 TLSConfig
+// 必须同时挂载 GetCertificate 与 GetConfigForClient，确保开启 HTTPS 重定向时站点 DisableHTTP2 仍生效。
+func TestNewHTTPSServerTLSConfig_IncludesGetConfigForClient(t *testing.T) {
+	waf := newTestWafEngine()
+	regHost(waf, "c_off", "off.example.com", "443", 1)
+
+	cfg := waf.newHTTPSServerTLSConfig()
+	if cfg.GetCertificate == nil {
+		t.Fatal("newHTTPSServerTLSConfig 缺少 GetCertificate")
+	}
+	if cfg.GetConfigForClient == nil {
+		t.Fatal("newHTTPSServerTLSConfig 缺少 GetConfigForClient")
+	}
+
+	conn := &mockLocalAddrConn{local: mockAddr{s: "10.0.0.1:443"}}
+	perConnCfg, err := cfg.GetConfigForClient(&tls.ClientHelloInfo{ServerName: "off.example.com", Conn: conn})
+	if err != nil {
+		t.Fatalf("GetConfigForClient err: %v", err)
+	}
+	if got := perConnCfg.NextProtos; len(got) != 1 || got[0] != "http/1.1" {
+		t.Errorf("关 h2 站点经 newHTTPSServerTLSConfig 协商 NextProtos 应为 [http/1.1]，实际 %v", got)
+	}
+}

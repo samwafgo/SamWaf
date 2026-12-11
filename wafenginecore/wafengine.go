@@ -215,6 +215,8 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 检查域名是否已经注册
 	if findHost == true {
+		// 路由命中即记录请求起始时刻，使 PreCheckCost / TimeSpent 完整覆盖读请求体与归属地查询等前置阶段
+		reqStartTime := time.Now()
 		hostTarget := rt.HostTarget[rt.HostCode[targetCode]]
 		hostCode := hostTarget.Host.Code
 
@@ -291,11 +293,10 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		region, geoResolved := utils.GetCountryEx(clientIP)
 
-		currentDay, _ := strconv.Atoi(time.Now().Format("20060102"))
+		currentDay, _ := strconv.Atoi(reqStartTime.Format("20060102"))
 
 		//URL 解码
 		deRawQueryUrl := wafhttpcore.WafHttpCoreUrlEncode(r.URL.RawQuery, 10)
-		datetimeNow := time.Now()
 		weblogbean := innerbean.WebLog{
 			HOST:                 r.Host,
 			URL:                  r.RequestURI,
@@ -309,8 +310,8 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			CITY:                 region[3],
 			SRC_IP:               clientIP,
 			SRC_PORT:             clientPort,
-			CREATE_TIME:          datetimeNow.Format("2006-01-02 15:04:05"),
-			UNIX_ADD_TIME:        datetimeNow.UnixNano() / 1e6,
+			CREATE_TIME:          reqStartTime.Format("2006-01-02 15:04:05"),
+			UNIX_ADD_TIME:        reqStartTime.UnixNano() / 1e6,
 			CONTENT_LENGTH:       contentLength,
 			COOKIES:              string(cookies),
 			BODY:                 string(bodyByte),
@@ -1764,16 +1765,12 @@ func (waf *WafEngine) StartProxyServer(innruntime innerbean.ServerRunTime) {
 			var redirectServer *wafhttpserver.RedirectingHTTPSServer
 			// 检查是否启用HTTPS重定向服务器
 			if global.GCONFIG_ENABLE_HTTPS_REDIRECT == 1 {
-				// 使用新的重定向服务器
+				// 使用新的重定向服务器（与普通 HTTPS 共享同一套 TLSConfig，确保站点 DisableHTTP2 生效）
 				redirectServer = &wafhttpserver.RedirectingHTTPSServer{
 					Server: &http.Server{
-						Addr:    ":" + portStr,
-						Handler: waf.altSvcHandler(h3Holder, portStr),
-						TLSConfig: &tls.Config{
-							GetCertificate: waf.GetCertificateFunc,
-							MinVersion:     utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMinVerson),
-							MaxVersion:     utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMaxVerson),
-						},
+						Addr:      ":" + portStr,
+						Handler:   waf.altSvcHandler(h3Holder, portStr),
+						TLSConfig: waf.newHTTPSServerTLSConfig(),
 					},
 				}
 				svr = redirectServer.Server
@@ -1782,15 +1779,8 @@ func (waf *WafEngine) StartProxyServer(innruntime innerbean.ServerRunTime) {
 					Addr: ":" + portStr,
 					// 固定安装 Alt-Svc 包装处理器：内部按 h3Holder 是否活跃决定要不要加 Alt-Svc，
 					// 这样 http3 开关热生效时无需在运行期改写 Handler(会与在途请求竞态)。
-					Handler: waf.altSvcHandler(h3Holder, portStr),
-					TLSConfig: &tls.Config{
-						GetCertificate: waf.GetCertificateFunc,
-						// 按 SNI 逐连接定制 ALPN，实现 per-host 的对外 HTTP/2 开关：
-						// 命中 DisableHTTP2==1 的站点只广告 http/1.1，兼容原生 WebSocket 客户端。
-						GetConfigForClient: waf.GetTLSConfigForClient,
-						MinVersion:         utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMinVerson),
-						MaxVersion:         utils.ParseTLSVersion(global.GCONFIG_RECORD_SSLMaxVerson),
-					},
+					Handler:   waf.altSvcHandler(h3Holder, portStr),
+					TLSConfig: waf.newHTTPSServerTLSConfig(),
 				}
 			}
 

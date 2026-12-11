@@ -163,7 +163,11 @@ func diagnosticStripPrefix(path, prefix string) string {
 func finishDiagnosticPlan(plan wafenginmodel.WebsiteDiagnosticOriginPlan, req *http.Request, target *url.URL, customHeaders map[string]string, host *wafenginmodel.HostSafe) wafenginmodel.WebsiteDiagnosticOriginPlan {
 	out := wafproxy.BuildDiagnosticRequest(req, target, customHeaders, map[string]string{"IsTransBackDomain": strconv.Itoa(host.Host.IsTransBackDomain)})
 	plan.URL, plan.Host, plan.Headers = out.URL.String(), out.Host, out.Header
-	plan.ServerName = target.Hostname()
+	if strings.EqualFold(target.Scheme, "https") {
+		plan.ServerName = resolveUpstreamSNI(req, host.Host, target.Hostname())
+	} else {
+		plan.ServerName = target.Hostname()
+	}
 	plan.InsecureSkipVerify = host.Host.InsecureSkipVerify == 1
 	port := target.Port()
 	if port == "" {

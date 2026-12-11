@@ -4,6 +4,7 @@ import (
 	"SamWaf/model/baseorm"
 	"encoding/json"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 )
@@ -536,14 +537,88 @@ func ParseAccessConfig(jsonStr string) HostAccessConfig {
 	return c
 }
 
+// 回源 SNI 模式常量
+const (
+	TransportSNIModeAuto        = "auto"        // 默认/兼容旧版：目标为域名时自动发送，IP 不发送
+	TransportSNIModePassthrough = "passthrough" // 透传访客请求的域名（TLS SNI 优先，回退 Host）
+	TransportSNIModeSiteHost    = "site_host"   // 固定使用站点主域名
+	TransportSNIModeCustom      = "custom"      // 使用自定义固定域名
+)
+
 // TransportConfig 传输配置
 type TransportConfig struct {
-	MaxIdleConns          int `json:"max_idle_conns"`          // 最大空闲连接数
-	MaxIdleConnsPerHost   int `json:"max_idle_conns_per_host"` // 每个主机的最大空闲连接数
-	MaxConnsPerHost       int `json:"max_conns_per_host"`      // 每个主机的最大连接数
-	IdleConnTimeout       int `json:"idle_conn_timeout"`       // 空闲连接超时时间(秒)
-	TLSHandshakeTimeout   int `json:"tls_handshake_timeout"`   // TLS握手超时时间(秒)
-	ExpectContinueTimeout int `json:"expect_continue_timeout"` // Expect Continue超时时间(秒)
+	MaxIdleConns          int    `json:"max_idle_conns"`          // 最大空闲连接数
+	MaxIdleConnsPerHost   int    `json:"max_idle_conns_per_host"` // 每个主机的最大空闲连接数
+	MaxConnsPerHost       int    `json:"max_conns_per_host"`      // 每个主机的最大连接数
+	IdleConnTimeout       int    `json:"idle_conn_timeout"`       // 空闲连接超时时间(秒)
+	TLSHandshakeTimeout   int    `json:"tls_handshake_timeout"`   // TLS握手超时时间(秒)
+	ExpectContinueTimeout int    `json:"expect_continue_timeout"` // Expect Continue超时时间(秒)
+	SNIMode               string `json:"sni_mode,omitempty"`      // 回源SNI模式: ""/"auto" | "passthrough" | "site_host" | "custom"
+	SNIHost               string `json:"sni_host,omitempty"`      // 自定义回源SNI域名（仅 sni_mode="custom" 生效）
+}
+
+// NormalizeSNIHostname 校验并归一化 SNI 主机名（RFC 6066：仅允许纯域名，拒绝 IP、端口、协议头与通配符）。
+func NormalizeSNIHostname(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = strings.TrimSuffix(s, ".")
+	s = strings.ToLower(s)
+	if s == "" || len(s) > 253 {
+		return ""
+	}
+	if strings.ContainsAny(s, ":/\\*? \t\r\n[]") {
+		return ""
+	}
+	if net.ParseIP(s) != nil {
+		return ""
+	}
+	labels := strings.Split(s, ".")
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 {
+			return ""
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return ""
+		}
+		for i := 0; i < len(label); i++ {
+			ch := label[i]
+			if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-') {
+				return ""
+			}
+		}
+	}
+	return s
+}
+
+// ValidateTransportSNI 校验站点 transport_json 中的回源 SNI 配置是否合法。
+func ValidateTransportSNI(transportJSON string, siteHost string) error {
+	trimmed := strings.TrimSpace(transportJSON)
+	if trimmed == "" {
+		return nil
+	}
+	var cfg TransportConfig
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+		return nil
+	}
+	mode := strings.TrimSpace(strings.ToLower(cfg.SNIMode))
+	switch mode {
+	case "", TransportSNIModeAuto, TransportSNIModePassthrough:
+		return nil
+	case TransportSNIModeSiteHost:
+		if NormalizeSNIHostname(siteHost) == "" {
+			return fmt.Errorf("当前站点主域名为泛域名或IP，无法使用「使用站点主域名」作为回源SNI，请改用「透传访客域名」或「自定义域名」")
+		}
+		return nil
+	case TransportSNIModeCustom:
+		if NormalizeSNIHostname(cfg.SNIHost) == "" {
+			return fmt.Errorf("自定义回源SNI仅支持填写纯域名（如 origin.example.com），不能包含协议头、端口、通配符或IP地址")
+		}
+		return nil
+	default:
+		return fmt.Errorf("不支持的回源SNI模式: %s", cfg.SNIMode)
+	}
 }
 
 // CustomHeaderItem 自定义头信息项

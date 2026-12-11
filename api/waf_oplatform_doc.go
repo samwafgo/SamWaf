@@ -42,13 +42,13 @@ type apiDocResponse struct {
 }
 
 // versionInfo 说明日期化 API 版本的用法，随文档一起返回，调用方不必另找说明。
+// 本字段存在即代表服务端支持版本声明，旧版本服务端不会返回它。
 type versionInfo struct {
 	HeaderName     string `json:"header_name"`
 	LatestVersion  string `json:"latest_version"`
 	Description    string `json:"description"`
 	Example        string `json:"example"`
 	ResponseHeader string `json:"response_header"`
-	Supported      bool   `json:"supported"`
 }
 
 type authInfo struct {
@@ -607,7 +607,6 @@ func buildVersionInfo() versionInfo {
 			"不传则始终按最新行为返回；传错格式或超出支持范围会直接失败。",
 		Example:        response.HeaderAPIVersion + ": " + response.LatestAPIVersion(),
 		ResponseHeader: response.ResponseHeaderAPIVersion,
-		Supported:      true,
 	}
 }
 
@@ -674,7 +673,7 @@ func (w *WafOPlatformDocApi) GetDocApi(c *gin.Context) {
 		BaseURL:     "http://your-samwaf-host:26666",
 		VersionInfo: buildVersionInfo(),
 		TotalCount:  totalCount,
-		Modules:    modules,
+		Modules:     modules,
 	}
 
 	response.OkWithData(doc, c)

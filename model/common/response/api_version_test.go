@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -422,6 +423,51 @@ func registeredRouteKeys(t *testing.T) map[string]bool {
 		})
 	}
 	return keys
+}
+
+// 版本索引缓存被所有请求共享，并发声明不同版本时不能读到半构造的索引。
+// 这里配合 CI 的 -race 运行；本地无 cgo 时至少验证结果稳定。
+func TestConcurrentVersionResolutionIsStable(t *testing.T) {
+	versions := []string{"2026-01-01", "2026-11-01", "2026-12-01", "2026-11-28", "2022-09-22"}
+	var wg sync.WaitGroup
+	errs := make(chan string, 200)
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			version := versions[i%len(versions)]
+			out, err := ApplyAPIVersion(recommendRoute, version, true, gin.H{
+				"days":         7,
+				"sample_hours": 96,
+			})
+			if err != nil {
+				errs <- "unexpected error: " + err.Error()
+				return
+			}
+			// 没有适用改写时原样返回入参类型，有改写时才转成通用 map——两种形态都要接受。
+			var obj map[string]interface{}
+			switch v := out.(type) {
+			case map[string]interface{}:
+				obj = v
+			case gin.H:
+				obj = v
+			default:
+				errs <- "unexpected type"
+				return
+			}
+			// 早于登记日期的声明必须看不到该字段；不早于的必须看得到。
+			_, has := obj["sample_hours"]
+			want := version >= "2026-11-28"
+			if has != want {
+				errs <- "version " + version + " field presence mismatch"
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
+	}
 }
 
 // 握手接口返回明文，且发生在客户端声明版本之前；这里只保证不 panic 且不破坏载荷。

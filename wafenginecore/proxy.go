@@ -52,6 +52,7 @@ func (waf *WafEngine) ProxyHTTP(w http.ResponseWriter, r *http.Request, host str
 		customConfig := map[string]string{}
 		customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
 		proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+		wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
 		waf.applyResponseBuffering(proxy, hostTarget)
 		proxy.Transport = transport
 		proxy.ModifyResponse = waf.modifyResponse()
@@ -89,6 +90,7 @@ func (waf *WafEngine) pickLoadBalanceProxy(w http.ResponseWriter, r *http.Reques
 			customConfig := map[string]string{}
 			customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
 			proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+			wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
 			waf.applyResponseBuffering(proxy, hostTarget)
 			proxy.Transport = transport
 			proxy.ModifyResponse = waf.modifyResponse()
@@ -185,6 +187,7 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 	customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
 
 	proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+	wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
 	waf.applyResponseBuffering(proxy, hostTarget)
 	proxy.Transport = transport
 	proxy.ModifyResponse = waf.modifyResponse()
@@ -221,6 +224,13 @@ func (waf *WafEngine) applyResponseBuffering(proxy *wafproxy.ReverseProxy, hostT
 
 // createPathRuleTransport 为路径规则代理创建 Transport
 func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe) *http.Transport {
+	scheme := resolvePathRuleScheme(r, rule)
+	var fallbackDialAddr string
+	if rule != nil {
+		if u, err := url.Parse(utils.BuildSchemeHostPortURL(scheme, rule.RemoteHost, rule.RemotePort)); err == nil {
+			fallbackDialAddr = resolveFallbackDialAddr(u)
+		}
+	}
 	dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		dialer := net.Dialer{
 			Timeout:   time.Duration(global.GCONFIG_RECORD_CONNECT_TIME_OUT) * time.Second,
@@ -229,13 +239,16 @@ func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostP
 		if dialIP := utils.SanitizeDialHost(rule.RemoteIP); dialIP != "" {
 			return dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(rule.RemotePort)))
 		}
+		if fallbackDialAddr != "" {
+			return dialer.DialContext(ctx, network, fallbackDialAddr)
+		}
 		return dialer.DialContext(ctx, network, addr)
 	}
 
 	// 是否以 https 连接后端由选定的后端协议决定（而非客户端 r.TLS），
 	// 这样 "HTTP 进 → HTTPS 后端" 也能正确挂载 TLS 配置并复用 InsecureSkipVerify（修复 #857）
 	var transport *http.Transport
-	if resolvePathRuleScheme(r, rule) == "https" {
+	if scheme == "https" {
 		transport = &http.Transport{
 			TLSClientConfig: &tls.Config{
 				InsecureSkipVerify: hostTarget.Host.InsecureSkipVerify == 1,
@@ -279,6 +292,12 @@ func resolvePathRuleScheme(r *http.Request, rule *model.HostPathRule) string {
 func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoadBalance int, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe, backendScheme string) (*http.Transport, map[string]string) {
 	customHeaders := map[string]string{}
 	var transport *http.Transport
+	var fallbackDialAddr string
+	if hostTarget != nil && hostTarget.TargetHost != "" {
+		if u, err := url.Parse(hostTarget.TargetHost); err == nil {
+			fallbackDialAddr = resolveFallbackDialAddr(u)
+		}
+	}
 	dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		dialer := net.Dialer{
 			Timeout:   time.Duration(global.GCONFIG_RECORD_CONNECT_TIME_OUT) * time.Second,
@@ -292,6 +311,9 @@ func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoad
 			if dialIP := utils.SanitizeDialHost(hostTarget.Host.Remote_ip); dialIP != "" {
 				return dialer.DialContext(ctx, network, net.JoinHostPort(dialIP, strconv.Itoa(hostTarget.Host.Remote_port)))
 			}
+		}
+		if fallbackDialAddr != "" {
+			return dialer.DialContext(ctx, network, fallbackDialAddr)
 		}
 
 		return dialer.DialContext(ctx, network, addr)

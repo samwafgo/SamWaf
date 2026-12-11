@@ -215,6 +215,10 @@ func (w *WafHostAPi) AddApi(c *gin.Context) {
 			response.FailWithMessage(waf_service.FormatListenConflicts(conflicts), c)
 			return
 		}
+		if sniErr := model.ValidateTransportSNI(req.TransportJSON, req.Host); sniErr != nil {
+			response.FailWithMessage(sniErr.Error(), c)
+			return
+		}
 
 		//端口从未在本系统加过，检测端口是否被其他应用占用
 		_, svrOk := globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ServerOnline.Get(req.Port)
@@ -554,6 +558,10 @@ func (w *WafHostAPi) ModifyHostApi(c *gin.Context) {
 				response.FailWithMessage(waf_service.FormatListenConflicts(conflicts), c)
 				return
 			}
+		}
+		if sniErr := model.ValidateTransportSNI(req.TransportJSON, req.Host); sniErr != nil {
+			response.FailWithMessage(sniErr.Error(), c)
+			return
 		}
 		//端口从未在本系统加过，检测端口是否被其他应用占用
 

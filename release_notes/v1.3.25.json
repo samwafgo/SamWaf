@@ -71,8 +71,8 @@
       "en": "**Local CLI & Console Usability**: Added Cobra-based local CLI (`apikey init`, `site list/get/apply/delete/start/stop`), shared custom admin title, 8-stage real-time upgrade progress bar, bilingual upgrade dialogs, application management setup guidance, multi-page batch file deletion, stats DB cleanup/compaction, and full-result sorting in risk logs"
     },
     {
-      "zh": "**通知与证书增强**：通知订阅支持按规则名排除；Server酱支持 Max（`scx-`）SendKey 路由；Webhook 支持在 `config.yml` 通过 `security.outbound_allowed_hosts` 声明放行内网告警平台；ACME 申请与续期读取 CA 目录支持自动重试与超时配置",
-      "en": "**Notifications & ACME Enhancements**: Added rule-name exclusion in notification subscriptions, ServerChan Max (`scx-`) SendKey routing, intranet webhook allowlisting via `security.outbound_allowed_hosts` in `config.yml`, and configurable timeout/retry for ACME CA directory requests"
+      "zh": "**通知、威胁情报与证书增强**：通知订阅支持按规则名排除；威胁情报 IP 订阅新增 NetAPI Honeypot 源；Server酱支持 Max（`scx-`）SendKey 路由；Webhook 支持在 `config.yml` 通过 `security.outbound_allowed_hosts` 声明放行内网告警平台；ACME 申请与续期读取 CA 目录支持自动重试与超时配置",
+      "en": "**Notifications, Threat-Intel & ACME Enhancements**: Added rule-name exclusion in notification subscriptions, NetAPI Honeypot feed in Threat Intelligence IP subscriptions, ServerChan Max (`scx-`) SendKey routing, intranet webhook allowlisting via `security.outbound_allowed_hosts` in `config.yml`, and configurable timeout/retry for ACME CA directory requests"
     }
   ],
   "fixes": [
@@ -105,8 +105,8 @@
       "en": "**Logging & Stats Performance**: Raised default log batch insert size from 100 to 500 with no idle sleep under backlog, reduced startup `ip_tags` cleanup I/O with batched stats writes, and switched CC threshold recommendations to time-budgeted streaming over recent shards"
     },
     {
-      "zh": "**威胁情报与排查体验**：威胁情报拦截日志与 IP 标签携带来源渠道名；IP 策略命中查询覆盖系统防火墙渠道、退榜快照与历史标签；自定义拦截页列表醒目标注仍接管源站 403 的历史模板",
-      "en": "**Threat-Intel & Diagnostics UX**: Added source feed names to threat-intel logs and IP tags, expanded IP Policy Match Lookup to firewall-only feeds, disabled snapshots, and historical tags, and highlighted legacy 403 templates that override origin responses"
+      "zh": "**界面与排查体验**：重构后台网站列表并推出企业级防护详情页（结论横幅、双栏报文与防御链路）；威胁情报拦截日志与 IP 标签携带来源渠道名；IP 策略命中查询覆盖系统防火墙渠道、退榜快照与历史标签；自定义拦截页列表醒目标注仍接管源站 403 的历史模板",
+      "en": "**Console UI & Diagnostics UX**: Redesigned the admin website list and launched the enterprise Protection Details page (verdict banner, dual-pane payloads, and defense chain); added source feed names to threat-intel logs and IP tags, expanded IP Policy Match Lookup to firewall-only feeds, disabled snapshots, and historical tags, and highlighted legacy 403 templates that override origin responses"
     },
     {
       "zh": "**构建与发布工程**：加固 Ubuntu 构建依赖镜像源回退与重试并精简交叉编译依赖，发布产物新增校验清单与重试机制，Release 自动致谢关联 Issue 反馈者与 PR 贡献者",

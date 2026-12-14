@@ -3,8 +3,10 @@ package iplocation
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,19 +56,51 @@ func NewManager() *Manager {
 	}
 }
 
+// IsIntranetIP 判断 IP 是否属于私网、回环、链路本地或非公网保留地址段。
+func IsIntranetIP(ipStr string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ipStr))
+	if err != nil {
+		return false
+	}
+	return isIntranetAddr(addr)
+}
+
+func isIntranetAddr(addr netip.Addr) bool {
+	addr = addr.WithZone("").Unmap()
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() {
+		return true
+	}
+	for _, prefix := range nonGeographicPrefixes {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
 // Lookup 查询 IP 地理位置信息，自动判断 IPv4/IPv6
 func (m *Manager) Lookup(ipStr string) *IPLocationResult {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	// 判断是 IPv4 还是 IPv6
-	ip := net.ParseIP(ipStr)
-	if ip == nil {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ipStr))
+	if err != nil {
 		return &IPLocationResult{Country: "无效IP", Unresolved: true}
 	}
 
-	if v4 := ip.To4(); v4 != nil {
-		return m.lookupV4(v4)
+	// 内网/回环/保留地址统一归为"内网"，避免不同数据源返回 "Reserved" / "局域网" / "" 等不一致的值
+	if isIntranetAddr(addr) {
+		return &IPLocationResult{
+			Country:  "内网",
+			Province: "内网",
+			City:     "内网",
+		}
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	addr = addr.WithZone("").Unmap()
+	ip := net.IP(addr.AsSlice())
+	if addr.Is4() {
+		return m.lookupV4(ip)
 	}
 	return m.lookupV6(ip)
 }
@@ -104,7 +138,11 @@ func (m *Manager) lookupV4(ip net.IP) *IPLocationResult {
 		if err != nil {
 			return &IPLocationResult{Country: "查询失败", Unresolved: true}
 		}
-		return parseIpdbMap(info)
+		res := parseIpdbMap(info)
+		if isIntranetLabel(res.Country) {
+			return &IPLocationResult{Country: "内网", Province: "内网", City: "内网"}
+		}
+		return res
 	}
 
 	return &IPLocationResult{Country: "未配置", Unresolved: true}
@@ -142,7 +180,11 @@ func (m *Manager) lookupV6(ip net.IP) *IPLocationResult {
 		if err != nil {
 			return &IPLocationResult{Country: "查询失败", Unresolved: true}
 		}
-		return parseIpdbMap(info)
+		res := parseIpdbMap(info)
+		if isIntranetLabel(res.Country) {
+			return &IPLocationResult{Country: "内网", Province: "内网", City: "内网"}
+		}
+		return res
 	}
 
 	return &IPLocationResult{Country: "未配置", Unresolved: true}

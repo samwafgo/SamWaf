@@ -49,6 +49,7 @@ const (
 	AuditEventConfigTunnelDDNS           = "config_tunnel_ddns"
 	AuditEventConfigTunnelDDNSAddresses  = "config_tunnel_ddns_addresses"
 	AuditEventConfigTunnelDDNSResolution = "config_tunnel_ddns_resolution"
+	AuditEventConfigQuickAllowField      = "config_quick_allow_field"
 
 	AuditEventAppAdd       = "app_add"
 	AuditEventAppEdit      = "app_edit"
@@ -107,6 +108,7 @@ var auditEventCategory = map[string]string{
 	AuditEventConfigTunnelDDNS:           AuditCategoryConfig,
 	AuditEventConfigTunnelDDNSAddresses:  AuditCategoryConfig,
 	AuditEventConfigTunnelDDNSResolution: AuditCategoryConfig,
+	AuditEventConfigQuickAllowField:      AuditCategoryConfig,
 }
 
 // AuditEventCategory 取事件所属分类，未知事件回退 access。

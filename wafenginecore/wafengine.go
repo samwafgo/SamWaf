@@ -457,6 +457,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					return false
 				}
 				if detectionResult.IsBlock {
+					setWebLogMatchDetail(&weblogbean, detectionResult.MatchDetail)
 					if hostTarget.Host.LogOnlyMode == 1 {
 						// 仅记录模式：记录攻击日志但不阻断请求
 						weblogbean.LogOnlyMode = 1

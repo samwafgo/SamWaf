@@ -556,6 +556,25 @@ func RunLogDBMigrations(db *gorm.DB) error {
 				return safeDropIndex(tx, model.AccessLogTableName, "idx_al_host_time")
 			},
 		},
+		// 迁移: 为 security_event 与 web_logs 添加 match_detail 列（检测归因摘要 JSON，不进 access_log）
+		{
+			ID: "202612140001_add_match_detail_columns",
+			Migrate: func(tx *gorm.DB) error {
+				m := tx.Migrator()
+				if m.HasTable(model.SecurityEventTableName) && !m.HasColumn(&model.SecurityEvent{}, "match_detail") {
+					if err := m.AddColumn(&model.SecurityEvent{}, "MatchDetail"); err != nil {
+						return fmt.Errorf("添加 security_event.match_detail 失败: %w", err)
+					}
+				}
+				if m.HasTable("web_logs") && !m.HasColumn(&innerbean.WebLog{}, "match_detail") {
+					if err := m.AddColumn(&innerbean.WebLog{}, "MatchDetail"); err != nil {
+						return fmt.Errorf("添加 web_logs.match_detail 失败: %w", err)
+					}
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error { return nil },
+		},
 	})
 
 	// 执行迁移

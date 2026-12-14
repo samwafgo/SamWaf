@@ -5,6 +5,7 @@ import (
 	"SamWaf/global"
 	"SamWaf/innerbean"
 	"SamWaf/libinjection-go"
+	"SamWaf/model/detection"
 	"SamWaf/wafenginecore/wafhttpcore"
 	"go.uber.org/zap"
 	"net/http"
@@ -27,10 +28,26 @@ func bodyDetectBlocking() bool {
 	return global.GCONFIG_BODY_DETECT_MODE == "block"
 }
 
+// setWebLogMatchDetail 将检测归因摘要序列化写入 weblogbean.MatchDetail。
+func setWebLogMatchDetail(weblogbean *innerbean.WebLog, md *detection.MatchDetail) {
+	if weblogbean == nil || md == nil {
+		return
+	}
+	if s := md.MarshalJSONCompact(); s != "" {
+		weblogbean.MatchDetail = s
+	}
+}
+
 // markBodyObserve 观察模式命中：只在日志打观察标记(不置 IsBlock)，abnormal 日志模式下会因
 // RULE 非空被落库，便于事后筛查(RULE 以“观察模式:”开头，status 非 403)确认无误后再切 block。
 func markBodyObserve(weblogbean *innerbean.WebLog, title string) {
 	weblogbean.RULE = "观察模式:疑似" + title
+}
+
+// markBodyObserveWithDetail 观察模式命中并附带结构化归因摘要。
+func markBodyObserveWithDetail(weblogbean *innerbean.WebLog, title string, md *detection.MatchDetail) {
+	markBodyObserve(weblogbean, title)
+	setWebLogMatchDetail(weblogbean, md)
 }
 
 // SetSQLiFingerprintExclude 转发更新 libinjection-go 的全局 SQLi 指纹豁免集（读侧无锁）。

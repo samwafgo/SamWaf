@@ -65,3 +65,17 @@ type WafRuleTestReq struct {
 	TestCookies   string `json:"test_cookies"`    // 模拟Cookies
 	TestBody      string `json:"test_body"`       // 模拟请求Body
 }
+
+// WafQuickAllowFieldReq 日志详情页一键按路径+字段豁免（创建或合并 RF.AllowField 规则）
+type WafQuickAllowFieldReq struct {
+	ReqUUID            string   `json:"req_uuid"`             // 可选：来源日志识别码（审计溯源）
+	HostCode           string   `json:"host_code"`            // 生效站点唯一码
+	MatchMode          string   `json:"match_mode"`           // 路径匹配模式：exact（默认，兼容 ?query） / prefix
+	URLPath            string   `json:"url_path"`             // 目标路径（必须以 / 开头，禁止裸 /）
+	Module             string   `json:"module"`               // 豁免检测模块：SQLI / XSS / RCE / DIR
+	Fields             []string `json:"fields"`               // 豁免字段列表（1~20 个）
+	RuleName           string   `json:"rule_name"`            // 可选：自定义规则名，留空自动生成
+	Salience           int      `json:"salience"`             // 可选：优先级，默认 10
+	DryRun             bool     `json:"dry_run"`              // true 仅返回预览与合并判定，不写库不重载
+	EnableRulePriority bool     `json:"enable_rule_priority"` // 当 rule_chain_mode=0 时，是否同时切换为 1（规则优先）
+}

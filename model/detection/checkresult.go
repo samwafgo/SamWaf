@@ -37,4 +37,8 @@ type Result struct {
 	放行时按模块要跳过的参数/字段名（key 为大写模块名，value 为小写字段名列表）
 	*/
 	SkipFields map[string][]string
+	/**
+	命中归因摘要（SQLI/XSS/RCE/DIR 命中拦截或观察时回填）
+	*/
+	MatchDetail *MatchDetail
 }

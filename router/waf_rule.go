@@ -24,4 +24,5 @@ func (receiver *RuleRouter) InitRuleRouter(group *gin.RouterGroup) {
 	wafRuleRouter.POST("/api/v1/wafhost/rule/test", ruleApi.TestRuleApi)
 	wafRuleRouter.POST("/api/v1/wafhost/rule/aigen", ruleApi.AiGenRuleApi)
 	wafRuleRouter.GET("/api/v1/wafhost/rule/aiprompt", ruleApi.RuleAiPromptApi)
+	wafRuleRouter.POST("/api/v1/wafhost/rule/quick-allow-field", ruleApi.QuickAllowFieldApi)
 }

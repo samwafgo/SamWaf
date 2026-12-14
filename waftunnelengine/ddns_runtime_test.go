@@ -94,7 +94,7 @@ func TestDDNSRuntimeRetainsUntilOriginalExpiryAndRevokesFamilies(t *testing.T) {
 	tunnel := testTunnel(t, "x", 1, testBinding("dual", "both"))
 	rt.update(tunnel, start)
 	accept := func(now time.Time, addr string) bool {
-		return testSnapshot(t, rt, tunnel.Id).denial(addr, now, tunnelCountry) == ""
+		return testSnapshot(t, rt, tunnel.Id).denial(addr, now, tunnelRegion) == ""
 	}
 	if accept(start, "8.8.4.4") {
 		t.Fatal("pending DDNS-only configuration must enforce whitelist")
@@ -219,7 +219,7 @@ func TestDDNSAddressReplacementKeepsOtherSources(t *testing.T) {
 	rt.update(tunnel, now)
 	p = testSnapshot(t, rt, "x")
 	allow := func(ip string) bool {
-		return p.denial(ip, now, tunnelCountry) == ""
+		return p.denial(ip, now, tunnelRegion) == ""
 	}
 	if allow("8.8.4.4") || !allow("8.8.8.8") || !allow("9.9.9.9") {
 		t.Fatal("old DNS address remained authorized or the configured union was not preserved")

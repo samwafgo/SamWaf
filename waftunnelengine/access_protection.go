@@ -3,6 +3,7 @@ package waftunnelengine
 import (
 	"SamWaf/common/zlog"
 	"SamWaf/global"
+	"SamWaf/iplocation"
 	"SamWaf/model"
 	"net"
 	"net/netip"
@@ -15,16 +16,17 @@ import (
 type tunnelAccessDenial string
 
 const (
-	denyPolicyUnavailable tunnelAccessDenial = "准入配置尚未就绪"
-	denyInvalidPeer       tunnelAccessDenial = "客户端 IP 无效"
-	denyFixedList         tunnelAccessDenial = "来源 IP 命中固定禁止名单"
-	denyWhitelistMiss     tunnelAccessDenial = "来源 IP 未命中固定允许名单或有效动态白名单"
-	denyInvalidSchedule   tunnelAccessDenial = "访问时段配置无效"
-	denyOutsideSchedule   tunnelAccessDenial = "当前时间不在允许访问时段内"
-	denyInvalidRegion     tunnelAccessDenial = "地区防御配置无效"
-	denyRegionUnknown     tunnelAccessDenial = "国家未知，地区防御设置为禁止"
-	denyRegionRule        tunnelAccessDenial = "命中地区防御禁止规则"
-	denyRegionFallback    tunnelAccessDenial = "未命中地区规则，默认动作为禁止"
+	denyPolicyUnavailable     tunnelAccessDenial = "准入配置尚未就绪"
+	denyInvalidPeer           tunnelAccessDenial = "客户端 IP 无效"
+	denyFixedList             tunnelAccessDenial = "来源 IP 命中固定禁止名单"
+	denyWhitelistMiss         tunnelAccessDenial = "来源 IP 未命中固定允许名单或有效动态白名单"
+	denyInvalidSchedule       tunnelAccessDenial = "访问时段配置无效"
+	denyOutsideSchedule       tunnelAccessDenial = "当前时间不在允许访问时段内"
+	denyInvalidRegion         tunnelAccessDenial = "地区防御配置无效"
+	denyRegionUnknown         tunnelAccessDenial = "国家未知，地区防御设置为禁止"
+	denyRegionProvinceUnknown tunnelAccessDenial = "省区未知，地区防御设置为禁止"
+	denyRegionRule            tunnelAccessDenial = "命中地区防御禁止规则"
+	denyRegionFallback        tunnelAccessDenial = "未命中地区规则，默认动作为禁止"
 )
 
 type tunnelAccessPolicy struct {
@@ -74,8 +76,8 @@ func tunnelPeerIP(peer string) netip.Addr {
 	return ip.WithZone("").Unmap()
 }
 
-func tunnelRegionDenial(region model.TunnelRegionProtection, country string) tunnelAccessDenial {
-	if country == "" {
+func tunnelRegionDenial(region model.TunnelRegionProtection, loc iplocation.RegionResult) tunnelAccessDenial {
+	if loc.Country == "" {
 		if region.Unknown == "deny" {
 			return denyRegionUnknown
 		}
@@ -85,7 +87,32 @@ func tunnelRegionDenial(region model.TunnelRegionProtection, country string) tun
 		if !rule.Enabled {
 			continue
 		}
-		if (rule.Operator == "eq" && country == rule.Country) || (rule.Operator == "ne" && country != rule.Country) {
+		if rule.Province == "" {
+			if (rule.Operator == "eq" && loc.Country == rule.Country) || (rule.Operator == "ne" && loc.Country != rule.Country) {
+				if rule.Action != "allow" {
+					return denyRegionRule
+				}
+				return ""
+			}
+			continue
+		}
+		if loc.Country != rule.Country {
+			if rule.Operator == "ne" {
+				if rule.Action != "allow" {
+					return denyRegionRule
+				}
+				return ""
+			}
+			continue
+		}
+		if loc.Province == "" {
+			if region.Unknown == "deny" {
+				return denyRegionProvinceUnknown
+			}
+			return ""
+		}
+		matched := iplocation.MatchProvince(rule.Country, loc.Province, rule.Province)
+		if (rule.Operator == "eq" && matched) || (rule.Operator == "ne" && !matched) {
 			if rule.Action != "allow" {
 				return denyRegionRule
 			}
@@ -98,11 +125,11 @@ func tunnelRegionDenial(region model.TunnelRegionProtection, country string) tun
 	return ""
 }
 
-func tunnelCountry(ip string) string {
+func tunnelRegion(ip string) iplocation.RegionResult {
 	if manager := global.GIPLOCATION_MANAGER; manager != nil {
-		return manager.LookupCountryCode(ip)
+		return manager.LookupRegion(ip)
 	}
-	return ""
+	return iplocation.RegionResult{}
 }
 
 func (waf *WafTunnelEngine) checkTunnelAccess(clientIP, tunnelID string) tunnelAccessDenial {
@@ -114,10 +141,10 @@ func (waf *WafTunnelEngine) checkTunnelAccess(clientIP, tunnelID string) tunnelA
 	if policy == nil {
 		return denyPolicyUnavailable
 	}
-	return policy.denial(clientIP, time.Now(), tunnelCountry)
+	return policy.denial(clientIP, time.Now(), tunnelRegion)
 }
 
-func (p *tunnelAccessPolicy) denial(clientIP string, now time.Time, lookupCountry func(string) string) tunnelAccessDenial {
+func (p *tunnelAccessPolicy) denial(clientIP string, now time.Time, lookupRegion func(string) iplocation.RegionResult) tunnelAccessDenial {
 	if !p.enhanced {
 		if reason := fixedIPDenial(clientIP, p.tunnel); reason != "" {
 			return reason
@@ -141,7 +168,7 @@ func (p *tunnelAccessPolicy) denial(clientIP string, now time.Time, lookupCountr
 		return denyInvalidRegion
 	}
 	if p.region.Enabled {
-		return tunnelRegionDenial(p.region, lookupCountry(ip.String()))
+		return tunnelRegionDenial(p.region, lookupRegion(ip.String()))
 	}
 	return ""
 }

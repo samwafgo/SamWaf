@@ -1,7 +1,6 @@
 package iplocation
 
 import (
-	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -239,43 +238,6 @@ func (b countryBackend) available(ipv4 bool) bool {
 	return false
 }
 
-func (b countryBackend) lookup(ip netip.Addr) (code string) {
-	// Provider readers index uploaded binary data; an unreadable record is unknown.
-	defer func() {
-		if recover() != nil {
-			code = ""
-		}
-	}()
-
-	switch b.source {
-	case SourceIp2Region:
-		if b.searcher != nil && supportsXDBCountry(b.format) {
-			region, err := searchXDB(b.searcher, ip.AsSlice())
-			if err == nil {
-				return countryCodeFromName(ParseRegion(region, b.format).Country)
-			}
-		}
-	case SourceGeoLite2:
-		if b.geo != nil {
-			record, err := b.geo.Country(net.IP(ip.AsSlice()))
-			if err == nil {
-				return assignedCountryCode(record.Country.IsoCode)
-			}
-		}
-	case SourceIpdb:
-		if b.ipdb != nil {
-			addr := ip.String()
-			info, err := b.ipdb.FindMap(addr, "CN")
-			if err == ipdb.ErrNoSupportLanguage {
-				info, err = b.ipdb.FindMap(addr, "EN")
-			}
-			if err == nil {
-				if code := assignedCountryCode(info["country_code"]); code != "" {
-					return code
-				}
-				return countryCodeFromName(info["country_name"])
-			}
-		}
-	}
-	return ""
+func (b countryBackend) lookup(ip netip.Addr) string {
+	return b.lookupRegion(ip).Country
 }

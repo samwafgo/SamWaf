@@ -7,6 +7,7 @@ import (
 	"SamWaf/wafenginecore/ipset"
 	"bytes"
 	"net"
+	"net/netip"
 	"strings"
 )
 
@@ -44,6 +45,21 @@ func (rf *RuleFunc) IPInRange(ip, startIP, endIP string) bool {
 
 	// IP >= startIP && IP <= endIP
 	return bytes.Compare(parsedIP, parsedStart) >= 0 && bytes.Compare(parsedIP, parsedEnd) <= 0
+}
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+// IsPrivateIP 判断IP是否为内网/回环/链路本地/CGNAT等非公网地址
+// ip: 要检查的IP地址
+// 返回: true表示内网或保留地址，false表示公网地址或非法IP
+// 使用示例: RF.IsPrivateIP(MF.SRC_IP) == false
+func (rf *RuleFunc) IsPrivateIP(ip string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return false
+	}
+	addr = addr.WithZone("").Unmap()
+	return !addr.IsGlobalUnicast() || addr.IsPrivate() || cgnatPrefix.Contains(addr)
 }
 
 // IPInCIDR 判断IP是否在指定的CIDR网段内

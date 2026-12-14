@@ -82,3 +82,21 @@ rule Rtest001 "国内放行" salience 10 {
 		t.Fatalf("地区不可判定时地区放行规则也应剔除，却命中了: %s", res.Title)
 	}
 }
+
+func TestGeoRuleExcludePrivateIP(t *testing.T) {
+	rh := buildRuleHelper(t, `
+rule Rtest002 "拦截海外访问(排除内网)" salience 10 {
+    when MF.COUNTRY != "中国" && RF.IsPrivateIP(MF.SRC_IP) == false
+    then RF.Deny();
+}`)
+
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "192.168.1.10", COUNTRY: "内网"}, ""); res.Matched {
+		t.Fatalf("内网 IP 应被排除，却命中了: %s", res.Title)
+	}
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "223.5.5.5", COUNTRY: "中国"}, ""); res.Matched {
+		t.Fatalf("中国公网 IP 应放行，却命中了: %s", res.Title)
+	}
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "8.8.8.8", COUNTRY: "美国"}, ""); !res.Matched {
+		t.Fatal("境外公网 IP 应命中拦截规则")
+	}
+}

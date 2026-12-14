@@ -369,3 +369,37 @@ func TestRuleFunc_IPInGroup(t *testing.T) {
 
 	ipset.SetGroupSnapshot(nil)
 }
+
+func TestRuleFunc_IsPrivateIP(t *testing.T) {
+	rf := NewRuleFunc()
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"127.0.0.1", true},
+		{"10.0.0.1", true},
+		{"172.16.0.1", true},
+		{"172.31.255.254", true},
+		{"192.168.1.1", true},
+		{"169.254.1.1", true},
+		{"100.64.0.1", true},
+		{"::1", true},
+		{"fc00::1", true},
+		{"fd00::1", true},
+		{"fe80::1", true},
+		{"fe80::1%eth0", true},
+		{"::ffff:192.168.1.1", true},
+		{" 192.168.0.1 ", true},
+		{"8.8.8.8", false},
+		{"223.5.5.5", false},
+		{"172.32.0.1", false},
+		{"2400:3200::1", false},
+		{"", false},
+		{"invalid", false},
+	}
+	for _, tc := range cases {
+		if got := rf.IsPrivateIP(tc.ip); got != tc.want {
+			t.Errorf("IsPrivateIP(%q) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+}

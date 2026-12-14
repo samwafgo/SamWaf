@@ -68,17 +68,22 @@ func ParseRegion(region string, format DBFormat) *IPLocationResult {
 		result.ISP = getField(4)
 	}
 
-	// 处理特殊标记 "内网IP"
-	if len(fields) > 0 {
-		lastField := fields[len(fields)-1]
-		if strings.Contains(lastField, "内网IP") {
-			result.Country = "内网"
-			result.Province = "内网"
-			result.City = "内网"
-			result.Region = ""
-			result.ISP = ""
-		}
+	// 处理特殊标记（旧版 "内网IP"、社区版 "Reserved"、ipdb "局域网"/"保留地址" 等）
+	if isIntranetLabel(result.Country) || (len(fields) > 0 && strings.Contains(fields[len(fields)-1], "内网IP")) {
+		result.Country = "内网"
+		result.Province = "内网"
+		result.City = "内网"
+		result.Region = ""
+		result.ISP = ""
 	}
 
 	return result
+}
+
+func isIntranetLabel(country string) bool {
+	switch strings.ToLower(strings.TrimSpace(country)) {
+	case "内网", "内网ip", "局域网", "保留地址", "reserved", "private", "lan", "localhost", "loopback":
+		return true
+	}
+	return false
 }

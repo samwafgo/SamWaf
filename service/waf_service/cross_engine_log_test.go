@@ -154,6 +154,28 @@ func runLogCases(t *testing.T, logdb *gorm.DB) {
 		}
 	})
 
+	// MatchDetail：安全事件写入归因摘要 JSON，详情接口完整读回，列表视图（access/event）均不报错
+	t.Run("MatchDetail", func(t *testing.T) {
+		uid := "md_" + sfx()
+		host := "mdhost_" + sfx()
+		now := time.Now().UnixMilli()
+		mdJSON := `{"module":"SQLI","location":"form","field":"Goods[specification]","target":"value","engine":"libinjection","fp":"1c","sample":"4.5*0.066---1斤","allow_field_eligible":true}`
+		narrow := model.LogNarrow{
+			ReqUUID: uid, HostCode: host, URL: "/admin/goods/update?id=1",
+			RULE: "SQL注入", ACTION: "阻止",
+			TenantId: xtestTenant, UserCode: xtestUser, UNIX_ADD_TIME: now,
+			CREATE_TIME: time.Now().Format("2006-01-02 15:04:05"),
+		}
+		must(t, logdb.Create(&model.SecurityEvent{LogNarrow: narrow, MatchDetail: mdJSON}).Error)
+		defer logdb.Where("req_uuid = ?", uid).Delete(&model.SecurityEvent{})
+
+		detail, err := WafLogServiceApp.GetDetailApi(req.WafAttackLogDetailReq{REQ_UUID: uid})
+		fatalIf(t, err)
+		if detail.MatchDetail != mdJSON {
+			t.Fatalf("MatchDetail 读回不一致: want=%s got=%s", mdJSON, detail.MatchDetail)
+		}
+	})
+
 	// SysLog：只读 service，直接种子后走 GetListApi（op_content LIKE 过滤）
 	t.Run("SysLog", func(t *testing.T) {
 		oc := "sys_" + sfx()

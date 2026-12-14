@@ -68,7 +68,11 @@ func tierForStore(logs []*innerbean.WebLog) (events []*model.SecurityEvent, acce
 
 		if isEvent {
 			events = dedupByUUID(events, seenEvent, lg.REQ_UUID,
-				&model.SecurityEvent{LogNarrow: ln, PayloadHash: PayloadHash(lg.RULE, lg.BodyHash)})
+				&model.SecurityEvent{
+					LogNarrow:   ln,
+					PayloadHash: PayloadHash(lg.RULE, lg.BodyHash),
+					MatchDetail: lg.MatchDetail,
+				})
 			if !lg.SkipPayloadStore {
 				if p := extractPayload(lg, PayloadKindEvent); p != nil {
 					payloads = dedupByUUID(payloads, seenPayload, p.ReqUUID, p)

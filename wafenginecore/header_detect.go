@@ -2,6 +2,7 @@ package wafenginecore
 
 import (
 	"SamWaf/libinjection-go"
+	"SamWaf/model/detection"
 	"SamWaf/wafdefenserce"
 	"SamWaf/wafenginecore/wafhttpcore"
 	"net/http"
@@ -63,36 +64,82 @@ func detectableHeaderValues(r *http.Request) []string {
 
 // headerXSSHit 头值逐个判 XSS(结构化跳过 C + 多信号 D，同请求体口径)
 func headerXSSHit(r *http.Request) bool {
-	for _, v := range detectableHeaderValues(r) {
-		if bodyValueIsXSS(v) {
-			return true
+	return headerXSSInspect(r) != nil
+}
+
+// headerXSSInspect 头值逐个判 XSS 并返回命中归因。
+func headerXSSInspect(r *http.Request) *detection.MatchDetail {
+	if r == nil {
+		return nil
+	}
+	for name, vals := range r.Header {
+		if skipDetectHeader(name) {
+			continue
+		}
+		for _, raw := range vals {
+			v := wafhttpcore.NormalizeForDetection(raw)
+			if bodyValueIsXSS(v) {
+				return detection.NewMatchDetail("XSS", "header", name, "value", "libinjection+exec_signal", "", v, false)
+			}
 		}
 	}
-	return false
+	return nil
 }
 
 // headerSQLHit 头值逐个判 SQLi(高危关键字兜底 + 结构化跳过 + libinjection)
 func headerSQLHit(r *http.Request) bool {
-	for _, v := range detectableHeaderValues(r) {
-		if wafhttpcore.HasHighRiskSQLKeyword(v) {
-			return true
-		}
-		if wafhttpcore.IsStructuredDataValue(v) {
+	return headerSQLInspect(r) != nil
+}
+
+// headerSQLInspect 头值逐个判 SQLi 并返回命中归因。
+func headerSQLInspect(r *http.Request) *detection.MatchDetail {
+	if r == nil {
+		return nil
+	}
+	for name, vals := range r.Header {
+		if skipDetectHeader(name) {
 			continue
 		}
-		if libinjection.IsSQLiNotReturnPrint(v) {
-			return true
+		for _, raw := range vals {
+			v := wafhttpcore.NormalizeForDetection(raw)
+			if wafhttpcore.HasHighRiskSQLKeyword(v) {
+				return detection.NewMatchDetail("SQLI", "header", name, "value", "keyword", "high_risk_sql_keyword", v, false)
+			}
+			if wafhttpcore.IsStructuredDataValue(v) {
+				continue
+			}
+			if ok, fp := libinjection.IsSQLiInspect(v); ok {
+				return detection.NewMatchDetail("SQLI", "header", name, "value", "libinjection", fp, v, false)
+			}
 		}
 	}
-	return false
+	return nil
 }
 
 // headerRCEHit 头值逐个判命令注入(含 D1-6 反混淆)
 func headerRCEHit(r *http.Request) (bool, string) {
-	for _, v := range detectableHeaderValues(r) {
-		if ok, name := wafdefenserce.DetermineRCE(v); ok {
-			return true, name
+	md := headerRCEInspect(r)
+	if md == nil {
+		return false, ""
+	}
+	return true, md.Fingerprint
+}
+
+// headerRCEInspect 头值逐个判命令注入并返回命中归因。
+func headerRCEInspect(r *http.Request) *detection.MatchDetail {
+	if r == nil {
+		return nil
+	}
+	for name, vals := range r.Header {
+		if skipDetectHeader(name) {
+			continue
+		}
+		for _, raw := range vals {
+			v := wafhttpcore.NormalizeForDetection(raw)
+			if ok, rceName := wafdefenserce.DetermineRCE(v); ok {
+				return detection.NewMatchDetail("RCE", "header", name, "value", "rce_rule", rceName, v, false)
+			}
 		}
 	}
-	return false, ""
+	return nil
 }

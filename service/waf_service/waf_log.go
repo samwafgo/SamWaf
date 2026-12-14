@@ -27,7 +27,7 @@ var ErrLogNotFound = errors.New("未找到该识别码的日志，记录可能�
 
 // listExcludeColumns 列表查询排除的列：大文本字段和原始 blob 字段
 var listExcludeColumns = map[string]bool{
-	"body": true, "res_body": true, "post_form": true,
+	"body": true, "res_body": true, "post_form": true, "match_detail": true,
 	"src_byte_body": true, "src_byte_res_body": true, "src_url": true,
 }
 

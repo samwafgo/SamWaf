@@ -1,6 +1,7 @@
 package waftunnelengine
 
 import (
+	"SamWaf/iplocation"
 	"SamWaf/model"
 	"io"
 	"net"
@@ -38,8 +39,11 @@ func TestTunnelAccessPrecedence(t *testing.T) {
 		{ip: "1.1.1.1", reason: denyRegionUnknown, query: true},
 	} {
 		lookedUp := false
-		country := func(string) string { lookedUp = true; return tc.country }
-		if got := testSnapshot(t, rt, "x").denial(tc.ip, now, country); got != tc.reason || lookedUp != tc.query {
+		lookup := func(string) iplocation.RegionResult {
+			lookedUp = true
+			return iplocation.RegionResult{Country: tc.country}
+		}
+		if got := testSnapshot(t, rt, "x").denial(tc.ip, now, lookup); got != tc.reason || lookedUp != tc.query {
 			t.Fatalf("ip=%s country=%s reason=%q lookup=%t, want %q/%t", tc.ip, tc.country, got, lookedUp, tc.reason, tc.query)
 		}
 	}
@@ -52,16 +56,77 @@ func TestTunnelAccessPrecedence(t *testing.T) {
 	} {
 		tunnel.AllowedTimeRanges = tc.schedule
 		rt.update(tunnel, now)
-		if got := testSnapshot(t, rt, "x").denial("1.1.1.1", now.UTC(), func(string) string {
+		if got := testSnapshot(t, rt, "x").denial("1.1.1.1", now.UTC(), func(string) iplocation.RegionResult {
 			t.Fatal("time restriction must run before geography")
-			return "CN"
+			return iplocation.RegionResult{Country: "CN"}
 		}); got != tc.reason {
 			t.Fatalf("schedule %q: reason=%q, want %q", tc.schedule, got, tc.reason)
 		}
 	}
 	region.Unknown = "allow"
-	if tunnelRegionDenial(region, "") != "" {
+	if tunnelRegionDenial(region, iplocation.RegionResult{}) != "" {
 		t.Fatal("unknown source incorrectly matched a country inequality")
+	}
+}
+
+func TestTunnelRegionProvinceRules(t *testing.T) {
+	// Issue #1098: allow only Beijing (ne CN/北京 -> deny).
+	beijingOnly := model.TunnelRegionProtection{
+		Revision: 1, Enabled: true, Fallback: "allow", Unknown: "deny",
+		Rules: []model.TunnelRegionRule{
+			{Enabled: true, Name: "非北京禁止", Operator: "ne", Country: "CN", Province: "北京", Action: "deny"},
+		},
+	}
+	for _, tc := range []struct {
+		name string
+		loc  iplocation.RegionResult
+		want tunnelAccessDenial
+	}{
+		{"beijing canonical", iplocation.RegionResult{Country: "CN", Province: "北京"}, ""},
+		{"beijing with suffix", iplocation.RegionResult{Country: "CN", Province: "北京市"}, ""},
+		{"beijing english", iplocation.RegionResult{Country: "CN", Province: "Beijing"}, ""},
+		{"shanghai denied", iplocation.RegionResult{Country: "CN", Province: "上海"}, denyRegionRule},
+		{"foreign with province denied", iplocation.RegionResult{Country: "US", Province: "California"}, denyRegionRule},
+		{"foreign without province denied", iplocation.RegionResult{Country: "US", Province: ""}, denyRegionRule},
+		{"hk standalone denied", iplocation.RegionResult{Country: "HK", Province: ""}, denyRegionRule},
+		{"cn province unknown follows unknown=deny", iplocation.RegionResult{Country: "CN", Province: ""}, denyRegionProvinceUnknown},
+		{"country unknown follows unknown=deny", iplocation.RegionResult{}, denyRegionUnknown},
+	} {
+		if got := tunnelRegionDenial(beijingOnly, tc.loc); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	// When unknown=allow, CN with unknown province is allowed instead of false-positive denied.
+	beijingOnly.Unknown = "allow"
+	if got := tunnelRegionDenial(beijingOnly, iplocation.RegionResult{Country: "CN", Province: ""}); got != "" {
+		t.Fatalf("unknown=allow should allow CN with empty province, got %q", got)
+	}
+	// Foreign country still matches ne CN/北京 even when province is empty.
+	if got := tunnelRegionDenial(beijingOnly, iplocation.RegionResult{Country: "US", Province: ""}); got != denyRegionRule {
+		t.Fatalf("foreign country with empty province should still hit ne CN/北京, got %q", got)
+	}
+
+	// Mixed country + province rules and foreign case-insensitive province.
+	mixed := model.TunnelRegionProtection{
+		Revision: 1, Enabled: true, Fallback: "deny", Unknown: "deny",
+		Rules: []model.TunnelRegionRule{
+			{Enabled: true, Name: "拦广东", Operator: "eq", Country: "CN", Province: "广东", Action: "deny"},
+			{Enabled: true, Name: "放行中国其余", Operator: "eq", Country: "CN", Province: "", Action: "allow"},
+			{Enabled: true, Name: "放行加州", Operator: "eq", Country: "US", Province: "California", Action: "allow"},
+		},
+	}
+	if got := tunnelRegionDenial(mixed, iplocation.RegionResult{Country: "CN", Province: "广东省"}); got != denyRegionRule {
+		t.Errorf("CN/广东省: got %q, want %q", got, denyRegionRule)
+	}
+	if got := tunnelRegionDenial(mixed, iplocation.RegionResult{Country: "CN", Province: "浙江"}); got != "" {
+		t.Errorf("CN/浙江: got %q, want allow", got)
+	}
+	if got := tunnelRegionDenial(mixed, iplocation.RegionResult{Country: "US", Province: "california"}); got != "" {
+		t.Errorf("US/california: got %q, want allow", got)
+	}
+	if got := tunnelRegionDenial(mixed, iplocation.RegionResult{Country: "US", Province: "Texas"}); got != denyRegionFallback {
+		t.Errorf("US/Texas: got %q, want %q", got, denyRegionFallback)
 	}
 }
 
@@ -71,7 +136,7 @@ func TestTunnelAccessLocalPeerWithActiveDDNS(t *testing.T) {
 	tunnel := testTunnel(t, "x", 0)
 	rt.update(tunnel, now)
 	denial := func(ip string) tunnelAccessDenial {
-		return testSnapshot(t, rt, tunnel.Id).denial(ip, now, tunnelCountry)
+		return testSnapshot(t, rt, tunnel.Id).denial(ip, now, tunnelRegion)
 	}
 	if got := denial("127.0.0.1"); got != "" {
 		t.Fatalf("legacy tunnel rejected a loopback source: %s", got)

@@ -12,6 +12,7 @@ type TunnelRegionRule struct {
 	Name     string `json:"name"`
 	Operator string `json:"operator"`
 	Country  string `json:"country"`
+	Province string `json:"province,omitempty"`
 	Action   string `json:"action"`
 	Enabled  bool   `json:"enabled"`
 }

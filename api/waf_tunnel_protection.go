@@ -35,11 +35,27 @@ func validateTunnelRegion(req *request.WafTunnelRegionProtectionReq) error {
 		rule := &req.Rules[i]
 		rule.Name = strings.TrimSpace(rule.Name)
 		rule.Country = strings.ToUpper(strings.TrimSpace(rule.Country))
+		rule.Province = strings.TrimSpace(rule.Province)
 		if rule.Name == "" || !utf8.ValidString(rule.Name) || utf8.RuneCountInString(rule.Name) > 60 || strings.ContainsFunc(rule.Name, unicode.IsControl) {
 			return fmt.Errorf("第 %d 条地区规则名称须为 1–60 个非控制字符", i+1)
 		}
 		if _, found := slices.BinarySearch(codes, rule.Country); !found || (rule.Operator != "eq" && rule.Operator != "ne") || (rule.Action != "allow" && rule.Action != "deny") {
 			return fmt.Errorf("第 %d 条地区规则的国家、条件或动作不合法", i+1)
+		}
+		if rule.Province != "" {
+			if !utf8.ValidString(rule.Province) || utf8.RuneCountInString(rule.Province) > 60 || strings.ContainsFunc(rule.Province, unicode.IsControl) {
+				return fmt.Errorf("第 %d 条地区规则的省区须为 1–60 个非控制字符", i+1)
+			}
+			if iplocation.IsSpecialRegionCountry(rule.Country) {
+				return fmt.Errorf("第 %d 条地区规则的中国香港、中国澳门、中国台湾地区无需填写省区", i+1)
+			}
+			if rule.Country == "CN" {
+				normalized := iplocation.NormalizeProvince("CN", rule.Province)
+				if normalized == "" {
+					return fmt.Errorf("第 %d 条地区规则的中国省区不合法", i+1)
+				}
+				rule.Province = normalized
+			}
 		}
 	}
 	return nil
@@ -145,14 +161,17 @@ func (w *WafTunnelApi) GetProtectionApi(c *gin.Context) {
 		return
 	}
 	ipv4, ipv6 := global.GIPLOCATION_MANAGER.CountryAvailability()
+	ipv4Prov, ipv6Prov := global.GIPLOCATION_MANAGER.ProvinceAvailability()
 	role := enums.NormalizeRole(c.GetString("userRole"))
 	response.OkWithDetailed(gin.H{
 		"region": config.Region, "ddns": config.DDNS, "states": tunnelDDNSStatuses(config),
-		"countries": iplocation.CountryCodes(), "ipv4_country_available": ipv4, "ipv6_country_available": ipv6,
+		"countries": iplocation.CountryCodes(), "cn_provinces": iplocation.CNProvinces(),
+		"ipv4_country_available": ipv4, "ipv6_country_available": ipv6,
+		"ipv4_province_available": ipv4Prov, "ipv6_province_available": ipv6Prov,
 		"allow_ip": config.Tunnel.AllowIp, "deny_ip": config.Tunnel.DenyIp,
 		"allowed_time_ranges": config.Tunnel.AllowedTimeRanges,
-		"whitelist_active": config.Tunnel.AllowIp != "" || waf_service.HasEnabledTunnelDDNS(config.DDNS.Bindings),
-		"can_view_audit":   role == enums.ROLE_SUPER_ADMIN || role == enums.ROLE_AUDIT_ADMIN,
+		"whitelist_active":    config.Tunnel.AllowIp != "" || waf_service.HasEnabledTunnelDDNS(config.DDNS.Bindings),
+		"can_view_audit":      role == enums.ROLE_SUPER_ADMIN || role == enums.ROLE_AUDIT_ADMIN,
 	}, "获取成功", c)
 }
 

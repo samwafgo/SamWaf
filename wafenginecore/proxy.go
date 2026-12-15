@@ -53,6 +53,7 @@ func (waf *WafEngine) ProxyHTTP(w http.ResponseWriter, r *http.Request, host str
 		customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
 		proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
 		wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
+		waf.wrapProxyWithLoopGuard(proxy)
 		waf.applyResponseBuffering(proxy, hostTarget)
 		proxy.Transport = transport
 		proxy.ModifyResponse = waf.modifyResponse()
@@ -91,6 +92,7 @@ func (waf *WafEngine) pickLoadBalanceProxy(w http.ResponseWriter, r *http.Reques
 			customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
 			proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
 			wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
+			waf.wrapProxyWithLoopGuard(proxy)
 			waf.applyResponseBuffering(proxy, hostTarget)
 			proxy.Transport = transport
 			proxy.ModifyResponse = waf.modifyResponse()
@@ -188,6 +190,7 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 
 	proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
 	wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
+	waf.wrapProxyWithLoopGuard(proxy)
 	waf.applyResponseBuffering(proxy, hostTarget)
 	proxy.Transport = transport
 	proxy.ModifyResponse = waf.modifyResponse()

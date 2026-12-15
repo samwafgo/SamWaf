@@ -75,6 +75,10 @@ var (
 	//先观察、用日志确认无误后再切 block；查询串检测不受此开关影响(始终拦截)。
 	GCONFIG_BODY_DETECT_MODE string = "observe"
 
+	//内置专项防护全局默认策略(JSON map[ruleID]action)与新版本新增规则接管策略(recommended|observe|off)
+	GCONFIG_SPECIAL_RULE_GLOBAL_POLICY  string = "{}"
+	GCONFIG_SPECIAL_RULE_UPGRADE_POLICY string = "recommended"
+
 	//请求体深检字段排除清单（逗号分隔的字段名，不区分大小写，默认空）。这些字段名下的表单值/
 	//JSON 值(匹配直接父键名)跳过 XSS/SQLi/RCE 逐值检测——用于放行已知携带富文本/HTML/代码的
 	//合法字段(如 content,html,markdown)，压 block 模式误报(E)。观察日志里看是哪些字段误报再填。

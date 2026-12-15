@@ -38,6 +38,7 @@ import (
 	"SamWaf/wafsafeclear"
 	"SamWaf/wafsec"
 	"SamWaf/wafsnowflake"
+	"SamWaf/wafspecial"
 	"SamWaf/wafssl"
 	"SamWaf/waftask"
 	"SamWaf/waftunnelengine"
@@ -307,6 +308,30 @@ func (m *wafSystenService) run() {
 			global.GQEQUE_MESSAGE_DB.Enqueue(innerbean.UpdateResultMessageInfo{
 				BaseMessageInfo: innerbean.BaseMessageInfo{
 					OperaType: "OWASP 规则升级",
+					Server:    global.GWAF_CUSTOM_SERVER_NAME,
+				},
+				Msg:     msg,
+				Success: successStr,
+			})
+		},
+	})
+
+	// 初始化内置专项防护规则目录（data/samwafspecrule，支持 lock.txt 防覆盖）与在线签名升级上下文
+	_ = wafspecial.InitFromDir(filepath.Join(utils.GetCurrentDir(), "data", "samwafspecrule"))
+	wafspecial.ConfigureUpgrader(wafspecial.UpgradeConfig{
+		UpdateVersionURL: global.GUPDATE_VERSION_URL,
+		ClientQuery:      wafupdate.ClientQuery,
+		NotifyFunc: func(success bool, msg string) {
+			if global.GQEQUE_MESSAGE_DB == nil {
+				return
+			}
+			successStr := "false"
+			if success {
+				successStr = "true"
+			}
+			global.GQEQUE_MESSAGE_DB.Enqueue(innerbean.UpdateResultMessageInfo{
+				BaseMessageInfo: innerbean.BaseMessageInfo{
+					OperaType: "内置专项规则升级",
 					Server:    global.GWAF_CUSTOM_SERVER_NAME,
 				},
 				Msg:     msg,

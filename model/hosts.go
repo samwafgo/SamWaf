@@ -126,8 +126,9 @@ type HostsDefense struct {
 	DEFENSE_RCE           int `json:"rce"`       //防御-scan工具扫描
 	DEFENSE_SENSITIVE     int `json:"sensitive"` //敏感词检测
 	DEFENSE_DIR_TRAVERSAL int `json:"traversal"` //目录穿越检测
-	DEFENSE_OWASP_SET     int `json:"owaspset"`  //OWASP集检测
-	DEFENSE_AI            int `json:"ai"`        //AI智能检测（默认关闭，需先上传模型包并开启全局AI开关）
+	DEFENSE_OWASP_SET     int               `json:"owaspset"`                //OWASP集检测
+	DEFENSE_AI            int               `json:"ai"`                      //AI智能检测（默认关闭，需先上传模型包并开启全局AI开关）
+	SPECIAL_RULES         map[string]string `json:"special_rules,omitempty"` //内置专项防护单站点覆写(ruleID -> off|observe|block; 缺省跟随全局)
 }
 
 // HealthyConfig 健康度检测

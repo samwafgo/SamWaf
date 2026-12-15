@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_special_rule
+    version: v1.3.26-beta.1
+    kind: notice
+    level: normal
+    page: /waf-host/wafspecialrule
+    doc: https://doc.samwaf.com/guide/SpecialRule.html
+    apply:
+      type: navigate
+    zh:
+      title: 新增「内置专项防护」，支持高危漏洞专项规则的全局/单站点三态控制与签验热升级
+      detail: >-
+        网站防护新增「内置专项防护」模块，针对高危组件反序列化、表达式注入、路径解析绕过与响应信息泄露等专项场景提供独立检测与精细治理：
+        1. 采用 SAMWAF-XXYYYY 编号体系与 YAML 规则包，首批内置 7 条规则（覆盖 Fastjson/Jackson、JNDI/Log4Shell、SpEL/OGNL、PHP 上传进度注入、IIS/ASP.NET 路径归一化、响应报错堆栈与敏感凭证泄露），命中日志自动归入「风险日志 → 专项防护」分组；
+        2. 支持全局默认策略与单站点独立覆写，每条规则可按需设为「关闭 / 观察 / 拦截（响应规则支持同格式脱敏）」，规则独立生效不受全局请求体观察模式降级影响；可在网站编辑页「引擎自带防护」中一键弹窗配置；
+        3. 规则包默认随程序释放至 data/samwafspecrule/，支持在线检查更新、查看相对本地规则库的差异明细（新增/优化/废弃及关联 CVE）、Ed25519 签名与 SHA256 校验后原子热替换；若需固定本地规则不随升级覆盖，可在该目录放置 lock.txt 文件锁定。
+      revert: 如某条专项规则在特定业务站点存在误报，可在「内置专项防护」或站点编辑页将该站点的对应规则切换为「观察」或「关闭」，即时热生效。
+    en:
+      title: Added Built-in Special Protection Rules with global/per-site 3-state control and signed hot upgrades
+      detail: >-
+        A new Built-in Special Protection Rules module is available under Site Protection for targeted high-risk vulnerabilities and response leakage:
+        1. Uses SAMWAF-XXYYYY rule IDs and YAML rule packs with 7 initial rules (Fastjson/Jackson, JNDI/Log4Shell, SpEL/OGNL, PHP upload progress injection, IIS/ASP.NET path normalization, and response stack-trace/credential leakage), grouped under Risk Logs -> Special Protection;
+        2. Supports a global default policy with per-site overrides and 3-state actions (Off / Observe / Block, with format-preserving safe masking for response rules). Rules take effect independently of global body observe mode and can also be configured in-place from the site edit dialog;
+        3. Rule packs are extracted to data/samwafspecrule/ and support online update checks with local-diff change details (Added/Updated/Deprecated and CVEs), Ed25519 + SHA256 verification, and atomic hot reload. Place a lock.txt file in data/samwafspecrule/ to lock local rules against automatic updates.
+      revert: If a specific rule causes false positives on a site, switch that rule to Observe or Off for that site in Built-in Special Protection Rules or the site edit dialog for immediate hot reload.
   - id: v1_3_26_rule_allow_field
     version: v1.3.25
     kind: notice

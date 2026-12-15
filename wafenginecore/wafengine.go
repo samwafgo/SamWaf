@@ -581,6 +581,12 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+				//内置专项防护检测（按全局默认 + 单站点覆写三态独立生效）
+				if !ruleSkip("SPECIAL") {
+					if handleBlock(waf.CheckSpecialRequest, model.MSG_TYPE_ATTACK_INFO) {
+						return
+					}
+				}
 				//检测CC
 				if !ruleSkip("CC") {
 					if handleBlock(waf.CheckCC) {
@@ -1310,6 +1316,10 @@ func (waf *WafEngine) modifyResponse() func(*http.Response) error {
 								}
 							}
 						}
+					}
+					//内置专项防护（响应阶段泄露检测与同格式脱敏）
+					if maskedBody, masked := waf.CheckSpecialResponse(resp, orgContentBytes, weblogfrist, waf.rt().HostTarget[host]); masked {
+						orgContentBytes = maskedBody
 					}
 					//将数据在回写上去
 					finalCompressBytes, _ := waf.compressContent(resp, isStaticAssist, orgContentBytes, charsetName)

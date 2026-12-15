@@ -1,0 +1,207 @@
+version: "2026.12.15.1"
+rules:
+  - id: SAMWAF-100001
+    short_name: Fastjson反序列化
+    name: Fastjson / Jackson 反序列化攻击
+    category: "10"
+    category_name: 反序列化 / 组件 RCE
+    cves:
+      - CVE-2017-18349
+      - CVE-2019-14540
+      - CVE-2022-25845
+    phase: request
+    phase_label: 请求 Body
+    risk_level: 3
+    default_action: block
+    since: "2026-12-15"
+    source: builtin
+    summary: 检测 JSON 请求体中的 @type 组合高危 Gadget 类或 JNDI 协议。
+    detail: 采用强特征组合判定：先执行 "@type" 廉价字面量预筛，仅命中时才校验已知危险类名或 ldap/rmi/iiop 协议。独立生效，不受全局 body_detect_mode=observe 降级影响。
+    fp_tip: 极低误报；仅当接口需透传安全扫描样本时建议对单站点切换为「观察」或「关闭」。
+    prefilter:
+      target: body_decoded
+      contains_any_icase:
+        - '@type'
+    match:
+      all_of:
+        - target: body_decoded
+          contains_any_icase:
+            - '@type'
+        - target: body_decoded
+          contains_any_icase:
+            - 'JdbcRowSetImpl'
+            - 'TemplatesImpl'
+            - 'BasicDataSource'
+            - 'ClassPathXmlApplicationContext'
+            - 'FileSystemXmlApplicationContext'
+            - 'JndiRefForwardingDataSource'
+            - 'ldap://'
+            - 'rmi://'
+            - 'iiop://'
+
+  - id: SAMWAF-100002
+    short_name: JNDI/Log4Shell注入
+    name: JNDI / Log4Shell 注入攻击
+    category: "10"
+    category_name: 反序列化 / 组件 RCE
+    cves:
+      - CVE-2021-44228
+      - CVE-2021-45046
+    phase: request
+    phase_label: URL / Header / Body
+    risk_level: 3
+    default_action: block
+    since: "2026-12-15"
+    source: builtin
+    summary: 拦截 ${jndi:ldap://...} 及其多层大小写嵌套变形。
+    detail: 先检 "${" 纳秒级短路剪枝，命中后再识别标准 ${jndi:...} 与 ${${lower:j}ndi:...} 等常见嵌套混淆形式。
+    fp_tip: 极低误报，建议全局默认开启拦截。
+    prefilter:
+      target: any_request_text
+      contains_any_icase:
+        - '${'
+    match:
+      target: any_request_text
+      op: jndi_obfuscated
+
+  - id: SAMWAF-100003
+    short_name: SpEL/OGNL表达式注入
+    name: Spring / OGNL / SpEL 表达式注入
+    category: "10"
+    category_name: 反序列化 / 组件 RCE
+    cves:
+      - CVE-2022-22963
+    phase: request
+    phase_label: URL / Body
+    risk_level: 2
+    default_action: observe
+    since: "2026-12-15"
+    source: builtin
+    summary: 识别 T(java.lang.Runtime)、ProcessBuilder 等高危表达式载荷。
+    detail: 默认推荐先「观察」，确认无低代码/规则脚本编辑后台误报后再切换「拦截」。
+    fp_tip: 低代码平台或在线脚本编辑后台可能命中，建议先观察 3 天。
+    prefilter:
+      target: url_or_body
+      contains_any_icase:
+        - 'java.lang.'
+        - 'processbuilder'
+        - 'scriptenginemanager'
+        - '#_memberaccess'
+    match:
+      target: url_or_body
+      contains_any_icase:
+        - 'T(java.lang.Runtime)'
+        - 'T(java.lang.ProcessBuilder)'
+        - 'java.lang.Runtime.getRuntime'
+        - 'new java.lang.ProcessBuilder'
+        - 'javax.script.ScriptEngineManager'
+        - '#_memberAccess'
+
+  - id: SAMWAF-100004
+    short_name: PHP上传进度注入
+    name: PHP Session Upload Progress 注入
+    category: "10"
+    category_name: 反序列化 / 组件 RCE
+    cves:
+      - CVE-2026-109618
+    phase: request
+    phase_label: Header / Multipart
+    risk_level: 3
+    default_action: block
+    since: "2026-12-15"
+    source: builtin
+    summary: 拦截 php2shell-scanner 指纹及 POST multipart 中的 PHP_SESSION_UPLOAD_PROGRESS / p2s-rider 标记。
+    detail: 复用 multipart 文本字段提取能力，只检表单字段名与文本值，自动跳过大文件二进制内容，兼顾老 PHP 站点防护与上传性能。
+    fp_tip: 极低误报；除非老业务确实使用 PHP 原生 session.upload_progress 进度条，否则建议开启拦截。
+    match:
+      any_of:
+        - target: raw_header
+          contains_any_icase:
+            - 'php2shell-scanner'
+        - all_of:
+            - target: method
+              equals: POST
+            - target: header:Content-Type
+              contains_any_icase:
+                - 'multipart/form-data'
+            - target: multipart_fields
+              contains_any_icase:
+                - 'PHP_SESSION_UPLOAD_PROGRESS'
+                - 'p2s-rider'
+
+  - id: SAMWAF-200001
+    short_name: NemesIIS路径注入
+    name: IIS/ASP.NET 路径归一化与代码注入
+    category: "20"
+    category_name: 路径归一化 / 解析绕过
+    cves:
+      - CVE-2026-142748
+    phase: request
+    phase_label: URL Path
+    risk_level: 3
+    default_action: block
+    since: "2026-12-15"
+    source: builtin
+    summary: 拦截 URL 路径畸形点段（.../、..%20/）、Unicode 行分隔符（U+2028/U+2029）及 /Windows/WinSxS/ 访问。
+    detail: 严格限定在 URL Path 阶段判定，不误伤 Query/Body 中的省略号（如 ?q=加载中...）或中文弯引号，保留站内合法相对路径 /assets/theme/../css/app.css。
+    fp_tip: 极低误报；非 IIS 站点也可开启以屏蔽自动化扫描噪音。
+    match:
+      any_of:
+        - target: url_path_decoded
+          op: abnormal_dot_segment
+        - target: url_path_decoded
+          hex_contains:
+            - 'e280a8'
+            - 'e280a9'
+        - target: url_path_decoded
+          contains_any_icase:
+            - '/windows/winsxs/'
+
+  - id: SAMWAF-300001
+    short_name: 响应报错泄露
+    name: 后端框架报错与异常堆栈响应泄露
+    category: "30"
+    category_name: 响应信息泄露防护
+    cves: []
+    phase: response
+    phase_label: 响应 Body
+    risk_level: 2
+    default_action: observe
+    since: "2026-12-15"
+    source: builtin
+    response_action_mode: safe_mask
+    summary: 检测响应体暴露 Fastjson autoType 报错、Java/Spring/.NET/ThinkPHP 堆栈或 SQL 语法错误。
+    detail: 仅检测 ≤256KB 的文本/JSON 响应（跳过图片/下载/流式响应）。拦截态默认执行同格式脱敏替换，隐藏内部类名与堆栈，不破坏前端 JSON 解析。
+    fp_tip: 研发测试环境可能需要看报错堆栈，建议生产站点启用、测试站点保持观察或关闭。
+    match:
+      target: resp_body_text
+      contains_any_icase:
+        - 'autoType is not support'
+        - 'com.sun.rowset.'
+        - 'org.springframework.web.'
+        - 'System.Web.HttpException'
+        - 'SQLSTATE['
+        - 'You have an error in your SQL syntax'
+
+  - id: SAMWAF-300002
+    short_name: 敏感凭证响应泄露
+    name: 敏感配置与数据库凭证片段响应泄露
+    category: "30"
+    category_name: 响应信息泄露防护
+    cves: []
+    phase: response
+    phase_label: 响应 Body
+    risk_level: 3
+    default_action: off
+    since: "2026-12-15"
+    source: builtin
+    response_action_mode: safe_mask
+    summary: 防止误暴露私钥头或数据库连接密码配置片段。
+    detail: 按需开启，仅检测 ≤256KB 的文本/JSON 响应，避免高吞吐静态站点产生额外响应扫描开销。
+    fp_tip: 文档站或配置管理后台可能合法展示示例文本，建议仅在对外业务站开启。
+    match:
+      target: resp_body_text
+      contains_any_icase:
+        - '-----BEGIN RSA PRIVATE KEY-----'
+        - '-----BEGIN OPENSSH PRIVATE KEY-----'
+        - 'spring.datasource.password='

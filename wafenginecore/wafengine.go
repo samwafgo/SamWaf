@@ -67,6 +67,10 @@ type WafEngine struct {
 
 	// 插件管理器（避免循环导入）
 	PluginManager interface{} // 使用 interface{} 避免导入 plugin/manager
+
+	// 进程级随机环路检测标识（仅用于发往上游的出站请求头，不对外暴露）
+	loopTokenOnce sync.Once
+	loopToken     string
 }
 
 func (waf *WafEngine) Error() string {
@@ -249,14 +253,14 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// 记录一份"真实IP来源"诊断采样(每站每秒最多一条)，供管理端配置页直接查看实际到达的请求头
 		recordIPProbe(hostTarget.Host, r, clientIP)
-		_, ok := waf.ServerOnline.Get(hostTarget.Host.Remote_port)
-		//检测如果访问IP和远程IP是同一个IP，且远程端口在本地Server已存在则显示配置错误
-		if clientIP == hostTarget.Host.Remote_ip && ok == true {
-			resBytes := []byte("500: 配置有误" + host + " 当前IP和访问远端IP一样，且端口也一样，会造成循环问题")
-			_, err := w.Write(resBytes)
-			if err != nil {
+		// 基于进程级随机标识检测反向代理请求循环，避免同机部署/同出口IP场景误判并拦截真实单跳/多跳环路
+		if looped, hops := waf.detectProxyLoop(r); looped {
+			zlog.Warn(fmt.Sprintf("%s proxy loop detected host=%s uri=%s hops=%d", innerLogName, host, r.URL.RequestURI(), hops))
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusLoopDetected)
+			resBytes := []byte("508: 配置有误 " + host + " 检测到反向代理请求循环，请检查回源地址与端口配置")
+			if _, err := w.Write(resBytes); err != nil {
 				zlog.Debug("write fail:", zap.Any("", err))
-				return
 			}
 			return
 		}
@@ -1493,12 +1497,18 @@ func joinHeader(h http.Header) string {
 	var buf strings.Builder
 	blen := 0
 	for key, values := range h {
+		if strings.EqualFold(key, loopDetectHeader) {
+			continue
+		}
 		for _, value := range values {
 			blen += len(key) + len(": ") + len(value) + len("\r\n")
 		}
 	}
 	buf.Grow(blen)
 	for key, values := range h {
+		if strings.EqualFold(key, loopDetectHeader) {
+			continue
+		}
 		for _, value := range values {
 			buf.WriteString(key)
 			buf.WriteString(": ")

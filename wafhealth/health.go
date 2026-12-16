@@ -136,6 +136,12 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 		result.DialAddress = parsedURL.Host
 	}
 
+	// gRPC 站点后端可能只接受 HTTP/2(h2c/grpcs) 而不接受普通 HTTP/1.1 GET，
+	// 改用 TCP 建连（h2c）或 TLS+ALPN h2 握手（tls_h2）探测，避免将健康节点误判为离线。
+	if transportCfg := model.ParseTransportConfig(host.TransportJSON); transportCfg.EnableGRPC == 1 {
+		return probeGRPC(ctx, parsedURL, transportCfg.GRPCBackendMode, config.ResponseTime, result, guard)
+	}
+
 	transport, release := acquireTransport(result.DialAddress, pooled, guard)
 	defer release()
 	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(config.ResponseTime)*time.Second)
@@ -171,6 +177,68 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 		}
 	}
 	result.ErrorReason = result.URL + "状态码不符合预期: " + strconv.Itoa(resp.StatusCode)
+	return result
+}
+
+func probeGRPC(ctx context.Context, parsedURL *url.URL, backendMode string, timeoutSec int, result Result, guard func(address string) error) Result {
+	mode := strings.ToLower(strings.TrimSpace(backendMode))
+	if mode == "" || mode == model.TransportGRPCBackendAuto {
+		if strings.EqualFold(parsedURL.Scheme, "https") {
+			mode = model.TransportGRPCBackendTLSH2
+		} else {
+			mode = model.TransportGRPCBackendH2C
+		}
+	}
+
+	if timeoutSec <= 0 {
+		timeoutSec = 5
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec)*time.Second)
+	defer cancel()
+
+	dialer := &net.Dialer{}
+	if guard != nil {
+		dialer.ControlContext = func(_ context.Context, _, address string, _ syscall.RawConn) error {
+			return guard(address)
+		}
+	}
+
+	start := time.Now()
+	conn, err := dialer.DialContext(reqCtx, "tcp", result.DialAddress)
+	if err != nil {
+		result.ElapsedMS = time.Since(start).Milliseconds()
+		result.Outcome = Failed
+		result.Method = "GRPC_TCP"
+		result.ErrorReason = "gRPC 后端连接失败: " + err.Error()
+		return result
+	}
+	defer conn.Close()
+
+	if mode == model.TransportGRPCBackendTLSH2 {
+		result.Method = "GRPCS_TLS_H2"
+		serverName := parsedURL.Hostname()
+		if net.ParseIP(serverName) != nil {
+			serverName = ""
+		}
+		tlsConn := tls.Client(conn, &tls.Config{
+			InsecureSkipVerify: true,
+			NextProtos:         []string{"h2"},
+			ServerName:         serverName,
+		})
+		if err := tlsConn.HandshakeContext(reqCtx); err != nil {
+			result.ElapsedMS = time.Since(start).Milliseconds()
+			result.Outcome = Failed
+			result.ErrorReason = "gRPC TLS(h2) 握手失败: " + err.Error()
+			return result
+		}
+		_ = tlsConn.Close()
+	} else {
+		result.Method = "GRPC_TCP"
+	}
+
+	result.ElapsedMS = time.Since(start).Milliseconds()
+	result.StatusCode = http.StatusOK
+	result.Outcome = Passed
 	return result
 }
 

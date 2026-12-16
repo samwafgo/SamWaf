@@ -36,6 +36,19 @@ func (w *WafHostPathRuleApi) AddApi(c *gin.Context) {
 		} else {
 			req.RemoteHost = normHost
 		}
+		if normScheme, verr := model.NormalizePathRuleRemoteScheme(req.RemoteScheme); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteScheme = normScheme
+		}
+		if model.IsGRPCPathRuleScheme(req.RemoteScheme) && req.HostCode != "" {
+			hostBean := wafHostService.GetDetailByCodeApi(req.HostCode)
+			if hostBean.Code != "" && hostBean.DisableHTTP2 == 1 {
+				response.FailWithMessage("所属站点已关闭对外 HTTP/2，无法配置 grpc/grpcs 路径规则，请先在站点编辑中启用对外 HTTP/2", c)
+				return
+			}
+		}
 	}
 	if wafHostPathRuleService.CheckIsExistApi(req) > 0 {
 		response.FailWithMessage("当前记录已经存在", c)
@@ -127,6 +140,19 @@ func (w *WafHostPathRuleApi) ModifyApi(c *gin.Context) {
 			return
 		} else {
 			req.RemoteHost = normHost
+		}
+		if normScheme, verr := model.NormalizePathRuleRemoteScheme(req.RemoteScheme); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.RemoteScheme = normScheme
+		}
+		if model.IsGRPCPathRuleScheme(req.RemoteScheme) && req.HostCode != "" {
+			hostBean := wafHostService.GetDetailByCodeApi(req.HostCode)
+			if hostBean.Code != "" && hostBean.DisableHTTP2 == 1 {
+				response.FailWithMessage("所属站点已关闭对外 HTTP/2，无法配置 grpc/grpcs 路径规则，请先在站点编辑中启用对外 HTTP/2", c)
+				return
+			}
 		}
 	}
 	//编辑前先取旧记录，拿到可能被本次编辑改掉的旧 host_code(issue #898)

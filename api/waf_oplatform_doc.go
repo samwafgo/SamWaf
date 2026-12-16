@@ -55,12 +55,12 @@ var routeDetailMap = map[string]routeDetail{
 		ResponseExample: `{"code":0,"data":{"list":[{"code":"abc123","host":"example.com","port":80,"remote_host":"127.0.0.1","remote_port":8080,"start_status":1}],"total":1},"msg":"查询成功"}`,
 	},
 	"POST /api/v1/wafhost/host/add": {
-		Description:     "新增网站防护主机",
-		ParamExample:    `{"host":"example.com","port":80,"ssl":0,"remote_host":"127.0.0.1","remote_port":8080,"remarks":"备注说明","start_status":1}`,
+		Description:     "新增网站防护主机（transport_json 可选支持 enable_grpc: 0/1 与 grpc_backend_mode: auto/h2c/tls_h2，缺省为关闭）",
+		ParamExample:    `{"host":"example.com","port":80,"ssl":0,"remote_host":"127.0.0.1","remote_port":8080,"transport_json":"{\"enable_grpc\":0,\"grpc_backend_mode\":\"auto\"}","remarks":"备注说明","start_status":1}`,
 		ResponseExample: `{"code":0,"data":{},"msg":"操作成功"}`,
 	},
 	"POST /api/v1/wafhost/host/edit": {
-		Description:     "编辑网站防护主机配置",
+		Description:     "编辑网站防护主机配置（transport_json 可选支持 enable_grpc 与 grpc_backend_mode，向下兼容旧版 JSON）",
 		ParamExample:    `{"code":"abc123","host":"example.com","port":80,"ssl":0,"remote_host":"127.0.0.1","remote_port":8080,"remarks":"新备注","start_status":1}`,
 		ResponseExample: `{"code":0,"data":{},"msg":"操作成功"}`,
 	},

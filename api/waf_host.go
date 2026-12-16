@@ -219,6 +219,10 @@ func (w *WafHostAPi) AddApi(c *gin.Context) {
 			response.FailWithMessage(sniErr.Error(), c)
 			return
 		}
+		if grpcErr := model.ValidateTransportGRPC(req.TransportJSON, req.DisableHTTP2); grpcErr != nil {
+			response.FailWithMessage(grpcErr.Error(), c)
+			return
+		}
 
 		//端口从未在本系统加过，检测端口是否被其他应用占用
 		_, svrOk := globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ServerOnline.Get(req.Port)
@@ -561,6 +565,10 @@ func (w *WafHostAPi) ModifyHostApi(c *gin.Context) {
 		}
 		if sniErr := model.ValidateTransportSNI(req.TransportJSON, req.Host); sniErr != nil {
 			response.FailWithMessage(sniErr.Error(), c)
+			return
+		}
+		if grpcErr := model.ValidateTransportGRPC(req.TransportJSON, req.DisableHTTP2); grpcErr != nil {
+			response.FailWithMessage(grpcErr.Error(), c)
 			return
 		}
 		//端口从未在本系统加过，检测端口是否被其他应用占用

@@ -4,4 +4,5 @@ package innerbean
 type WafHttpContextData struct {
 	Weblog   *WebLog
 	HostCode string
+	IsGRPC   bool
 }

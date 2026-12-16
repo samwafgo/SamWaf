@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_grpc_passthrough
+    version: v1.3.26-beta.1
+    kind: notice
+    level: normal
+    page: /waf-host/wafhost
+    doc: https://doc.samwaf.com/guide/Host.html
+    apply:
+      type: navigate
+    zh:
+      title: 新增 gRPC 双向流代理与透传支持（支持明文 h2c 与 TLS HTTP/2 回源）
+      detail: >-
+        针对 NetBird、Headscale、gRPC 微服务等需要 HTTP/2 双向长流的应用，本次更新在站点与路径路由两个层级补齐了原生 gRPC 代理支持：
+        1. 网站编辑「基础内容」新增「gRPC 流式透传」开关（默认关闭，存于 transport_json，零表结构变更、向下兼容 OpenAPI），支持配置默认回源方式（自动 / 明文 h2c / 加密 TLS HTTP/2）；
+        2. 路径路由「后端协议」新增 grpc（明文 h2c）与 grpcs（TLS HTTP/2），支持同一域名下 Web/API 走全量 WAF 检测、gRPC 路径独立流式透传；
+        3. 安全门禁严格限定仅对 HTTPS(HTTP/2) 入口且 Content-Type 为 application/grpc* 的请求跳过请求体/响应体缓冲并免除短超时限制，同时保留 IP 黑白名单、地区防御、CC 限流、请求头检测与访问日志；同站点普通 HTTP/1.1 或非 gRPC 请求仍走全量 WAF 检测。
+      revert: 如需恢复原有处理方式，在网站编辑中关闭「gRPC 流式透传」并将路径路由后端协议改回 auto/http/https 即可即时生效。
+    en:
+      title: Added gRPC bidirectional streaming passthrough (h2c and TLS HTTP/2 upstreams)
+      detail: >-
+        Native gRPC bidirectional streaming proxy support is now available at both site and path-rule levels for apps such as NetBird, Headscale, and gRPC microservices:
+        1. Added a site-level "gRPC Streaming" toggle (off by default, stored in transport_json with zero schema changes and full OpenAPI backward compatibility) plus upstream mode selection (Auto / Cleartext h2c / TLS HTTP/2);
+        2. Extended path-rule backend protocol with grpc (cleartext h2c) and grpcs (TLS HTTP/2), enabling hybrid domains where Web/API paths keep full WAF inspection while gRPC paths stream through;
+        3. Strictly gated to HTTPS (HTTP/2) ingress with Content-Type: application/grpc*, bypassing request/response buffering and short header timeouts while keeping IP lists, geo-blocking, CC rate limiting, header checks, and access logs active. Normal HTTP/1.1 or non-gRPC requests on the same site remain under full WAF protection.
+      revert: Disable "gRPC Streaming" in the site editor and switch path-rule protocols back to auto/http/https to restore previous behavior immediately.
   - id: v1_3_26_special_rule
     version: v1.3.26-beta.1
     kind: notice

@@ -285,12 +285,27 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			zlog.Debug("解析cache json失败")
 		}
 
+		// 提前匹配一次路径规则，供 gRPC 透传门禁与后续路径转发共用
+		var matchedPathRule *model.HostPathRule
+		if len(hostTarget.PathRules) > 0 {
+			matchedPathRule = MatchPathRule(hostTarget.PathRules, r.URL.Path)
+		}
+		grpcPassthrough := shouldPassthroughGRPC(r, hostTarget, matchedPathRule)
+
 		// 获取请求报文的内容长度（chunked 时 Go 给 -1，先归一，避免统计出现负数）
 		contentLength := sanitizeContentLength(r.ContentLength)
 
 		// 读取请求体作为检测输入（分块传输与超大请求体同样覆盖），
-		// 读完后 r.Body 完整还原，供下游代理转发与表单解析继续消费
-		bodyByte := waf.readRequestBodyForDetect(r, cacheConfig.IsEnableCache == 1)
+		// 读完后 r.Body 完整还原，供下游代理转发与表单解析继续消费；
+		// 命中 gRPC 流式透传门禁时跳过读体，避免阻塞双向流请求。
+		var bodyByte []byte
+		bodyLogText := ""
+		if grpcPassthrough {
+			bodyLogText = grpcBodyLogPlaceholder
+		} else {
+			bodyByte = waf.readRequestBodyForDetect(r, cacheConfig.IsEnableCache == 1)
+			bodyLogText = string(bodyByte)
+		}
 		cookies, _ := json.Marshal(r.Cookies())
 
 		header := joinHeader(r.Header)
@@ -318,7 +333,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			UNIX_ADD_TIME:        reqStartTime.UnixNano() / 1e6,
 			CONTENT_LENGTH:       contentLength,
 			COOKIES:              string(cookies),
-			BODY:                 string(bodyByte),
+			BODY:                 bodyLogText,
 			REQ_UUID:             uuid.GenUUID(),
 			USER_CODE:            global.GWAF_USER_CODE,
 			HOST_CODE:            hostCode,
@@ -357,8 +372,10 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 
 		formValues := url.Values{}
-		truncatedAtBudget := cacheConfig.IsEnableCache != 1 && int64(len(bodyByte)) >= detectBodyReadLimit
-		classifyWebLogBody(r, &weblogbean, bodyByte, truncatedAtBudget, &formValues)
+		if !grpcPassthrough {
+			truncatedAtBudget := cacheConfig.IsEnableCache != 1 && int64(len(bodyByte)) >= detectBodyReadLimit
+			classifyWebLogBody(r, &weblogbean, bodyByte, truncatedAtBudget, &formValues)
+		}
 
 		if target := httpsRedirectTarget(r, route, hostTarget.Host); target != "" {
 			zlog.Info(innerLogName, "jump https", "site", hostTarget.Host.Host)
@@ -828,26 +845,26 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithValue(r.Context(), "waf_context", innerbean.WafHttpContextData{
 			Weblog:   &weblogbean,
 			HostCode: hostCode,
+			IsGRPC:   grpcPassthrough,
 		})
 
 		// 路径规则匹配（类 nginx location）
-		if len(hostTarget.PathRules) > 0 {
-			if pathRule := MatchPathRule(hostTarget.PathRules, r.URL.Path); pathRule != nil {
-				switch pathRule.TargetType {
-				case 2: // 静态文件
-					waf.ServeStaticFiles(w, r, pathRule, &weblogbean, hostTarget)
-					return
-				case 3: // 重定向
-					code := pathRule.RedirectCode
-					if code != 301 && code != 302 {
-						code = 302
-					}
-					http.Redirect(w, r, pathRule.RedirectURL, code)
-					return
-				default: // case 1: 后端代理
-					waf.ProxyHTTPWithPathRule(w, r, host, pathRule, clientIP, ctx, &weblogbean, hostTarget)
-					return
+		if matchedPathRule != nil {
+			pathRule := matchedPathRule
+			switch pathRule.TargetType {
+			case 2: // 静态文件
+				waf.ServeStaticFiles(w, r, pathRule, &weblogbean, hostTarget)
+				return
+			case 3: // 重定向
+				code := pathRule.RedirectCode
+				if code != 301 && code != 302 {
+					code = 302
 				}
+				http.Redirect(w, r, pathRule.RedirectURL, code)
+				return
+			default: // case 1: 后端代理
+				waf.ProxyHTTPWithPathRule(w, r, host, pathRule, clientIP, ctx, &weblogbean, hostTarget)
+				return
 			}
 		}
 
@@ -1161,11 +1178,11 @@ func (waf *WafEngine) modifyResponse() func(*http.Response) error {
 			// 上游 chunked 传输时 resp.ContentLength 为 -1，先按 0 计；非静态资源后续会用真实落盘字节数回填
 			weblogfrist.RES_CONTENT_LENGTH = sanitizeContentLength(resp.ContentLength)
 
-			// 响应缓冲关闭（IsEnableResponseBuffering==0，类似 nginx proxy_buffering off）：不读响应体，避免整包缓冲，配合 FlushInterval=-1 边收边推。
-			// 因此关闭缓冲时，依赖读体的能力（敏感词/响应压缩/防篡改/响应缓存等）对本请求不生效。
+			// 响应缓冲关闭（IsEnableResponseBuffering==0）或 gRPC 流式透传：不读响应体，避免整包缓冲，配合 FlushInterval=-1 边收边推。
 			// ACME 证书校验路径除外，避免签发/续期被短路干扰（与缓存等逻辑一致）。
+			isGRPCResp := wafHttpContext.IsGRPC || isGRPCContentType(resp.Header.Get("Content-Type"))
 			if hostTarget, exists := waf.rt().HostTarget[host]; exists &&
-				hostTarget.Host.IsEnableResponseBuffering == 0 &&
+				(hostTarget.Host.IsEnableResponseBuffering == 0 || isGRPCResp) &&
 				!strings.HasPrefix(weblogfrist.URL, global.GSSL_HTTP_CHANGLE_PATH) {
 				weblogfrist.TASK_FLAG = 1
 				resHeader := joinHeader(resp.Header)

@@ -26,13 +26,33 @@ func (waf *WafEngine) ProxyHTTP(w http.ResponseWriter, r *http.Request, host str
 	// 供响应压缩逻辑使用（自定义头可能把转发请求的 Accept-Encoding 清空）
 	ctx = context.WithValue(ctx, "original_accept_encoding", r.Header.Get("Accept-Encoding"))
 
+	isGRPC := isGRPCContext(ctx)
+	grpcMode := ""
+	targetURL := remoteUrl
+	if isGRPC {
+		grpcMode = resolveGRPCBackendMode(hostTarget, remoteUrl.Scheme, nil)
+		cloned := *remoteUrl
+		if grpcMode == model.TransportGRPCBackendTLSH2 {
+			cloned.Scheme = "https"
+		} else {
+			cloned.Scheme = "http"
+		}
+		targetURL = &cloned
+	}
+
 	//检测是否启动负载
 	if hostTarget.Host.IsEnableLoadBalance > 0 {
-		// 这把锁只保护"惰性建代理 + 选后端"这段共享状态的读写，
-		// 绝不能罩住 proxy.ServeHTTP —— 那样锁的持有时长就等于整个响应时长，
-		// 一条 SSE/大文件/WebSocket 长连接会把该站点所有请求排队堵死
-		// （现场表现：大模型还在流式输出，同站点其他页面全打不开）。
-		proxy, ok := waf.pickLoadBalanceProxy(w, r, host, remoteUrl, clientIp, weblog, hostTarget)
+		var proxy *wafproxy.ReverseProxy
+		var ok bool
+		if isGRPC {
+			proxy, ok = waf.pickLoadBalanceGRPCProxy(w, r, host, targetURL, clientIp, weblog, hostTarget, grpcMode)
+		} else {
+			// 这把锁只保护"惰性建代理 + 选后端"这段共享状态的读写，
+			// 绝不能罩住 proxy.ServeHTTP —— 那样锁的持有时长就等于整个响应时长，
+			// 一条 SSE/大文件/WebSocket 长连接会把该站点所有请求排队堵死
+			// （现场表现：大模型还在流式输出，同站点其他页面全打不开）。
+			proxy, ok = waf.pickLoadBalanceProxy(w, r, host, targetURL, clientIp, weblog, hostTarget)
+		}
 		if !ok {
 			return
 		}
@@ -47,14 +67,17 @@ func (waf *WafEngine) ProxyHTTP(w http.ResponseWriter, r *http.Request, host str
 		}
 		proxy.ServeHTTP(w, r.WithContext(ctx))
 	} else {
-		transport := waf.getOrCreateTransport(r, host, 0, model.LoadBalance{}, hostTarget, remoteUrl.Scheme) // 使用缓存的Transport
+		transport := waf.getOrCreateTransportWithGRPC(r, host, 0, model.LoadBalance{}, hostTarget, targetURL.Scheme, grpcMode) // 使用缓存的Transport
 		customHeaders := waf.getCustomHeaders(r, host, 0, model.LoadBalance{}, hostTarget)
 		customConfig := map[string]string{}
 		customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
-		proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
-		wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
+		proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(targetURL, customHeaders, customConfig)
+		wrapProxyWithUpstreamSNI(proxy, targetURL, hostTarget)
 		waf.wrapProxyWithLoopGuard(proxy)
 		waf.applyResponseBuffering(proxy, hostTarget)
+		if isGRPC {
+			proxy.FlushInterval = -1
+		}
 		proxy.Transport = transport
 		proxy.ModifyResponse = waf.modifyResponse()
 		proxy.ErrorHandler = waf.errorResponse()
@@ -142,6 +165,64 @@ func (waf *WafEngine) pickLoadBalanceProxy(w http.ResponseWriter, r *http.Reques
 	return proxy, true
 }
 
+// pickLoadBalanceGRPCProxy 为负载均衡站点上的 gRPC 流选择后端节点并构建独立 H2/h2c 代理，避免与普通 HTTP 复用 Transport。
+func (waf *WafEngine) pickLoadBalanceGRPCProxy(w http.ResponseWriter, r *http.Request, host string,
+	remoteUrl *url.URL, clientIp string, weblog *innerbean.WebLog,
+	hostTarget *wafenginmodel.HostSafe, grpcMode string) (*wafproxy.ReverseProxy, bool) {
+
+	lb := hostTarget.LoadBalanceRuntime
+	lb.Mux.Lock()
+	if len(hostTarget.LoadBalanceLists) > 0 && len(lb.RevProxies) == 0 {
+		for addrIndex, loadBalance := range hostTarget.LoadBalanceLists {
+			transport := waf.getOrCreateTransport(r, host, 1, loadBalance, hostTarget, remoteUrl.Scheme)
+			customHeaders := waf.getCustomHeaders(r, host, 1, loadBalance, hostTarget)
+			customConfig := map[string]string{}
+			customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
+			baseProxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+			wrapProxyWithUpstreamSNI(baseProxy, remoteUrl, hostTarget)
+			waf.wrapProxyWithLoopGuard(baseProxy)
+			waf.applyResponseBuffering(baseProxy, hostTarget)
+			baseProxy.Transport = transport
+			baseProxy.ModifyResponse = waf.modifyResponse()
+			baseProxy.ErrorHandler = waf.errorResponse()
+			lb.RevProxies = append(lb.RevProxies, baseProxy)
+
+			switch hostTarget.Host.LoadBalanceStage {
+			case 1:
+				lb.WeightRoundRobinBalance.Add(addrIndex, loadBalance.Weight)
+			case 2:
+				lb.IpHashBalance.Add(strconv.Itoa(addrIndex), 1)
+			default:
+				lb.Mux.Unlock()
+				http.Error(w, "Invalid Load Balance Stage", http.StatusBadRequest)
+				return nil, false
+			}
+		}
+	}
+	proxyIndex := waf.getProxyIndex(host, clientIp, hostTarget)
+	lb.Mux.Unlock()
+
+	if proxyIndex < 0 || proxyIndex >= len(hostTarget.LoadBalanceLists) {
+		http.Error(w, "No Available BackServer", http.StatusBadRequest)
+		return nil, false
+	}
+	selectedLoadBalance := hostTarget.LoadBalanceLists[proxyIndex]
+	weblog.BalanceInfo = net.JoinHostPort(utils.SanitizeDialHost(selectedLoadBalance.Remote_ip), strconv.Itoa(selectedLoadBalance.Remote_port))
+
+	transport := waf.getOrCreateTransportWithGRPC(r, host, 1, selectedLoadBalance, hostTarget, remoteUrl.Scheme, grpcMode)
+	customHeaders := waf.getCustomHeaders(r, host, 1, selectedLoadBalance, hostTarget)
+	customConfig := map[string]string{}
+	customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
+	proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+	wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
+	waf.wrapProxyWithLoopGuard(proxy)
+	proxy.FlushInterval = -1
+	proxy.Transport = transport
+	proxy.ModifyResponse = waf.modifyResponse()
+	proxy.ErrorHandler = waf.errorResponse()
+	return proxy, true
+}
+
 // ProxyHTTPWithPathRule 根据路径规则将请求代理到指定后端
 func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Request, host string, rule *model.HostPathRule, clientIP string, ctx context.Context, weblog *innerbean.WebLog, hostTarget *wafenginmodel.HostSafe) {
 	ctx = context.WithValue(ctx, "original_accept_encoding", r.Header.Get("Accept-Encoding"))
@@ -180,7 +261,24 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 		r = newR
 	}
 
-	transport := waf.createPathRuleTransport(r, rule, hostTarget)
+	isGRPC := isGRPCContext(ctx)
+	grpcMode := ""
+	if isGRPC {
+		grpcMode = resolveGRPCBackendMode(hostTarget, scheme, rule)
+		if grpcMode == model.TransportGRPCBackendTLSH2 {
+			scheme = "https"
+		} else {
+			scheme = "http"
+		}
+		targetStr = utils.BuildSchemeHostPortURL(scheme, rule.RemoteHost, rule.RemotePort)
+		remoteUrl, err = url.Parse(targetStr)
+		if err != nil {
+			http.Error(w, "Bad Gateway", http.StatusBadGateway)
+			return
+		}
+	}
+
+	transport := waf.createPathRuleTransportWithGRPC(r, rule, hostTarget, scheme, grpcMode)
 	customHeaders := map[string]string{}
 	if r.TLS != nil {
 		customHeaders["X-FORWARDED-PROTO"] = "https"
@@ -192,6 +290,9 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 	wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
 	waf.wrapProxyWithLoopGuard(proxy)
 	waf.applyResponseBuffering(proxy, hostTarget)
+	if isGRPC {
+		proxy.FlushInterval = -1
+	}
 	proxy.Transport = transport
 	proxy.ModifyResponse = waf.modifyResponse()
 	proxy.ErrorHandler = waf.errorResponse()
@@ -228,6 +329,10 @@ func (waf *WafEngine) applyResponseBuffering(proxy *wafproxy.ReverseProxy, hostT
 // createPathRuleTransport 为路径规则代理创建 Transport
 func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe) *http.Transport {
 	scheme := resolvePathRuleScheme(r, rule)
+	return waf.createPathRuleTransportWithGRPC(r, rule, hostTarget, scheme, "")
+}
+
+func (waf *WafEngine) createPathRuleTransportWithGRPC(r *http.Request, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe, scheme string, grpcMode string) *http.Transport {
 	var fallbackDialAddr string
 	if rule != nil {
 		if u, err := url.Parse(utils.BuildSchemeHostPortURL(scheme, rule.RemoteHost, rule.RemotePort)); err == nil {
@@ -272,15 +377,19 @@ func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostP
 		respTimeout = rule.ResponseTimeOut
 	}
 	transport.ResponseHeaderTimeout = time.Duration(respTimeout) * time.Second
+	if grpcMode != "" {
+		applyGRPCTransport(transport, grpcMode)
+	}
 	return transport
 }
 
-// resolvePathRuleScheme 计算路径规则的后端协议：显式 http/https 覆盖，否则（空/auto）跟随客户端连接协议。
+// resolvePathRuleScheme 计算路径规则的后端 URL 协议：显式 http/https/grpc/grpcs 覆盖，否则（空/auto）跟随客户端连接协议。
+// grpc 映射为 http（配合 h2c Transport），grpcs 映射为 https（配合 TLS HTTP/2 Transport）。
 func resolvePathRuleScheme(r *http.Request, rule *model.HostPathRule) string {
-	switch strings.ToLower(rule.RemoteScheme) {
-	case "http":
+	switch strings.ToLower(strings.TrimSpace(rule.RemoteScheme)) {
+	case "http", "grpc":
 		return "http"
-	case "https":
+	case "https", "grpcs":
 		return "https"
 	default: // "" / "auto" 保持原有行为
 		if r.TLS != nil {
@@ -399,8 +508,12 @@ func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoad
 
 // 获取或创建Transport
 func (waf *WafEngine) getOrCreateTransport(r *http.Request, host string, isEnableLoadBalance int, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe, backendScheme string) *http.Transport {
+	return waf.getOrCreateTransportWithGRPC(r, host, isEnableLoadBalance, loadBalance, hostTarget, backendScheme, "")
+}
+
+func (waf *WafEngine) getOrCreateTransportWithGRPC(r *http.Request, host string, isEnableLoadBalance int, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe, backendScheme string, grpcMode string) *http.Transport {
 	// 生成Transport的唯一键
-	transportKey := waf.generateTransportKey(host, isEnableLoadBalance, loadBalance, hostTarget, backendScheme)
+	transportKey := waf.generateTransportKeyWithGRPC(host, isEnableLoadBalance, loadBalance, hostTarget, backendScheme, grpcMode)
 
 	waf.TransportMux.RLock()
 	if transport, exists := waf.TransportPool[transportKey]; exists {
@@ -419,10 +532,9 @@ func (waf *WafEngine) getOrCreateTransport(r *http.Request, host string, isEnabl
 	}
 
 	transport, _ := waf.createTransport(r, host, isEnableLoadBalance, loadBalance, hostTarget, backendScheme)
-
-	// 优化Transport配置
-	/*transport.MaxIdleConns = 1000
-	transport.MaxIdleConnsPerHost = 1000*/
+	if grpcMode != "" {
+		applyGRPCTransport(transport, grpcMode)
+	}
 
 	if waf.TransportPool == nil {
 		waf.TransportPool = make(map[string]*http.Transport)
@@ -434,23 +546,29 @@ func (waf *WafEngine) getOrCreateTransport(r *http.Request, host string, isEnabl
 
 // 生成Transport的唯一键
 func (waf *WafEngine) generateTransportKey(host string, isEnableLoadBalance int, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe, backendScheme string) string {
+	return waf.generateTransportKeyWithGRPC(host, isEnableLoadBalance, loadBalance, hostTarget, backendScheme, "")
+}
 
-	// key 末尾加入 backendScheme，避免不同后端协议(是否挂 TLS 配置)命中同一条缓存
-	key := fmt.Sprintf("%s_%d_%s_%d_%v_%s",
+func (waf *WafEngine) generateTransportKeyWithGRPC(host string, isEnableLoadBalance int, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe, backendScheme string, grpcMode string) string {
+
+	// key 末尾加入 backendScheme 与 grpcMode，避免普通 HTTP 与 gRPC(h2c/tls_h2) 复用同一条 Transport
+	key := fmt.Sprintf("%s_%d_%s_%d_%v_%s_%s",
 		host,
 		isEnableLoadBalance,
 		hostTarget.Host.Remote_ip,
 		hostTarget.Host.Remote_port,
 		hostTarget.Host.InsecureSkipVerify,
-		backendScheme)
+		backendScheme,
+		grpcMode)
 	if isEnableLoadBalance == 1 {
-		key = fmt.Sprintf("%s_%d_%s_%d_%v_%s",
+		key = fmt.Sprintf("%s_%d_%s_%d_%v_%s_%s",
 			host,
 			isEnableLoadBalance,
 			loadBalance.Remote_ip,
 			loadBalance.Remote_port,
 			hostTarget.Host.InsecureSkipVerify,
-			backendScheme)
+			backendScheme,
+			grpcMode)
 	}
 	return key
 }

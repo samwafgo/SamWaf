@@ -119,13 +119,13 @@ func (h *Hosts) IsEmergencyActive(nowUnix int64) bool {
 }
 
 type HostsDefense struct {
-	DEFENSE_BOT           int `json:"bot"`       //防御-虚假BOT
-	DEFENSE_SQLI          int `json:"sqli"`      //防御-Sql注入
-	DEFENSE_XSS           int `json:"xss"`       //防御-xss攻击
-	DEFENSE_SCAN          int `json:"scan"`      //防御-scan工具扫描
-	DEFENSE_RCE           int `json:"rce"`       //防御-scan工具扫描
-	DEFENSE_SENSITIVE     int `json:"sensitive"` //敏感词检测
-	DEFENSE_DIR_TRAVERSAL int `json:"traversal"` //目录穿越检测
+	DEFENSE_BOT           int               `json:"bot"`                     //防御-虚假BOT
+	DEFENSE_SQLI          int               `json:"sqli"`                    //防御-Sql注入
+	DEFENSE_XSS           int               `json:"xss"`                     //防御-xss攻击
+	DEFENSE_SCAN          int               `json:"scan"`                    //防御-scan工具扫描
+	DEFENSE_RCE           int               `json:"rce"`                     //防御-scan工具扫描
+	DEFENSE_SENSITIVE     int               `json:"sensitive"`               //敏感词检测
+	DEFENSE_DIR_TRAVERSAL int               `json:"traversal"`               //目录穿越检测
 	DEFENSE_OWASP_SET     int               `json:"owaspset"`                //OWASP集检测
 	DEFENSE_AI            int               `json:"ai"`                      //AI智能检测（默认关闭，需先上传模型包并开启全局AI开关）
 	SPECIAL_RULES         map[string]string `json:"special_rules,omitempty"` //内置专项防护单站点覆写(ruleID -> off|observe|block; 缺省跟随全局)
@@ -544,18 +544,24 @@ const (
 	TransportSNIModePassthrough = "passthrough" // 透传访客请求的域名（TLS SNI 优先，回退 Host）
 	TransportSNIModeSiteHost    = "site_host"   // 固定使用站点主域名
 	TransportSNIModeCustom      = "custom"      // 使用自定义固定域名
+
+	TransportGRPCBackendAuto  = "auto"   // 按后端地址协议自动选择（http->h2c, https->tls_h2）
+	TransportGRPCBackendH2C   = "h2c"    // 明文 HTTP/2 (h2c) 回源
+	TransportGRPCBackendTLSH2 = "tls_h2" // 加密 HTTP/2 (TLS ALPN h2) 回源
 )
 
 // TransportConfig 传输配置
 type TransportConfig struct {
-	MaxIdleConns          int    `json:"max_idle_conns"`          // 最大空闲连接数
-	MaxIdleConnsPerHost   int    `json:"max_idle_conns_per_host"` // 每个主机的最大空闲连接数
-	MaxConnsPerHost       int    `json:"max_conns_per_host"`      // 每个主机的最大连接数
-	IdleConnTimeout       int    `json:"idle_conn_timeout"`       // 空闲连接超时时间(秒)
-	TLSHandshakeTimeout   int    `json:"tls_handshake_timeout"`   // TLS握手超时时间(秒)
-	ExpectContinueTimeout int    `json:"expect_continue_timeout"` // Expect Continue超时时间(秒)
-	SNIMode               string `json:"sni_mode,omitempty"`      // 回源SNI模式: ""/"auto" | "passthrough" | "site_host" | "custom"
-	SNIHost               string `json:"sni_host,omitempty"`      // 自定义回源SNI域名（仅 sni_mode="custom" 生效）
+	MaxIdleConns          int    `json:"max_idle_conns"`              // 最大空闲连接数
+	MaxIdleConnsPerHost   int    `json:"max_idle_conns_per_host"`     // 每个主机的最大空闲连接数
+	MaxConnsPerHost       int    `json:"max_conns_per_host"`          // 每个主机的最大连接数
+	IdleConnTimeout       int    `json:"idle_conn_timeout"`           // 空闲连接超时时间(秒)
+	TLSHandshakeTimeout   int    `json:"tls_handshake_timeout"`       // TLS握手超时时间(秒)
+	ExpectContinueTimeout int    `json:"expect_continue_timeout"`     // Expect Continue超时时间(秒)
+	SNIMode               string `json:"sni_mode,omitempty"`          // 回源SNI模式: ""/"auto" | "passthrough" | "site_host" | "custom"
+	SNIHost               string `json:"sni_host,omitempty"`          // 自定义回源SNI域名（仅 sni_mode="custom" 生效）
+	EnableGRPC            int    `json:"enable_grpc,omitempty"`       // 启用gRPC双向流透传: 0关闭(默认) 1开启
+	GRPCBackendMode       string `json:"grpc_backend_mode,omitempty"` // gRPC默认回源方式: ""/"auto" | "h2c" | "tls_h2"
 }
 
 // NormalizeSNIHostname 校验并归一化 SNI 主机名（RFC 6066：仅允许纯域名，拒绝 IP、端口、协议头与通配符）。
@@ -620,6 +626,32 @@ func ValidateTransportSNI(transportJSON string, siteHost string) error {
 	default:
 		return fmt.Errorf("不支持的回源SNI模式: %s", cfg.SNIMode)
 	}
+}
+
+// ValidateTransportGRPC 校验站点 transport_json 中的 gRPC 透传配置是否合法并与对外 HTTP/2 开关兼容。
+// 旧版调用方或 OpenAPI 未传该字段时（零值）直接放行，保证向下兼容。
+func ValidateTransportGRPC(transportJSON string, disableHTTP2 int) error {
+	trimmed := strings.TrimSpace(transportJSON)
+	if trimmed == "" {
+		return nil
+	}
+	var cfg TransportConfig
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+		return nil
+	}
+	if cfg.EnableGRPC != 0 && cfg.EnableGRPC != 1 {
+		return fmt.Errorf("gRPC透传开关仅支持 0(关闭) 或 1(开启)")
+	}
+	mode := strings.TrimSpace(strings.ToLower(cfg.GRPCBackendMode))
+	switch mode {
+	case "", TransportGRPCBackendAuto, TransportGRPCBackendH2C, TransportGRPCBackendTLSH2:
+	default:
+		return fmt.Errorf("不支持的gRPC回源方式: %s（仅支持 auto/h2c/tls_h2）", cfg.GRPCBackendMode)
+	}
+	if cfg.EnableGRPC == 1 && disableHTTP2 == 1 {
+		return fmt.Errorf("gRPC 依赖 HTTP/2，不能在「关闭对外 HTTP/2」的同时开启 gRPC 透传，请先启用对外 HTTP/2")
+	}
+	return nil
 }
 
 // CustomHeaderItem 自定义头信息项

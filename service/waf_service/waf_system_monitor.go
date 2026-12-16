@@ -1,10 +1,12 @@
 package waf_service
 
 import (
+	"SamWaf/common/zlog"
 	"SamWaf/model/response"
 	"fmt"
 	"math"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -16,6 +18,13 @@ import (
 type WafSystemMonitorService struct {
 	lastNetStats     *net.IOCountersStat // 上次网络统计数据
 	lastNetStatsTime time.Time           // 上次统计时间
+
+	cpuStaticOnce      sync.Once
+	cachedCPUModelName string
+	cachedCPUCores     int32
+	cachedPhysicalCnt  int
+	cachedLogicalCnt   int
+	staticCPUReader    func() (string, int32, error) // 仅用于单测注入，生产默认走 readStaticCPUInfo
 }
 
 var WafSystemMonitorServiceApp = &WafSystemMonitorService{}
@@ -55,20 +64,62 @@ func (receiver *WafSystemMonitorService) GetSystemMonitorInfo() (response.WafSys
 	return result, nil
 }
 
+// readStaticCPUInfo 通过 gopsutil 读取 CPU 型号与核心数。
+func readStaticCPUInfo() (modelName string, cores int32, err error) {
+	cpuInfos, err := cpu.Info()
+	if err != nil {
+		return "", 0, err
+	}
+	if len(cpuInfos) > 0 {
+		modelName = cpuInfos[0].ModelName
+		cores = cpuInfos[0].Cores
+	}
+	return modelName, cores, nil
+}
+
+// loadStaticCPUInfo 进程级缓存 CPU 型号与核数等静态信息，读取失败时降级兜底，避免阻断监控采集
+func (receiver *WafSystemMonitorService) loadStaticCPUInfo() {
+	receiver.cpuStaticOnce.Do(func() {
+		reader := receiver.staticCPUReader
+		if reader == nil {
+			reader = readStaticCPUInfo
+		}
+
+		modelName, cores, err := reader()
+		if err != nil {
+			zlog.Warn("WafSystemMonitorService", "读取CPU基础信息失败，已降级使用默认核数", "error", err)
+		} else {
+			receiver.cachedCPUModelName = modelName
+			receiver.cachedCPUCores = cores
+		}
+
+		physicalCnt, _ := cpu.Counts(false)
+		logicalCnt, _ := cpu.Counts(true)
+		if logicalCnt <= 0 {
+			logicalCnt = runtime.NumCPU()
+		}
+		if physicalCnt <= 0 {
+			physicalCnt = logicalCnt
+		}
+		if receiver.cachedCPUCores <= 0 {
+			receiver.cachedCPUCores = int32(physicalCnt)
+		}
+
+		receiver.cachedPhysicalCnt = physicalCnt
+		receiver.cachedLogicalCnt = logicalCnt
+	})
+}
+
 // getCPUInfo 获取CPU信息
 func (receiver *WafSystemMonitorService) getCPUInfo() (response.WafCPUInfo, error) {
 	var cpuInfo response.WafCPUInfo
 
-	// 获取CPU基本信息
-	cpuInfos, err := cpu.Info()
-	if err != nil {
-		return cpuInfo, err
-	}
-
-	if len(cpuInfos) > 0 {
-		cpuInfo.ModelName = cpuInfos[0].ModelName
-		cpuInfo.Cores = cpuInfos[0].Cores
-	}
+	// 静态 CPU 信息只采集一次并缓存，避免定时推送重复枚举底层硬件接口
+	receiver.loadStaticCPUInfo()
+	cpuInfo.ModelName = receiver.cachedCPUModelName
+	cpuInfo.Cores = receiver.cachedCPUCores
+	cpuInfo.PhysicalCnt = receiver.cachedPhysicalCnt
+	cpuInfo.LogicalCnt = receiver.cachedLogicalCnt
 
 	// 获取CPU使用率
 	cpuPercent, err := cpu.Percent(time.Second, false)
@@ -78,12 +129,6 @@ func (receiver *WafSystemMonitorService) getCPUInfo() (response.WafCPUInfo, erro
 	if len(cpuPercent) > 0 {
 		cpuInfo.UsagePercent = math.Round(cpuPercent[0])
 	}
-
-	// 获取CPU核心数
-	physicalCnt, _ := cpu.Counts(false)
-	logicalCnt, _ := cpu.Counts(true)
-	cpuInfo.PhysicalCnt = physicalCnt
-	cpuInfo.LogicalCnt = logicalCnt
 
 	return cpuInfo, nil
 }

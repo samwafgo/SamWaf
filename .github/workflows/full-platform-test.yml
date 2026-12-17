@@ -33,7 +33,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           # 与 Win7 专用版同一版本，且不低于 go.mod 里的 toolchain，避免构建时再下载一次工具链
-          go-version: '1.25.11'
+          go-version: '1.26.12'
           check-latest: false
 
       - name: Install dependencies for cross-compilation
@@ -268,7 +268,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           # 与 Win7 专用版同一版本，且不低于 go.mod 里的 toolchain，避免构建时再下载一次工具链
-          go-version: '1.25.11'
+          go-version: '1.26.12'
           check-latest: false
 
       - name: Download SamWafWeb
@@ -365,7 +365,7 @@ jobs:
             dist/README-CITEST.txt
           retention-days: 3
 
-  # ============ 6. Win7/Win2008R2 专用版编译（补丁版 Go 1.25） ============
+  # ============ 6. Win7/Win2008R2 专用版编译（补丁版 Go 1.26） ============
   build-win7:
     name: build win7/win2008r2 special
     runs-on: ubuntu-24.04
@@ -380,7 +380,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.11'
+          go-version: '1.26.12'
           check-latest: false
 
       - name: Install dependencies for Windows cross-compilation
@@ -390,15 +390,15 @@ jobs:
       - name: Download SamWafWeb
         run: bash .github/scripts/fetch_web_dist.sh
 
-      - name: Revert Golang1.25 commit for Windows7/8
+      - name: Revert Golang1.26 commit for Windows7/8
         run: |
           cd $(go env GOROOT)
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/1bdabae205052afe1dadb2ad6f1ba612cdbc532a.diff
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/34b899c2fb39b092db4fa67c4417e41dc046be4b.diff
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/466f6c7a29bc098b0d4c987b803c779222894a11.diff
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/a90777dcf692dd2168577853ba743b4338721b06.diff
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/bed309eff415bcb3c77dd4bc3277b682b89a388d.diff
-          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go125/f6bddda4e8ff58a957462a1a09562924d5f3d05c.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/19633fd8b337ea581aef3523feedb495242a47a1.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/b4ca091bbdaef511a70fcf47f456d4a310a9b06c.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/c436b1f2a32b9cf3a761ba3066a5e3942724dc71.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/bd0c2fb36bca4b079e179c9af48e4b9cdc097531.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/9301b33458084af5c824c0758bc0aa3fc69a1ce8.diff
+          patch --verbose -p 1 < $GITHUB_WORKSPACE/.github/win7patch/patch_go126/ec897a1861d1060f5818c70dddbc86a6223fa5f4.diff
 
       - name: Build Win7/Win8/Windows2008r2
         env:

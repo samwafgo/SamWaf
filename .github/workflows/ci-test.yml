@@ -35,7 +35,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           # 与 Win7 专用版同一版本，且不低于 go.mod 里的 toolchain，避免构建时再下载一次工具链
-          go-version: '1.25.11'
+          go-version: '1.26.12'
           check-latest: false
 
       - name: Install dependencies
@@ -152,7 +152,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           # 与 Win7 专用版同一版本，且不低于 go.mod 里的 toolchain，避免构建时再下载一次工具链
-          go-version: '1.25.11'
+          go-version: '1.26.12'
           check-latest: false
 
       - name: Install dependencies for Windows cross-compilation
@@ -221,7 +221,7 @@ jobs:
   #     - name: Set up Go
   #       uses: actions/setup-go@v5
   #       with:
-  #         go-version: '1.25.11'
+  #         go-version: '1.26.12'
 
   #     - name: Go mod verify
   #       run: go mod verify

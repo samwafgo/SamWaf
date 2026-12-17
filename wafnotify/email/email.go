@@ -4,6 +4,8 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"mime"
+	"net/mail"
 	"net/smtp"
 	"regexp"
 	"strings"
@@ -109,27 +111,38 @@ func (e *EmailNotifier) SendHTML(title, content string) error {
 	return e.send(title, content, "text/html")
 }
 
+var headerSanitizer = strings.NewReplacer("\r", "", "\n", "")
+
+// buildMessage 按 RFC 5322 / RFC 2047 组装邮件报文，对非 ASCII 主题与发件人显示名做 UTF-8 MIME 编码。
+func (e *EmailNotifier) buildMessage(subject, body, contentType string) string {
+	cleanFromEmail := headerSanitizer.Replace(e.FromEmail)
+	from := cleanFromEmail
+	if e.FromName != "" {
+		cleanFromName := headerSanitizer.Replace(e.FromName)
+		from = (&mail.Address{Name: cleanFromName, Address: cleanFromEmail}).String()
+	}
+
+	cleanTo := make([]string, 0, len(e.ToEmails))
+	for _, to := range e.ToEmails {
+		cleanTo = append(cleanTo, headerSanitizer.Replace(to))
+	}
+
+	encodedSubject := mime.BEncoding.Encode("UTF-8", headerSanitizer.Replace(subject))
+
+	var sb strings.Builder
+	sb.WriteString("From: " + from + "\r\n")
+	sb.WriteString("To: " + strings.Join(cleanTo, ", ") + "\r\n")
+	sb.WriteString("Subject: " + encodedSubject + "\r\n")
+	sb.WriteString("MIME-Version: 1.0\r\n")
+	sb.WriteString(fmt.Sprintf("Content-Type: %s; charset=UTF-8\r\n", headerSanitizer.Replace(contentType)))
+	sb.WriteString("\r\n")
+	sb.WriteString(body)
+	return sb.String()
+}
+
 // send 发送邮件
 func (e *EmailNotifier) send(subject, body, contentType string) error {
-	// 构建邮件头
-	from := e.FromEmail
-	if e.FromName != "" {
-		from = fmt.Sprintf("%s <%s>", e.FromName, e.FromEmail)
-	}
-
-	headers := make(map[string]string)
-	headers["From"] = from
-	headers["To"] = strings.Join(e.ToEmails, ",")
-	headers["Subject"] = subject
-	headers["MIME-Version"] = "1.0"
-	headers["Content-Type"] = fmt.Sprintf("%s; charset=UTF-8", contentType)
-
-	// 组装邮件内容
-	message := ""
-	for k, v := range headers {
-		message += fmt.Sprintf("%s: %s\r\n", k, v)
-	}
-	message += "\r\n" + body
+	message := e.buildMessage(subject, body, contentType)
 
 	// 获取SMTP服务器地址
 	addr := e.SMTPHost + ":" + e.SMTPPort

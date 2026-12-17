@@ -908,7 +908,7 @@ func TaskLoadSetting(initLoad bool) {
 	//数据库相关
 	updateConfigIntItem(initLoad, "database", "batch_insert", global.GDATA_BATCH_INSERT, "数据库批量插入数量", "int", "", configMap)
 	updateConfigIntItem(initLoad, "database", "log_persist_enable", global.GCONFIG_LOG_PERSIST_ENABLED, "是否开启日志持久化（1开启 0关闭）", "options", "0|关闭,1|开启", configMap)
-	updateConfigIntItem(initLoad, "database", "log_fold_per_minute", global.GCONFIG_LOG_FOLD_PER_MINUTE, "同类安全事件折叠：同一「站点+IP+规则」每分钟最多落库的完整明细条数，超出的不落库但计数与出口照常（0=不折叠，默认0；攻击高发时可设5）", "int", "", configMap)
+	updateConfigIntItem(initLoad, "database", "log_fold_per_minute", global.GCONFIG_LOG_FOLD_PER_MINUTE, "同类安全事件折叠：同一「站点+IP+规则」每分钟最多落库的完整明细条数，超出的不落库但计数与出口照常（0=不折叠，-1=自动保护，正整数=固定上限）", "int", "", configMap)
 	updateConfigIntItem(initLoad, "database", "ip_tag_db", global.GDATA_IP_TAG_DB, "IP Tag 存放位置 0 是主库  1是读取 stat库", "int", "", configMap)
 	updateConfigStringItem(initLoad, "system", "attack_tag_exclude", global.GCONFIG_ATTACK_TAG_EXCLUDE, "风险日志不算风险的标签(逗号分隔,如ACME证书校验)，这些标签不出现在规则筛选里也不计入阻止数量；正常 始终排除", "string", "", configMap)
 	updateConfigStringItem(initLoad, "system", "exclude_ip_log", global.GCONFIG_EXCLUDE_IP_LOG, "全局排除记录日志的IP（所有站点生效）：单IP/CIDR/通配符/区间，或 group:组短码 引用IP组；逗号或换行分隔，# 开头为注释。只静音正常请求，安全事件照常记录；站点级清单在网站编辑里", "string", "", configMap)

@@ -497,6 +497,13 @@ func candidateShards(fromMs, toMs int64, ignoreTime bool) []logShard {
 //
 // 三条路：填了识别码走直查（忽略时间与分区）／auto 走按时间范围扇出／指定了分区就只查它。
 func (receiver *WafLogService) GetListApiWithMeta(req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
+	return receiver.GetListApiWithMetaContext(context.Background(), req)
+}
+
+func (receiver *WafLogService) GetListApiWithMetaContext(parentCtx context.Context, req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	var meta LogQueryMeta
 	shardName := strings.TrimSpace(req.CurrrentDbName)
 	// 只有明确传 auto 才扇出。空值沿用旧语义（实时库）——存量调用方与 Vue3 还在传空，
@@ -505,10 +512,10 @@ func (receiver *WafLogService) GetListApiWithMeta(req request.WafAttackLogSearch
 
 	req.ReqUuid = strings.TrimSpace(req.ReqUuid)
 	if req.ReqUuid != "" {
-		return receiver.lookupByUuid(req)
+		return receiver.lookupByUuidWithContext(parentCtx, req)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), fanoutBudget)
+	ctx, cancel := context.WithTimeout(parentCtx, fanoutBudget)
 	defer cancel()
 	started := time.Now()
 	defer func() { meta.TookMs = time.Since(started).Milliseconds() }()
@@ -735,8 +742,15 @@ func (receiver *WafLogService) GetListApiWithMeta(req request.WafAttackLogSearch
 // （已过保留期 / 抄错 / 本就没记录）。有分区查询失败则返回首个错误——明明可能是扫描失败，
 // 不能伪装成「未找到」。
 func (receiver *WafLogService) lookupByUuid(req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
+	return receiver.lookupByUuidWithContext(context.Background(), req)
+}
+
+func (receiver *WafLogService) lookupByUuidWithContext(parentCtx context.Context, req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	meta := LogQueryMeta{UuidLookup: true}
-	ctx, cancel := context.WithTimeout(context.Background(), fanoutBudget)
+	ctx, cancel := context.WithTimeout(parentCtx, fanoutBudget)
 	defer cancel()
 	started := time.Now()
 	defer func() { meta.TookMs = time.Since(started).Milliseconds() }()

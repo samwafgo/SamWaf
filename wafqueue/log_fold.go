@@ -45,13 +45,18 @@ func (f *logFoldFilter) windowOf(lg *innerbean.WebLog) int64 {
 
 // allow 返回这条日志是否落明细库。非安全事件（正常请求）一律放行；
 // 折叠关闭（limit<=0）时一律放行。
-func (f *logFoldFilter) allow(lg *innerbean.WebLog) bool {
+// 当 GCONFIG_LOG_FOLD_PER_MINUTE == -1（自动保护）时，实际生效上限由调用方传入的 autoLimit 决定。
+func (f *logFoldFilter) allowWithAuto(lg *innerbean.WebLog, autoLimit int64) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	effectiveLimit := global.GCONFIG_LOG_FOLD_PER_MINUTE
+	if effectiveLimit == -1 {
+		effectiveLimit = autoLimit
+	}
 	// 上限同步必须先于 limit<=0 的早退：否则关过一次（0）之后 f.limit 永远停在 0，
 	// 再开（>0）也永远不会被捡回来。
-	if f.limit != global.GCONFIG_LOG_FOLD_PER_MINUTE {
-		f.limit = global.GCONFIG_LOG_FOLD_PER_MINUTE
+	if f.limit != effectiveLimit {
+		f.limit = effectiveLimit
 		f.counts = make(map[foldKey]int64, len(f.counts))
 	}
 	if f.limit <= 0 || !lg.IsSecurityEvent() {
@@ -72,12 +77,22 @@ func (f *logFoldFilter) allow(lg *innerbean.WebLog) bool {
 	return n < f.limit
 }
 
+// allow 兼容既有调用（非自动保护模式）。
+func (f *logFoldFilter) allow(lg *innerbean.WebLog) bool {
+	return f.allowWithAuto(lg, 0)
+}
+
 // filterForStore 从一批日志里挑出「要落明细库」的部分，返回新切片
 // （不复用入参数组的槽位：原数组还要给统计、分析、CC、文件与 Kafka 出口用全量）。
 func (f *logFoldFilter) filterForStore(logs []*innerbean.WebLog) []*innerbean.WebLog {
+	return f.filterForStoreWithAuto(logs, 0)
+}
+
+// filterForStoreWithAuto 同 filterForStore，但支持自动保护(-1)模式下使用动态上限 autoLimit。
+func (f *logFoldFilter) filterForStoreWithAuto(logs []*innerbean.WebLog, autoLimit int64) []*innerbean.WebLog {
 	kept := make([]*innerbean.WebLog, 0, len(logs))
 	for _, lg := range logs {
-		if lg != nil && f.allow(lg) {
+		if lg != nil && f.allowWithAuto(lg, autoLimit) {
 			kept = append(kept, lg)
 		}
 	}

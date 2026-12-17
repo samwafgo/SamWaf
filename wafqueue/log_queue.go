@@ -15,8 +15,11 @@ import (
 处理Log队列信息
 */
 func ProcessLogDequeEngine() {
-	// 同类安全事件折叠过滤器：每个「站点+IP+规则」键每分钟只落前 K 条明细（log_fold.go）。
+	// 同类安全事件折叠过滤器与自适应探测器：
+	// 0=关闭（连续高频重复时给推荐值），-1=自动保护（洪峰自动削峰、平息10分钟恢复），>0=固定上限。
 	foldFilter := newLogFoldFilter(200000)
+	foldAdvisor := newLogFoldAdvisor()
+	var lastIdleTickMin int64
 	for {
 		select {
 		case <-global.GWAF_QUEUE_SHUTDOWN_SIGNAL:
@@ -63,11 +66,17 @@ func ProcessLogDequeEngine() {
 							}
 						}
 					}
+					// 在折叠前对全量日志做轻量滑动窗口观测，驱动方案A推荐值与方案B自动保护状态机
+					foldAdvisor.observeBatch(webLogArray, int(global.GQEQUE_LOG_DB.Size()), time.Now().Unix())
 					if global.GCONFIG_LOG_PERSIST_ENABLED == 1 {
 						// 分层落库：安全事件进 security_event（带报文），窄行进 access_log（按档位），
 						// web_logs 不再写入（旧数据只读到期删）。
 						// 全部在副本上动手，下面的统计与出口仍拿完整的原始对象。
-						storeTiered(foldFilter.filterForStore(webLogArray))
+						kept := foldFilter.filterForStoreWithAuto(webLogArray, foldAdvisor.autoLimit())
+						if dropped := int64(len(webLogArray) - len(kept)); dropped > 0 {
+							foldAdvisor.addAutoFolded(dropped)
+						}
+						storeTiered(kept)
 						// 蓄水池采到的正常请求报文攒在内存里，到点整池刷成 event_payload(kind=sample)
 						negSampler.FlushIfDue()
 					}
@@ -79,6 +88,13 @@ func ProcessLogDequeEngine() {
 					global.GNOTIFY_KAKFA_SERVICE.ProcessBatchLogs(webLogArray)
 					// 文件日志写入
 					global.GNOTIFY_LOG_FILE_WRITER.ProcessBatchLogs(webLogArray)
+				} else {
+					// 攻击完全停止后无新日志时，按分钟推进观测器时钟，确保自动保护能按期冷却恢复
+					nowSec := time.Now().Unix()
+					if curMin := nowSec / 60; curMin != lastIdleTickMin {
+						lastIdleTickMin = curMin
+						foldAdvisor.observeBatch(nil, 0, nowSec)
+					}
 				}
 			}
 			// 只在队列取空时歇一轮；有积压时立即取下一批，不在空等里浪费消费时间

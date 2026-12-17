@@ -210,9 +210,9 @@ func resolveSensitiveConfigValue(item, submitted string, loadCurrent func() stri
 func checkSystemConfigValue(item string, value string) (string, bool) {
 	switch item {
 	case "log_fold_per_minute":
-		// 0=不折叠；上限防止误填天文数字把内存撑爆（过滤器按分钟缓存键）
-		if v, err := strconv.ParseInt(value, 10, 64); err != nil || v < 0 || v > 100000 {
-			return "同类安全事件折叠必须是 0~100000 的整数（0=不折叠）", false
+		// -1=自动保护，0=不折叠，正整数=每分钟固定上限；上限防止误填天文数字把内存撑爆
+		if v, err := strconv.ParseInt(value, 10, 64); err != nil || v < -1 || v > 100000 {
+			return "同类安全事件折叠必须是 -1~100000 的整数（-1=自动保护，0=不折叠）", false
 		}
 	case "attack_tag_exclude":
 		if bad, ok := waf_service.ValidateAttackTagExclude(value); !ok {

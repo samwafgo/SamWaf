@@ -7,7 +7,9 @@ import (
 	"SamWaf/model/request"
 	response2 "SamWaf/model/response"
 	"SamWaf/wafdb"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -95,8 +97,11 @@ func (w *WafLogAPi) GetListApi(c *gin.Context) {
 			response.FailWithMessage(err.Error(), c)
 			return
 		}
-		wafLogs, total, meta, err2 := wafLogService.GetListApiWithMeta(req)
+		wafLogs, total, meta, err2 := wafLogService.GetListApiWithMetaContext(c.Request.Context(), req)
 		if err2 != nil {
+			if errors.Is(err2, context.Canceled) {
+				return
+			}
 			response.FailWithMessage("访问列表失败:"+err2.Error(), c)
 		} else {
 			// 除了列表本身，还要告诉前端这次到底查了哪些分区：

@@ -26,6 +26,143 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	sqliteCoreCacheSizeKB  = -16384 // 核心库单连接 16MB 页缓存
+	sqliteDataCacheSizeKB  = -32768 // 日志/统计库单连接 32MB 页缓存
+	sqliteCoreMaxOpenConns = 4
+	sqliteCoreMaxIdleConns = 2
+	sqliteDataMaxOpenConns = 6
+	sqliteDataMaxIdleConns = 3
+	// WAL 轻量维护阈值：超过 64MB 触发非阻塞 PASSIVE；若无长读阻塞且仍超 128MB 再截断回收磁盘
+	DefaultWALPassiveThresholdBytes  int64 = 64 * 1024 * 1024
+	DefaultWALTruncateThresholdBytes int64 = 128 * 1024 * 1024
+	DefaultWALWarnThresholdBytes     int64 = 256 * 1024 * 1024
+)
+
+// buildSQLiteDSN 构造带连接级性能参数的加密 SQLite DSN。
+// go-wxsqlite3 会在连接池每新建一条连接时自动套用这些参数，避免仅靠单次 db.Exec("PRAGMA ...")
+// 导致并发新连接退回默认 2MB 缓存、busy_timeout=0 与 synchronous=FULL。
+// 严禁设置 _mmap_size：加密库绕过 codec 直读裸文件会导致 SQLITE_CORRUPT。
+func buildSQLiteDSN(path, rawKey string, relaxedSync bool, cacheSizeKB int) string {
+	syncMode := "FULL"
+	if relaxedSync {
+		syncMode = "NORMAL"
+	}
+	return fmt.Sprintf("%s?_db_key=%s&_journal_mode=WAL&_busy_timeout=5000&_synchronous=%s&_cache_size=%d",
+		path, url.QueryEscape(rawKey), syncMode, cacheSizeKB)
+}
+
+// configureSQLitePool 为 SQLite 实时库设置合理的连接池上限并复用长连接，
+// 避免并发突发无限建连导致页缓存内存膨胀与锁竞争。
+func configureSQLitePool(db *gorm.DB, maxOpen, maxIdle int) {
+	if db == nil {
+		return
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return
+	}
+	sqlDB.SetMaxOpenConns(maxOpen)
+	sqlDB.SetMaxIdleConns(maxIdle)
+	sqlDB.SetConnMaxLifetime(0)
+}
+
+// WALCheckpointResult 记录一次 SQLite WAL 轻量维护的结果。
+type WALCheckpointResult struct {
+	Skipped      bool
+	WalBefore    int64
+	WalAfter     int64
+	Busy         int
+	LogFrames    int
+	Checkpointed int
+	Truncated    bool
+}
+
+// CheckpointSQLiteWAL 对单个 SQLite 库执行按需轻量 WAL checkpoint。
+// 低于 passiveThresholdBytes 直接跳过；超阈值先执行非阻塞 PASSIVE，若无读者阻塞且仍超 truncateThresholdBytes 再 TRUNCATE 收缩文件。
+func CheckpointSQLiteWAL(db *gorm.DB, label, dbPath string, passiveThresholdBytes, truncateThresholdBytes int64) (WALCheckpointResult, error) {
+	var res WALCheckpointResult
+	if !dialect.Get().IsFileBased() || db == nil || dbPath == "" {
+		res.Skipped = true
+		return res, nil
+	}
+	walPath := dbPath + "-wal"
+	fi, err := os.Stat(walPath)
+	if err != nil {
+		res.Skipped = true
+		return res, nil
+	}
+	res.WalBefore = fi.Size()
+	res.WalAfter = fi.Size()
+	if passiveThresholdBytes > 0 && fi.Size() < passiveThresholdBytes {
+		res.Skipped = true
+		return res, nil
+	}
+
+	if err := db.Raw("PRAGMA wal_checkpoint(PASSIVE);").Row().Scan(&res.Busy, &res.LogFrames, &res.Checkpointed); err != nil {
+		return res, err
+	}
+	if fi2, err2 := os.Stat(walPath); err2 == nil {
+		res.WalAfter = fi2.Size()
+	}
+
+	if res.Busy == 0 && truncateThresholdBytes > 0 && res.WalAfter >= truncateThresholdBytes {
+		var tBusy, tLog, tCkpt int
+		if err := db.Raw("PRAGMA wal_checkpoint(TRUNCATE);").Row().Scan(&tBusy, &tLog, &tCkpt); err == nil {
+			res.Truncated = true
+			if fi3, err3 := os.Stat(walPath); err3 == nil {
+				res.WalAfter = fi3.Size()
+			} else if os.IsNotExist(err3) {
+				res.WalAfter = 0
+			}
+		}
+	} else if res.Busy > 0 && res.WalAfter >= DefaultWALWarnThresholdBytes {
+		zlog.Warn("SQLite WAL 高水位且存在长读阻塞回收",
+			"db", label,
+			"wal_mb", res.WalAfter/(1024*1024),
+			"log_frames", res.LogFrames,
+			"checkpointed", res.Checkpointed)
+	}
+	return res, nil
+}
+
+// CheckpointAllLiveSQLiteWALs 对 Core/Log/Stats 三个实时 SQLite 库执行按需轻量 WAL 维护。
+func CheckpointAllLiveSQLiteWALs(currentDir string) {
+	if !dialect.Get().IsFileBased() {
+		return
+	}
+	if currentDir == "" {
+		currentDir = utils.GetCurrentDir()
+	}
+	targets := []struct {
+		label string
+		db    *gorm.DB
+		path  string
+	}{
+		{"core", global.GWAF_LOCAL_DB, currentDir + "/data/local.db"},
+		{"log", global.GWAF_LOCAL_LOG_DB, currentDir + "/data/local_log.db"},
+		{"stats", global.GWAF_LOCAL_STATS_DB, currentDir + "/data/local_stats.db"},
+	}
+	for _, t := range targets {
+		if t.db == nil {
+			continue
+		}
+		res, err := CheckpointSQLiteWAL(t.db, t.label, t.path, DefaultWALPassiveThresholdBytes, DefaultWALTruncateThresholdBytes)
+		if err != nil {
+			zlog.Warn("SQLite WAL 轻量维护失败", "db", t.label, "error", err.Error())
+			continue
+		}
+		if !res.Skipped {
+			zlog.Info("SQLite WAL 轻量维护完成",
+				"db", t.label,
+				"wal_before_mb", res.WalBefore/(1024*1024),
+				"wal_after_mb", res.WalAfter/(1024*1024),
+				"busy", res.Busy,
+				"truncated", res.Truncated)
+		}
+	}
+}
+
 // applyPerfPragmas 统一设置 SQLite 性能/可靠性 pragma。
 // relaxedSync=true 使用 synchronous=NORMAL（WAL 下安全，仅在 checkpoint 时 fsync，大幅减少磁盘同步、
 // 提升高频写入吞吐），适用于日志/统计库（可容忍断电丢失最后若干条未 checkpoint 记录）；
@@ -38,8 +175,8 @@ func applyPerfPragmas(db *gorm.DB, relaxedSync bool) {
 	if relaxedSync {
 		_ = db.Exec("PRAGMA synchronous=NORMAL;")
 	}
-	// 64MB page cache，减少磁盘随机读
-	_ = db.Exec("PRAGMA cache_size=-65536;")
+	// 32MB page cache，减少磁盘随机读
+	_ = db.Exec("PRAGMA cache_size=-32768;")
 	// 排序/临时表走内存，加速 ORDER BY / 临时表
 	_ = db.Exec("PRAGMA temp_store=MEMORY;")
 	// 注意：本项目所有库均带 _db_key 加密，禁止开启 PRAGMA mmap_size。
@@ -84,13 +221,13 @@ func InitCoreDb(currentDir string) (bool, error) {
 			}
 		}
 
-		key := url.QueryEscape(global.GWAF_PWD_COREDB)
-		dns := fmt.Sprintf("%s?_db_key=%s", path, key)
+		dns := buildSQLiteDSN(path, global.GWAF_PWD_COREDB, false, sqliteCoreCacheSizeKB)
 		db, err := gorm.Open(sqlite.Open(dns), &gorm.Config{})
 		if err != nil {
 			panic("failed to connect database")
 		}
-		// 核心库保持 synchronous=FULL 保证可靠性，其余性能 pragma 统一设置
+		configureSQLitePool(db, sqliteCoreMaxOpenConns, sqliteCoreMaxIdleConns)
+		// 核心库保持 synchronous=FULL 保证可靠性，其余性能 pragma 补充设置
 		applyPerfPragmas(db, false)
 
 		// 自定义 logger 无条件挂载：关 debug 时 Error 级并忽略 record not found，
@@ -167,13 +304,13 @@ func InitLogDb(currentDir string) (bool, error) {
 			zlog.Debug("本地日志数据库文件不存在，将创建新数据库")
 		}
 
-		key := url.QueryEscape(global.GWAF_PWD_LOGDB)
-		dns := fmt.Sprintf("%s?_db_key=%s", path, key)
+		dns := buildSQLiteDSN(path, global.GWAF_PWD_LOGDB, true, sqliteDataCacheSizeKB)
 		db, err := gorm.Open(sqlite.Open(dns), &gorm.Config{})
 		if err != nil {
 			panic("failed to connect database")
 		}
-		// 日志/统计库使用 synchronous=NORMAL 提升高频写入吞吐，其余性能 pragma 统一设置
+		configureSQLitePool(db, sqliteDataMaxOpenConns, sqliteDataMaxIdleConns)
+		// 日志/统计库使用 synchronous=NORMAL 提升高频写入吞吐，其余性能 pragma 补充设置
 		applyPerfPragmas(db, true)
 		// 自定义 logger 无条件挂载（同核心库）
 		db = db.Session(&gorm.Session{
@@ -281,13 +418,13 @@ func InitStatsDb(currentDir string) (bool, error) {
 			isNewDb = true
 			zlog.Debug("本地统计数据库文件不存在，将创建新数据库")
 		}
-		key := url.QueryEscape(global.GWAF_PWD_STATDB)
-		dns := fmt.Sprintf("%s?_db_key=%s", path, key)
+		dns := buildSQLiteDSN(path, global.GWAF_PWD_STATDB, true, sqliteDataCacheSizeKB)
 		db, err := gorm.Open(sqlite.Open(dns), &gorm.Config{})
 		if err != nil {
 			panic("failed to connect database")
 		}
-		// 日志/统计库使用 synchronous=NORMAL 提升高频写入吞吐，其余性能 pragma 统一设置
+		configureSQLitePool(db, sqliteDataMaxOpenConns, sqliteDataMaxIdleConns)
+		// 日志/统计库使用 synchronous=NORMAL 提升高频写入吞吐，其余性能 pragma 补充设置
 		applyPerfPragmas(db, true)
 		// 自定义 logger 无条件挂载（同核心库）
 		db = db.Session(&gorm.Session{

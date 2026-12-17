@@ -11,10 +11,9 @@ import (
 
 // 解析相关安全上限
 const (
-	maxNginxConfigLen  = 1 << 20 // 粘贴文本上限 1MB
-	maxScanFileCount   = 500     // 扫描目录最多读取的 .conf 文件数
-	maxScanFileSize    = 2 << 20 // 单个 .conf 文件读取上限 2MB
-	scanRequiredSubDir = "server/panel/vhost"
+	maxNginxConfigLen = 1 << 20 // 粘贴文本上限 1MB
+	maxScanFileCount  = 500     // 扫描目录最多读取的 .conf 文件数
+	maxScanFileSize   = 2 << 20 // 单个 .conf 文件读取上限 2MB
 )
 
 // NginxHostCandidate 从一个 nginx server{} 块解析出的待添加主机候选
@@ -75,57 +74,6 @@ func ScanNginxDir(dirPath string) ([]NginxHostCandidate, error) {
 		candidates = append(candidates, parseNginxContent(string(data), entry.Name())...)
 	}
 	return candidates, nil
-}
-
-// resolveSafeNginxDir 校验用户提供的目录必须是真实的 nginx vhost 目录，防止路径穿越/任意目录读取。
-// 采用「绝对化 + Clean + 路径分段判定」而非现有 OneKeyModifyBt 的弱子串判断：
-// 要求路径分段中连续出现 server/panel/vhost，避免 .../vhostEVIL 之类的旁路。
-func resolveSafeNginxDir(dirPath string) (string, error) {
-	if strings.TrimSpace(dirPath) == "" {
-		dirPath = "/www/server/panel/vhost/nginx"
-	}
-	absPath, err := filepath.Abs(filepath.Clean(dirPath))
-	if err != nil {
-		return "", errors.New("无法解析目录路径")
-	}
-	// 分段（统一为斜杠）判定
-	normalized := filepath.ToSlash(absPath)
-	segs := strings.Split(normalized, "/")
-	cleaned := make([]string, 0, len(segs))
-	for _, s := range segs {
-		if s == "" || s == "." {
-			continue
-		}
-		if s == ".." {
-			return "", errors.New("目录不在允许范围内")
-		}
-		cleaned = append(cleaned, s)
-	}
-	required := strings.Split(scanRequiredSubDir, "/")
-	if !containsContiguous(cleaned, required) {
-		return "", errors.New("目录不在允许范围内（须为宝塔 nginx vhost 目录）")
-	}
-	return absPath, nil
-}
-
-// containsContiguous 判断 required 是否作为连续子序列出现在 segs 中
-func containsContiguous(segs, required []string) bool {
-	if len(required) == 0 || len(segs) < len(required) {
-		return false
-	}
-	for i := 0; i+len(required) <= len(segs); i++ {
-		match := true
-		for j := range required {
-			if segs[i+j] != required[j] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
 }
 
 // parseNginxContent 从配置文本中提取每个 server{} 块的候选

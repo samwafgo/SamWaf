@@ -17,26 +17,20 @@ import (
 
 // 一键修改数据
 func OneKeyModifyBt(btSavePath string) (error, string) {
-	if btSavePath == "" {
-		btSavePath = "/www/server/panel/vhost/nginx"
+	safeDir, err := resolveSafeNginxDir(btSavePath)
+	if err != nil {
+		return err, err.Error()
 	}
-	// 将路径标准化，处理斜杠问题
-	btSavePath = filepath.Clean(btSavePath)
-	subPath := "server/panel/vhost"
-	subPath = filepath.Clean(subPath)
-
-	if !strings.Contains(btSavePath, subPath) {
-		return errors.New("路径不正确"), "路径不正确"
-	}
+	panelName := DetectPanelNameByPath(safeDir)
 	// 遍历目录并替换.conf文件中的端口
-	files, err := ioutil.ReadDir(btSavePath)
+	files, err := ioutil.ReadDir(safeDir)
 	if err != nil {
 		return err, ""
 	}
 	successCnt := 0
 	for _, file := range files {
 		if !file.IsDir() && filepath.Ext(file.Name()) == ".conf" {
-			filePath := filepath.Join(btSavePath, file.Name())
+			filePath := filepath.Join(safeDir, file.Name())
 			fmt.Printf("检查文件: %s\n", filePath)
 
 			// 读取文件内容
@@ -54,21 +48,23 @@ func OneKeyModifyBt(btSavePath string) (error, string) {
 				} else {
 					// 读取文件内容
 					afterContent, _ := ioutil.ReadFile(filePath)
-					//插入记录
-					global.GQEQUE_LOG_DB.Enqueue(model.OneKeyMod{
-						BaseOrm: baseorm.BaseOrm{
-							Id:          uuid.GenUUID(),
-							USER_CODE:   global.GWAF_USER_CODE,
-							Tenant_ID:   global.GWAF_TENANT_ID,
-							CREATE_TIME: customtype.JsonTime(time.Now()),
-							UPDATE_TIME: customtype.JsonTime(time.Now())},
-						OpSystem:      "宝塔",
-						FilePath:      filePath,
-						BeforeContent: string(beforeContent),
-						AfterContent:  string(afterContent),
-						IsRestore:     0,
-						Remarks:       "",
-					})
+					// 插入记录
+					if global.GQEQUE_LOG_DB != nil {
+						global.GQEQUE_LOG_DB.Enqueue(model.OneKeyMod{
+							BaseOrm: baseorm.BaseOrm{
+								Id:          uuid.GenUUID(),
+								USER_CODE:   global.GWAF_USER_CODE,
+								Tenant_ID:   global.GWAF_TENANT_ID,
+								CREATE_TIME: customtype.JsonTime(time.Now()),
+								UPDATE_TIME: customtype.JsonTime(time.Now())},
+							OpSystem:      panelName,
+							FilePath:      filePath,
+							BeforeContent: string(beforeContent),
+							AfterContent:  string(afterContent),
+							IsRestore:     0,
+							Remarks:       "",
+						})
+					}
 					successCnt++
 				}
 
@@ -76,7 +72,7 @@ func OneKeyModifyBt(btSavePath string) (error, string) {
 		}
 	}
 	if successCnt > 0 {
-		return nil, "修改文件数：" + strconv.Itoa(successCnt) + " 请重启在宝塔面板上进行Nginx重启"
+		return nil, "修改文件数：" + strconv.Itoa(successCnt) + "，请在对应面板或服务器中重启 Nginx 使配置生效"
 	} else {
 		return nil, "修改文件数：" + strconv.Itoa(successCnt)
 	}

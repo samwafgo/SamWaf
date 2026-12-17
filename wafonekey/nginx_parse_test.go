@@ -1,6 +1,11 @@
 package wafonekey
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestParseNginxText_Example(t *testing.T) {
 	content := `
@@ -69,13 +74,84 @@ func TestParseListen(t *testing.T) {
 }
 
 func TestResolveSafeNginxDir(t *testing.T) {
-	if _, err := resolveSafeNginxDir("/www/server/panel/vhost/nginx"); err != nil {
-		t.Errorf("valid dir rejected: %v", err)
+	good := []string{
+		"/xp/panel/vhost/nginx",
+		"/www/server/panel/vhost/nginx",
+		"/etc/nginx/conf.d",
+		"/etc/nginx/vhost",
+		"/etc/nginx/sites-enabled",
 	}
-	bad := []string{"/etc", "/root", "/tmp/server/panel/vhostEVIL/x", "/www/server/panel/../../../etc"}
+	for _, d := range good {
+		if _, err := resolveSafeNginxDir(d); err != nil {
+			t.Errorf("valid dir %q rejected: %v", d, err)
+		}
+	}
+	bad := []string{
+		"/etc",
+		"/root",
+		"/tmp/server/panel/vhostEVIL/x",
+		"/tmp/xp/panel/vhostEVIL/x",
+		"/www/server/panel/../../../etc",
+		"/xp/panel/../../../etc",
+	}
 	for _, d := range bad {
 		if _, err := resolveSafeNginxDir(d); err == nil {
 			t.Errorf("bad dir %q accepted", d)
 		}
+	}
+}
+
+func TestDetectPanelNameByPath(t *testing.T) {
+	cases := []struct {
+		path string
+		want string
+	}{
+		{"/xp/panel/vhost/nginx", "小皮面板"},
+		{"/www/server/panel/vhost/nginx", "宝塔面板"},
+		{"/etc/nginx/conf.d", "Nginx"},
+		{"/etc/nginx/sites-enabled", "Nginx"},
+	}
+	for _, c := range cases {
+		if got := DetectPanelNameByPath(c.path); got != c.want {
+			t.Errorf("DetectPanelNameByPath(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}
+
+func TestOneKeyModifyAndScanXpPanelDir(t *testing.T) {
+	tmpRoot := t.TempDir()
+	xpDir := filepath.Join(tmpRoot, "xp", "panel", "vhost", "nginx")
+	if err := os.MkdirAll(xpDir, 0755); err != nil {
+		t.Fatalf("mkdir failed: %v", err)
+	}
+	confPath := filepath.Join(xpDir, "site.conf")
+	orig := "server {\n    listen 80;\n    listen 443 ssl;\n    server_name demo.xxxx.com;\n}\n"
+	if err := os.WriteFile(confPath, []byte(orig), 0644); err != nil {
+		t.Fatalf("write conf failed: %v", err)
+	}
+
+	// ScanNginxDir 应可正常扫描小皮面板目录
+	cands, err := ScanNginxDir(xpDir)
+	if err != nil {
+		t.Fatalf("ScanNginxDir failed: %v", err)
+	}
+	if len(cands) != 1 || cands[0].Port != 80 || !cands[0].Ssl {
+		t.Fatalf("unexpected candidates: %+v", cands)
+	}
+
+	// OneKeyModifyBt 应可修改小皮面板目录中的端口且不返回“宝塔”字样
+	err, msg := OneKeyModifyBt(xpDir)
+	if err != nil {
+		t.Fatalf("OneKeyModifyBt failed: %v", err)
+	}
+	if strings.Contains(msg, "宝塔") {
+		t.Errorf("message should be panel-neutral, got: %q", msg)
+	}
+	after, err := os.ReadFile(confPath)
+	if err != nil {
+		t.Fatalf("read conf failed: %v", err)
+	}
+	if !strings.Contains(string(after), "listen 81") || !strings.Contains(string(after), "listen 444 ssl") {
+		t.Errorf("ports not replaced properly:\n%s", string(after))
 	}
 }

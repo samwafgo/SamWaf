@@ -7,6 +7,7 @@ import (
 	"SamWaf/model/request"
 	response2 "SamWaf/model/response"
 	"SamWaf/utils"
+	"context"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
@@ -18,36 +19,54 @@ import (
 	"time"
 )
 
+// statQueryTimeout 统计查询服务端硬超时（略小于前端默认 20s），避免慢查询长期占住 SQLite 读快照阻塞 WAL 回收。
+const statQueryTimeout = 15 * time.Second
+
+func withStatQueryTimeout(parent context.Context) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	return context.WithTimeout(parent, statQueryTimeout)
+}
+
 type WafStatService struct{}
 
 var WafStatServiceApp = new(WafStatService)
 
 func (receiver *WafStatService) StatHomeSumDayApi() (response2.WafStat, error) {
+	return receiver.StatHomeSumDayApiWithContext(context.Background())
+}
+
+func (receiver *WafStatService) StatHomeSumDayApiWithContext(ctx context.Context) (response2.WafStat, error) {
+	qCtx, cancel := withStatQueryTimeout(ctx)
+	defer cancel()
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(qCtx)
+
 	currentDay, _ := strconv.Atoi(time.Now().Format("20060102"))
 	yesterdayDay, _ := strconv.Atoi(time.Now().AddDate(0, 0, -1).Format("20060102"))
 
 	// 空表时 sum() 返回 NULL，直接 Scan 进 int64 会报 "converting NULL to int64"，
 	// 用 coalesce 兜底成 0（sqlite/mysql/pg 通用），这样错误才能真实反映方言问题。
 	var AttackCountOfToday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day = ? and type = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day = ? and type = ? ",
 		currentDay, "阻止").Select("coalesce(sum(count),0) as vcnt").Row().Scan(&AttackCountOfToday); err != nil {
 		return response2.WafStat{}, err
 	}
 
 	var VisitCountOfToday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day = ? ",
 		currentDay).Select("coalesce(sum(count),0) as vcnt").Row().Scan(&VisitCountOfToday); err != nil {
 		return response2.WafStat{}, err
 	}
 
 	var AttackCountOfYesterday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day = ? and type = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day = ? and type = ? ",
 		yesterdayDay, "阻止").Select("coalesce(sum(count),0) as vcnt").Row().Scan(&AttackCountOfYesterday); err != nil {
 		return response2.WafStat{}, err
 	}
 
 	var VisitCountOfYesterday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day = ? ",
 		yesterdayDay).Select("coalesce(sum(count),0) as vcnt").Row().Scan(&VisitCountOfYesterday); err != nil {
 		return response2.WafStat{}, err
 	}
@@ -55,18 +74,22 @@ func (receiver *WafStatService) StatHomeSumDayApi() (response2.WafStat, error) {
 	// 去重IP数用 count(distinct ip)：老写法 Group("ip")+Count 靠 RowsAffected 取分组数，
 	// 数据库要把每个IP各回一行（单日20万IP就是20万行），走远程 MySQL/PG 时网络开销很可观。
 	var NormalIpCountOfToday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).Where("day = ? and type = ? ",
+	if err := statsDB.Model(&model.StatsIPDay{}).Where("day = ? and type = ? ",
 		currentDay, "放行").Select("count(distinct ip)").Scan(&NormalIpCountOfToday).Error; err != nil {
 		return response2.WafStat{}, err
 	}
 
 	var IllegalIpCountOfToday int64
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).Where("day = ? and type = ? ",
+	if err := statsDB.Model(&model.StatsIPDay{}).Where("day = ? and type = ? ",
 		currentDay, "阻止").Select("count(distinct ip)").Scan(&IllegalIpCountOfToday).Error; err != nil {
 		return response2.WafStat{}, err
 	}
-	// 同期环比（失败不影响卡片本身的数字，只是不显示对比）
-	attackCompare, visitCompare, illegalIpCompare, compareHours := receiver.buildDayCompare(time.Now())
+	// 同期环比（失败不影响卡片本身的数字，只是不显示对比；若已取消/超时直接跳过）
+	var attackCompare, visitCompare, illegalIpCompare response2.WafStatCompare
+	var compareHours int
+	if qCtx.Err() == nil {
+		attackCompare, visitCompare, illegalIpCompare, compareHours = receiver.buildDayCompare(qCtx, time.Now())
+	}
 
 	return response2.WafStat{
 			AttackCountOfToday:          AttackCountOfToday,
@@ -99,12 +122,13 @@ func (receiver *WafStatService) StatHomeSumDayApi() (response2.WafStat, error) {
 // 这个IP当天第一次被记录时创建的，所以 create_time < T 的去重IP数就等于当天 T 之前出现过的IP数。
 //
 // 任一步出错都只降级成"无对比"，不让首页数字整体失败。
-func (receiver *WafStatService) buildDayCompare(now time.Time) (attack, visit, illegalIp response2.WafStatCompare, hours int) {
+func (receiver *WafStatService) buildDayCompare(ctx context.Context, now time.Time) (attack, visit, illegalIp response2.WafStatCompare, hours int) {
 	hours = now.Hour()
 	if hours == 0 {
 		// 刚过零点不足1小时，没有可比的窗口
 		return
 	}
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(ctx)
 	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	yesterdayStart := todayStart.AddDate(0, 0, -1)
 	window := int64(hours) * 3600
@@ -115,7 +139,7 @@ func (receiver *WafStatService) buildDayCompare(now time.Time) (attack, visit, i
 	}
 	sumHour := func(start time.Time) (hourSum, error) {
 		var s hourSum
-		err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteHour{}).
+		err := statsDB.Model(&model.StatsSiteHour{}).
 			Where("hour_time >= ? and hour_time < ?", start.Unix(), start.Unix()+window).
 			Select("coalesce(sum(attack_count),0) as attack_count,coalesce(sum(total_count),0) as total_count").
 			Scan(&s).Error
@@ -125,7 +149,7 @@ func (receiver *WafStatService) buildDayCompare(now time.Time) (attack, visit, i
 	// 50万行实测 900ms -> 170ms
 	countIllegalIP := func(day int, before time.Time) (int64, error) {
 		var c int64
-		err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+		err := statsDB.Model(&model.StatsIPDay{}).
 			Where("day = ? and type = ? and create_time < ?", day, "阻止", before).
 			Select("count(distinct ip)").Scan(&c).Error
 		return c, err
@@ -199,6 +223,14 @@ func (receiver *WafStatService) StatQpsTrendApi(limit int) response2.WafQpsTrend
 }
 
 func (receiver *WafStatService) StatHomeSumDayRangeApi(req request.WafStatsDayRangeReq) (response2.WafStatRange, error) {
+	return receiver.StatHomeSumDayRangeApiWithContext(context.Background(), req)
+}
+
+func (receiver *WafStatService) StatHomeSumDayRangeApiWithContext(ctx context.Context, req request.WafStatsDayRangeReq) (response2.WafStatRange, error) {
+	qCtx, cancel := withStatQueryTimeout(ctx)
+	defer cancel()
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(qCtx)
+
 	var rangeAttackMap = map[int]int64{}
 	var rangeNormalMap = map[int]int64{}
 	var rangeInt = (int)(utils.Str2Time(req.EndDay).Sub(utils.Str2Time(req.StartDay)).Hours() / 24)
@@ -209,12 +241,12 @@ func (receiver *WafStatService) StatHomeSumDayRangeApi(req request.WafStatsDayRa
 	}
 
 	var AttackCountOfRange []model.StatsDayCount
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day between ? and ? and type = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day between ? and ? and type = ? ",
 		req.StartDay, req.EndDay, "阻止").Select("day,sum(count) as count").Group("day").Scan(&AttackCountOfRange).Error; err != nil {
 		return response2.WafStatRange{}, err
 	}
 	var NormalCountOfRange []model.StatsDayCount
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsDay{}).Where("day between ? and ? and type = ? ",
+	if err := statsDB.Model(&model.StatsDay{}).Where("day between ? and ? and type = ? ",
 		req.StartDay, req.EndDay, "放行").Select("day,sum(count) as count").Group("day").Scan(&NormalCountOfRange).Error; err != nil {
 		return response2.WafStatRange{}, err
 	}
@@ -239,9 +271,18 @@ func (receiver *WafStatService) StatHomeSumDayRangeApi(req request.WafStatsDayRa
 		},
 		nil
 }
+
 func (receiver *WafStatService) StatHomeSumDayTopIPRangeApi(req request.WafStatsDayRangeReq) (response2.WafIPStats, error) {
+	return receiver.StatHomeSumDayTopIPRangeApiWithContext(context.Background(), req)
+}
+
+func (receiver *WafStatService) StatHomeSumDayTopIPRangeApiWithContext(ctx context.Context, req request.WafStatsDayRangeReq) (response2.WafIPStats, error) {
+	qCtx, cancel := withStatQueryTimeout(ctx)
+	defer cancel()
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(qCtx)
+
 	var AttackCountOfRange []model.StatsIPCount
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+	if err := statsDB.Model(&model.StatsIPDay{}).
 		Where("day between ? and ? and type = ? ", req.StartDay, req.EndDay, "阻止").
 		Select("ip,sum(count) as count").Group("ip").Order("sum(count) desc").
 		Limit(10).
@@ -249,26 +290,8 @@ func (receiver *WafStatService) StatHomeSumDayTopIPRangeApi(req request.WafStats
 		return response2.WafIPStats{}, err
 	}
 
-	var AttackCountOfRangeMore []model.StatsIPCountMore
-	ipTagDB := global.GetIPTagDB() // 使用封装方法获取数据库连接
-	for i := range AttackCountOfRange {
-		region := utils.GetCountry(AttackCountOfRange[i].IP)
-		//查询IP标签
-		var ipTags []model.IPTag
-		ipTagDB.Where("tenant_id = ? and user_code = ? and ip=?",
-			global.GWAF_TENANT_ID, global.GWAF_USER_CODE, AttackCountOfRange[i].IP).Find(&ipTags)
-
-		statMore := model.StatsIPCountMore{
-			IP:       AttackCountOfRange[i].IP,
-			IPBelong: region[0],
-			IPTag:    ipTags,
-			Count:    AttackCountOfRange[i].Count,
-		}
-		AttackCountOfRangeMore = append(AttackCountOfRangeMore, statMore)
-	}
-
 	var NormalCountOfRange []model.StatsIPCount
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+	if err := statsDB.Model(&model.StatsIPDay{}).
 		Where("day between ? and ? and type = ? ",
 			req.StartDay, req.EndDay, "放行").Select("ip,sum(count) as count").
 		Group("ip").Order("sum(count) desc").
@@ -277,20 +300,57 @@ func (receiver *WafStatService) StatHomeSumDayTopIPRangeApi(req request.WafStats
 		return response2.WafIPStats{}, err
 	}
 
+	// 批量查询 Top IP 标签，避免 20 次串行 N+1 往返放大加密 SQLite 读锁竞争
+	ipSet := make(map[string]struct{}, len(AttackCountOfRange)+len(NormalCountOfRange))
+	allIPs := make([]string, 0, len(AttackCountOfRange)+len(NormalCountOfRange))
+	for _, r := range AttackCountOfRange {
+		if _, ok := ipSet[r.IP]; !ok {
+			ipSet[r.IP] = struct{}{}
+			allIPs = append(allIPs, r.IP)
+		}
+	}
+	for _, r := range NormalCountOfRange {
+		if _, ok := ipSet[r.IP]; !ok {
+			ipSet[r.IP] = struct{}{}
+			allIPs = append(allIPs, r.IP)
+		}
+	}
+	ipTagMap := make(map[string][]model.IPTag, len(allIPs))
+	if len(allIPs) > 0 {
+		ipTagDB := global.GetIPTagDB().WithContext(qCtx)
+		var allTags []model.IPTag
+		if err := ipTagDB.Where("tenant_id = ? and user_code = ? and ip in ?",
+			global.GWAF_TENANT_ID, global.GWAF_USER_CODE, allIPs).Find(&allTags).Error; err != nil {
+			if qCtx.Err() != nil {
+				return response2.WafIPStats{}, err
+			}
+			zlog.Warn("批量查询IP标签失败", "error", err.Error())
+		}
+		for _, tag := range allTags {
+			ipTagMap[tag.IP] = append(ipTagMap[tag.IP], tag)
+		}
+	}
+
+	var AttackCountOfRangeMore []model.StatsIPCountMore
+	for i := range AttackCountOfRange {
+		region := utils.GetCountry(AttackCountOfRange[i].IP)
+		statMore := model.StatsIPCountMore{
+			IP:       AttackCountOfRange[i].IP,
+			IPBelong: region[0],
+			IPTag:    ipTagMap[AttackCountOfRange[i].IP],
+			Count:    AttackCountOfRange[i].Count,
+		}
+		AttackCountOfRangeMore = append(AttackCountOfRangeMore, statMore)
+	}
+
 	var NormalCountOfRangeMore []model.StatsIPCountMore
 	for i := range NormalCountOfRange {
 		region := utils.GetCountry(NormalCountOfRange[i].IP)
 		NormalCountOfRange[i].IPBelong = region[0]
-
-		//查询IP标签
-		var ipTags []model.IPTag
-		ipTagDB.Where("tenant_id = ? and user_code = ? and ip=?",
-			global.GWAF_TENANT_ID, global.GWAF_USER_CODE, NormalCountOfRange[i].IP).Find(&ipTags)
-
 		statMore := model.StatsIPCountMore{
 			IP:       NormalCountOfRange[i].IP,
 			IPBelong: region[0],
-			IPTag:    ipTags,
+			IPTag:    ipTagMap[NormalCountOfRange[i].IP],
 			Count:    NormalCountOfRange[i].Count,
 		}
 		NormalCountOfRangeMore = append(NormalCountOfRangeMore, statMore)
@@ -313,6 +373,7 @@ func (receiver *WafStatService) StatHomeSysinfo(c *gin.Context) (response2.WafHo
 		IsDefaultAccount: WafAccountServiceApp.IsExistDefaultAccount(),
 		IsEmptyHost:      WafHostServiceApp.IsEmptyHost(),
 		IsEmptyOtp:       WafOtpServiceApp.IsEmptyOtp(tokenInfo.LoginAccount),
+		LogFoldAdvice:    global.GetLogFoldAdvice(),
 	}, nil
 }
 
@@ -376,6 +437,15 @@ func (receiver *WafStatService) GetTodaySiteStatsByHostCodes(hostCodes []string)
 
 // StatSiteOverviewApi 站点综合概览（按天范围查询，完全不依赖 web_logs）
 func (receiver *WafStatService) StatSiteOverviewApi(req request.WafStatsSiteOverviewReq) (response2.WafSiteOverview, error) {
+	return receiver.StatSiteOverviewApiWithContext(context.Background(), req)
+}
+
+func (receiver *WafStatService) StatSiteOverviewApiWithContext(ctx context.Context, req request.WafStatsSiteOverviewReq) (response2.WafSiteOverview, error) {
+	qCtx, cancel := withStatQueryTimeout(ctx)
+	defer cancel()
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(qCtx)
+	coreDB := global.GWAF_LOCAL_DB.WithContext(qCtx)
+
 	// 1) 从 StatsSiteDay 按 host_code 聚合
 	type siteRow struct {
 		HostCode       string
@@ -391,7 +461,7 @@ func (receiver *WafStatService) StatSiteOverviewApi(req request.WafStatsSiteOver
 	// host 是 host_code 的域名快照，语义上一对一，但 MySQL(ONLY_FULL_GROUP_BY)/PostgreSQL
 	// 不允许 SELECT 非聚合列，必须用 max() 取值；若改成 group by host_code,host，
 	// 站点在区间内改过域名时会被拆成多行，前端出现重复站点。
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteDay{}).
+	if err := statsDB.Model(&model.StatsSiteDay{}).
 		Where("day between ? and ?", req.StartDay, req.EndDay).
 		Select("host_code, max(host) as host, sum(total_count) as total_count, sum(attack_count) as attack_count, sum(normal_count) as normal_count, sum(traffic_in) as traffic_in, sum(traffic_out) as traffic_out, sum(total_time_spent) as total_time_spent").
 		Group("host_code").
@@ -415,7 +485,7 @@ func (receiver *WafStatService) StatSiteOverviewApi(req request.WafStatsSiteOver
 	hostRemarkMap := make(map[string]string)
 	if len(hostCodes) > 0 {
 		var hostRows []hostRemarkRow
-		if err := global.GWAF_LOCAL_DB.Model(&model.Hosts{}).
+		if err := coreDB.Model(&model.Hosts{}).
 			Where("code in ?", hostCodes).
 			Select("code, remarks").
 			Scan(&hostRows).Error; err != nil {
@@ -432,7 +502,7 @@ func (receiver *WafStatService) StatSiteOverviewApi(req request.WafStatsSiteOver
 		UvCount  int64
 	}
 	var uvRows []uvRow
-	if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+	if err := statsDB.Model(&model.StatsIPDay{}).
 		Where("day between ? and ?", req.StartDay, req.EndDay).
 		Select("host_code, count(distinct ip) as uv_count").
 		Group("host_code").
@@ -481,6 +551,14 @@ func (receiver *WafStatService) StatSiteOverviewApi(req request.WafStatsSiteOver
 
 // StatSiteDetailApi 站点详情趋势（完全不查 web_logs，小时/天级预聚合）
 func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetailReq) (response2.WafSiteDetail, error) {
+	return receiver.StatSiteDetailApiWithContext(context.Background(), req)
+}
+
+func (receiver *WafStatService) StatSiteDetailApiWithContext(ctx context.Context, req request.WafStatsSiteDetailReq) (response2.WafSiteDetail, error) {
+	qCtx, cancel := withStatQueryTimeout(ctx)
+	defer cancel()
+	statsDB := global.GWAF_LOCAL_STATS_DB.WithContext(qCtx)
+
 	detail := response2.WafSiteDetail{
 		HostCode:  req.HostCode,
 		HourTrend: []response2.WafSiteHourPoint{},
@@ -493,7 +571,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 		// 最近1小时，按小时查（最多2个点：上一整点+当前整点）
 		startTs := (now.Add(-1*time.Hour).Unix() / 3600) * 3600
 		var pts []model.StatsSiteHour
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteHour{}).
+		if err := statsDB.Model(&model.StatsSiteHour{}).
 			Where("host_code = ? and hour_time >= ?", req.HostCode, startTs).
 			Order("hour_time asc").Scan(&pts).Error; err != nil {
 			return response2.WafSiteDetail{}, err
@@ -523,7 +601,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 		// 最近24小时，按小时查（最多24个点：过去23小时+当前整点）
 		startTs := (now.Add(-23*time.Hour).Unix() / 3600) * 3600
 		var pts []model.StatsSiteHour
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteHour{}).
+		if err := statsDB.Model(&model.StatsSiteHour{}).
 			Where("host_code = ? and hour_time >= ?", req.HostCode, startTs).
 			Order("hour_time asc").Scan(&pts).Error; err != nil {
 			return response2.WafSiteDetail{}, err
@@ -560,7 +638,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 			TotalTimeSpent int64
 		}
 		var dayRows []dayRow
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteDay{}).
+		if err := statsDB.Model(&model.StatsSiteDay{}).
 			Where("host_code = ? and day between ? and ?", req.HostCode, startDay, endDay).
 			Select("day, sum(total_count) as total_count, sum(attack_count) as attack_count, sum(normal_count) as normal_count, sum(total_time_spent) as total_time_spent").
 			Group("day").Order("day asc").Scan(&dayRows).Error; err != nil {
@@ -572,7 +650,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 			UvCount int64
 		}
 		var uvDays []uvDay
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+		if err := statsDB.Model(&model.StatsIPDay{}).
 			Where("host_code = ? and day between ? and ?", req.HostCode, startDay, endDay).
 			Select("day, count(distinct ip) as uv_count").
 			Group("day").Order("day asc").Scan(&uvDays).Error; err != nil {
@@ -602,7 +680,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 			TotalTimeSpent int64
 		}
 		var dayRows []dayRow
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteDay{}).
+		if err := statsDB.Model(&model.StatsSiteDay{}).
 			Where("host_code = ? and day between ? and ?", req.HostCode, startDay, endDay).
 			Select("day, sum(total_count) as total_count, sum(attack_count) as attack_count, sum(normal_count) as normal_count, sum(total_time_spent) as total_time_spent").
 			Group("day").Order("day asc").Scan(&dayRows).Error; err != nil {
@@ -613,7 +691,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 			UvCount int64
 		}
 		var uvDays []uvDay
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsIPDay{}).
+		if err := statsDB.Model(&model.StatsIPDay{}).
 			Where("host_code = ? and day between ? and ?", req.HostCode, startDay, endDay).
 			Select("day, count(distinct ip) as uv_count").
 			Group("day").Order("day asc").Scan(&uvDays).Error; err != nil {
@@ -636,7 +714,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 		// 默认 24h
 		startTs := (now.Add(-23*time.Hour).Unix() / 3600) * 3600
 		var pts []model.StatsSiteHour
-		if err := global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteHour{}).
+		if err := statsDB.Model(&model.StatsSiteHour{}).
 			Where("host_code = ? and hour_time >= ?", req.HostCode, startTs).
 			Order("hour_time asc").Scan(&pts).Error; err != nil {
 			return response2.WafSiteDetail{}, err
@@ -679,7 +757,7 @@ func (receiver *WafStatService) StatSiteDetailApi(req request.WafStatsSiteDetail
 	}
 	// 查询域名
 	var siteDay model.StatsSiteDay
-	global.GWAF_LOCAL_STATS_DB.Model(&model.StatsSiteDay{}).
+	statsDB.Model(&model.StatsSiteDay{}).
 		Where("host_code = ?", req.HostCode).First(&siteDay)
 	detail.Host = siteDay.Host
 

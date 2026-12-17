@@ -12,6 +12,28 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_sqlite_wal_query_cancel
+    version: v1.3.26-beta.1
+    kind: notice
+    level: normal
+    page: /sys/systemconfig
+    doc: https://doc.samwaf.com/guide/SystemConfig.html
+    apply:
+      type: navigate
+    zh:
+      title: 优化加密 SQLite 并发性能、定时轻量 WAL 回收与管理端查询取消联动
+      detail: >-
+        针对大流量攻击场景下 SQLite 加密库与 WAL 文件持续膨胀导致管理端卡顿或超时的问题，本次更新优化了存储与查询链路：
+        1. 加密 SQLite 实时库改为 DSN 级连接参数透传与连接池限额（每连接 16MB/32MB 解密页缓存、busy_timeout=5000），并每 5 分钟执行按需轻量 WAL checkpoint（超 64MB 触发非阻塞回收、无阻塞超 128MB 截断收缩），避免白天 WAL 持续堆积；
+        2. 管理端统计与日志查询接入请求级上下文取消与 15 秒服务端硬超时保护，并将首页 Top IP 的标签查询合并为单次批量查询；前端切换页面时自动中止上一页未完成的只读请求，释放浏览器并发连接槽位。
+      revert: 本次优化为底层性能与稳定性增强，不改变现有日志入库与防护默认行为，无需手动回退。
+    en:
+      title: Improved encrypted SQLite concurrency, periodic lightweight WAL checkpointing, and admin query cancellation
+      detail: >-
+        To address admin console sluggishness and timeouts when high-volume attacks bloat encrypted SQLite databases and WAL files:
+        1. Encrypted SQLite live databases now propagate connection-level performance parameters via DSN with bounded connection pools and run on-demand lightweight WAL checkpoints every 5 minutes (non-blocking PASSIVE above 64MB, TRUNCATE above 128MB when unblocked);
+        2. Admin statistics and log list queries now propagate request context cancellation with a 15-second server timeout and batch Top-IP tag lookups into a single query; the web console automatically aborts in-flight read requests on route navigation to free browser connection slots.
+      revert: These are underlying performance and stability improvements with no change to default logging or protection behavior.
   - id: v1_3_26_grpc_passthrough
     version: v1.3.26-beta.1
     kind: notice

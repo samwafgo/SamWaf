@@ -1,6 +1,9 @@
 package response
 
-import "SamWaf/model"
+import (
+	"SamWaf/global"
+	"SamWaf/model"
+)
 
 type WafStat struct {
 	AttackCountOfToday          int64          //今日攻击数量
@@ -78,9 +81,10 @@ type WafAnalysisDayStats struct {
 首页 获取系统基本信息
 */
 type WafHomeSysinfoStat struct {
-	IsDefaultAccount bool `json:"is_default_account"  form:"is_default_account"`
-	IsEmptyHost      bool `json:"is_empty_host"  form:"is_empty_host"`
-	IsEmptyOtp       bool `json:"is_empty_otp"  form:"is_empty_otp"`
+	IsDefaultAccount bool                 `json:"is_default_account"  form:"is_default_account"`
+	IsEmptyHost      bool                 `json:"is_empty_host"  form:"is_empty_host"`
+	IsEmptyOtp       bool                 `json:"is_empty_otp"  form:"is_empty_otp"`
+	LogFoldAdvice    global.LogFoldAdvice `json:"log_fold_advice"  form:"log_fold_advice"`
 }
 type WafNameValue struct {
 	Name  string `json:"name"  form:"name"`

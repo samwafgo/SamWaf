@@ -86,6 +86,9 @@ func TaskShareDbInfo() {
 		return
 	}
 
+	// 每 5 分钟顺手做一次按需轻量 WAL checkpoint，防止白天高频写入把 -wal 推到数 GB
+	wafdb.CheckpointAllLiveSQLiteWALs("")
+
 	// 启动时已同步做过一次（CutTierBoundaryIfNeeded），这里是兜底
 	if CutTierBoundaryIfNeeded() {
 		return

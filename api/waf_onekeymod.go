@@ -113,9 +113,23 @@ func (w *WafOneKeyModApi) DoOneKeyModifyApi(c *gin.Context) {
 	}
 }
 
+// GetPresetsApi 获取本机 Nginx 虚拟主机配置目录预设与探测结果
+// @Summary      获取面板与 Nginx 目录预设
+// @Description  只读探测常见运维面板及标准 Nginx 虚拟主机配置目录是否存在
+// @Tags         一键修改
+// @Accept       json
+// @Produce      json
+// @Success      200  {object}  response.Response  "获取成功"
+// @Security     ApiKeyAuth
+// @Router       /wafhost/onekeymod/presets [get]
+func (w *WafOneKeyModApi) GetPresetsApi(c *gin.Context) {
+	presets := wafonekey.DetectNginxDirPresets()
+	response.OkWithDetailed(presets, "获取成功", c)
+}
+
 // ParseNginxApi 解析nginx配置为待添加主机候选
 // @Summary      解析nginx配置
-// @Description  解析粘贴文本或扫描宝塔vhost目录，提取待添加的被防护主机候选（只读，不修改文件）
+// @Description  解析粘贴文本或扫描受支持的面板/Nginx vhost目录，提取待添加的被防护主机候选（只读，不修改文件）
 // @Tags         一键修改
 // @Accept       json
 // @Produce      json
@@ -162,7 +176,7 @@ func (w *WafOneKeyModApi) RestoreApi(c *gin.Context) {
 		if err != nil {
 			response.FailWithMessage("还原失败 "+err.Error(), c)
 		} else {
-			response.OkWithMessage("还原成功 请重启在宝塔面板上进行Nginx重启", c)
+			response.OkWithMessage("还原成功，请在对应面板或服务器中重启 Nginx 使配置生效", c)
 		}
 	} else {
 		response.FailWithMessage("解析失败", c)

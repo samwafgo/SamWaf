@@ -17,4 +17,5 @@ func (receiver *OneKeyModRouter) InitOneKeyModRouter(group *gin.RouterGroup) {
 	router.GET("/api/v1/wafhost/onekeymod/del", api.DelApi)
 	router.GET("/api/v1/wafhost/onekeymod/restore", api.RestoreApi)
 	router.POST("/api/v1/wafhost/onekeymod/parseNginx", api.ParseNginxApi)
+	router.GET("/api/v1/wafhost/onekeymod/presets", api.GetPresetsApi)
 }

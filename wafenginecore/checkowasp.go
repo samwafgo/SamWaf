@@ -6,6 +6,7 @@ import (
 	"SamWaf/innerbean"
 	"SamWaf/model/detection"
 	"SamWaf/wafowasp"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -48,8 +49,8 @@ func (waf *WafEngine) CheckOwasp(r *http.Request, weblogbean *innerbean.WebLog, 
 	isInteeruption, interruption, err := inst.ProcessRequest(r, weblogbean, retainBody)
 	if elapsed := time.Since(owaspStart); elapsed > 10*time.Second {
 		hint := ""
-		if wafowasp.GetBodyInspectLimit() == 0 {
-			hint = "可在 OWASP 调参中设置 body_inspect_limit（如 524288=512KB）以避免大 body 的正则回溯超时"
+		if wafowasp.EffectiveBodyInspectLimit() == 0 {
+			hint = "可在 OWASP 调参中设置 body_inspect_limit（推荐 1048576=1MB）以避免大 body 触发 OWASP:0 超限或正则回溯超时"
 		}
 		zlog.Warn("CheckOwasp slow", map[string]interface{}{
 			"elapsed_ms":         elapsed.Milliseconds(),
@@ -75,11 +76,27 @@ func (waf *WafEngine) CheckOwasp(r *http.Request, weblogbean *innerbean.WebLog, 
 	// 但出于健壮性考虑，只要任一命中即视为拦截
 	if isInteeruption || interruption != nil {
 		ruleID := 0
+		status := 0
 		if interruption != nil {
 			ruleID = interruption.RuleID
+			status = interruption.Status
 		}
 		result.IsBlock = true
-		result.Title = "OWASP:" + strconv.Itoa(ruleID)
+		if ruleID == 0 {
+			if status == http.StatusRequestEntityTooLarge || (weblogbean != nil && weblogbean.CONTENT_LENGTH > 0) {
+				result.Title = "OWASP:0(请求体超限)"
+				sample := "请求体大小超过 OWASP 检测上限，建议在 OWASP 调参中设置请求体检测上限（推荐 1 MB）"
+				if weblogbean != nil && weblogbean.CONTENT_LENGTH > 0 {
+					sample = fmt.Sprintf("请求体大小 %d 字节超过 OWASP 检测上限，建议在 OWASP 调参中设置请求体检测上限（推荐 1 MB）", weblogbean.CONTENT_LENGTH)
+				}
+				result.MatchDetail = detection.NewMatchDetail("OWASP", "body", "", "raw", "coraza_body_limit", "request_body_limit", sample, false)
+			} else {
+				result.Title = "OWASP:0(引擎内置拦截)"
+				result.MatchDetail = detection.NewMatchDetail("OWASP", "body", "", "raw", "coraza_builtin", "rule_0", "OWASP 引擎内置拦截", false)
+			}
+		} else {
+			result.Title = "OWASP:" + strconv.Itoa(ruleID)
+		}
 		result.Content = "访问不合法"
 		weblogbean.RISK_LEVEL = 2
 

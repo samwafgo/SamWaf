@@ -150,9 +150,8 @@ type TuningConfig struct {
 	RequestBodyLimit         int    `json:"request_body_limit"`           // 0=不覆盖，>0 字节数（对应 SecRequestBodyLimit）
 	RequestBodyInMemoryLimit int    `json:"request_body_in_memory_limit"` // 0=不覆盖，>0 字节数（对应 SecRequestBodyInMemoryLimit）
 	// BodyInspectLimit 送入 Coraza 规则检测的最大字节数（纯 Go 层截断，不写入 coraza.conf）。
-	// 0 = 无限制（默认，向后兼容）；>0 = 最多检测 N 字节。
+	// 0 = 默认（1 MB 截断检测，大文件完整透传）；>0 = 最多检测 N 字节；-1 = 显式不限制（全量送检）。
 	// r.Body 始终完整还原供下游代理，截断仅影响 Coraza 规则匹配。
-	// 推荐值：524288（512 KB）可大幅减少大 base64 body 的正则回溯超时。
 	BodyInspectLimit int `json:"body_inspect_limit"`
 	// CustomVars 用户自定义 CRS 事务变量（如 tx.allowed_methods）。
 	// key 不含 tx. 前缀（如 "allowed_methods"），value 为字符串值。

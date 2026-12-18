@@ -20,8 +20,14 @@ import (
 	"github.com/corazawaf/coraza/v3/types/variables"
 )
 
-// maxRequestBodyBytes 限制直接从请求流读取的检测前缀大小。
-const maxRequestBodyBytes = 13 * 1024 * 1024
+const (
+	// maxRequestBodyBytes 限制直接从请求流读取的检测前缀大小（与 Coraza 默认 12.5MB/13MB 上限对齐）。
+	maxRequestBodyBytes = 13 * 1024 * 1024
+	// DefaultBodyInspectLimit 默认送入 Coraza 检测的请求体字节上限（1 MB），完整请求体仍原样回源。
+	DefaultBodyInspectLimit = 1 << 20
+	// BodyInspectUnlimited 显式不限制：全量送入 Coraza 检测（大文件将受 SecRequestBodyLimit 约束）。
+	BodyInspectUnlimited = -1
+)
 
 // debugEnabled 是否开启 OWASP 详细日志（慢路径：采集全部 collection）。
 // 本值由外部 bootstrap（例如 global.GWAF_LOG_DEBUG_ENABLE 变化时）通过 SetDebugEnabled 同步。
@@ -66,22 +72,34 @@ func GetEngineMode() string {
 }
 
 // bodyInspectLimit 限制送入 Coraza Phase 2 检测的请求体字节数。
-// 0 = 无限制（默认，向后兼容）；>0 = 最多检测 N 字节。
+// 0 = 默认（1 MB 截断检测，大文件完整透传）；>0 = 最多检测 N 字节；-1 = 显式不限制（全量送检）。
 // 超出部分不送入 Coraza，但 r.Body 仍完整还原供下游代理使用。
 // 由 TuningSetApi → ApplyTuning → SetBodyInspectLimit 同步。
 var bodyInspectLimit atomic.Int64
 
-// SetBodyInspectLimit 设置请求体检测字节上限（0 = 无限制）。
+// SetBodyInspectLimit 设置请求体检测字节上限（0 = 默认 1MB；-1 = 显式不限制；>0 = 指定字节数）。
 func SetBodyInspectLimit(n int) {
-	if n < 0 {
+	if n < BodyInspectUnlimited {
 		n = 0
 	}
 	bodyInspectLimit.Store(int64(n))
 }
 
-// GetBodyInspectLimit 返回当前检测字节上限（0 = 无限制）。
+// GetBodyInspectLimit 返回原始配置值（0 = 默认 1MB；-1 = 不限制；>0 = 指定字节数）。
 func GetBodyInspectLimit() int64 {
 	return bodyInspectLimit.Load()
+}
+
+// EffectiveBodyInspectLimit 返回实际生效的截断字节上限（0 表示显式不截断）。
+func EffectiveBodyInspectLimit() int64 {
+	v := bodyInspectLimit.Load()
+	if v == BodyInspectUnlimited {
+		return 0
+	}
+	if v <= 0 {
+		return DefaultBodyInspectLimit
+	}
+	return v
 }
 
 // CustomLogger 自定义日志记录器，用于集成 zlog
@@ -383,7 +401,7 @@ func (w *WafOWASP) processRequestHeaders(tx types.Transaction, r *http.Request) 
 // readMultipartBody 使用 Coraza 的缓冲保留已读数据，供检测和回源共同使用。
 func readMultipartBody(tx types.Transaction, r *http.Request, retainBody func(func())) (*types.Interruption, error) {
 	var source io.Reader = r.Body
-	if limit := GetBodyInspectLimit(); limit > 0 {
+	if limit := EffectiveBodyInspectLimit(); limit > 0 {
 		source = io.LimitReader(source, limit)
 	}
 	it, _, err := tx.ReadRequestBodyFrom(source)
@@ -428,7 +446,7 @@ func (r *multipartReplay) release(tx types.Transaction) {
 func (w *WafOWASP) processRequestBody(tx types.Transaction, r *http.Request, weblog *innerbean.WebLog) error {
 	// 优先使用上游已经读取好的 body，避免二次读 r.Body
 	if weblog != nil && weblog.BODY != "" {
-		limit := GetBodyInspectLimit()
+		limit := EffectiveBodyInspectLimit()
 		bodyLen := int64(len(weblog.BODY))
 		// strings.NewReader 与底层字符串共享只读数据，零拷贝
 		var reader io.Reader = strings.NewReader(weblog.BODY)
@@ -445,9 +463,9 @@ func (w *WafOWASP) processRequestBody(tx types.Transaction, r *http.Request, web
 		return nil
 	}
 
-	limit := int64(maxRequestBodyBytes)
-	if configured := GetBodyInspectLimit(); configured > 0 && configured < limit {
-		limit = configured
+	limit := EffectiveBodyInspectLimit()
+	if limit == 0 || limit > maxRequestBodyBytes {
+		limit = maxRequestBodyBytes
 	}
 	prefix, err := httpbody.ReadPrefix(r, limit)
 	if err != nil {

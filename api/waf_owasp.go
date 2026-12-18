@@ -653,8 +653,8 @@ func (w *WafOwaspApi) TuningSetApi(c *gin.Context) {
 		response.FailWithMessage("request_body_in_memory_limit 不能大于 request_body_limit", c)
 		return
 	}
-	if req.BodyInspectLimit < 0 {
-		response.FailWithMessage("body_inspect_limit 不能为负数", c)
+	if req.BodyInspectLimit < wafowasp.BodyInspectUnlimited {
+		response.FailWithMessage("body_inspect_limit 必须为 -1（不限制）、0（默认 1MB）或正整数", c)
 		return
 	}
 

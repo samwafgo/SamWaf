@@ -34,10 +34,21 @@ type routeDetail struct {
 
 // apiDocResponse API文档响应结构
 type apiDocResponse struct {
-	AuthInfo   authInfo                  `json:"auth_info"`
-	BaseURL    string                    `json:"base_url"`
-	TotalCount int                       `json:"total_count"`
-	Modules    map[string][]apiRouteInfo `json:"modules"`
+	AuthInfo    authInfo                  `json:"auth_info"`
+	VersionInfo versionInfo               `json:"version_info"`
+	BaseURL     string                    `json:"base_url"`
+	TotalCount  int                       `json:"total_count"`
+	Modules     map[string][]apiRouteInfo `json:"modules"`
+}
+
+// versionInfo 说明日期化 API 版本的用法，随文档一起返回，调用方不必另找说明。
+// 本字段存在即代表服务端支持版本声明，旧版本服务端不会返回它。
+type versionInfo struct {
+	HeaderName     string `json:"header_name"`
+	LatestVersion  string `json:"latest_version"`
+	Description    string `json:"description"`
+	Example        string `json:"example"`
+	ResponseHeader string `json:"response_header"`
 }
 
 type authInfo struct {
@@ -587,6 +598,18 @@ func shouldExcludeRoute(path string) bool {
 	return false
 }
 
+// buildVersionInfo 单独成函数，供守护单测直接断言文档与实现一致。
+func buildVersionInfo() versionInfo {
+	return versionInfo{
+		HeaderName:    response.HeaderAPIVersion,
+		LatestVersion: response.LatestAPIVersion(),
+		Description: "在请求头中声明希望使用的行为日期，服务端按该日期的契约返回。" +
+			"不传则始终按最新行为返回；传错格式或超出支持范围会直接失败。",
+		Example:        response.HeaderAPIVersion + ": " + response.LatestAPIVersion(),
+		ResponseHeader: response.ResponseHeaderAPIVersion,
+	}
+}
+
 // GetDocApi 获取 API 文档（供管理界面调用，需要 Token 或 API Key 鉴权）
 func (w *WafOPlatformDocApi) GetDocApi(c *gin.Context) {
 	if GinEngineRef == nil {
@@ -647,9 +670,10 @@ func (w *WafOPlatformDocApi) GetDocApi(c *gin.Context) {
 			Description: "在请求头中传入 API Key 进行鉴权，通过管理端「开放平台 > Key管理」创建后使用",
 			Example:     "X-API-Key: sk-xxxxxxxxxxxx",
 		},
-		BaseURL:    "http://your-samwaf-host:26666",
-		TotalCount: totalCount,
-		Modules:    modules,
+		BaseURL:     "http://your-samwaf-host:26666",
+		VersionInfo: buildVersionInfo(),
+		TotalCount:  totalCount,
+		Modules:     modules,
 	}
 
 	response.OkWithData(doc, c)

@@ -20,16 +20,17 @@ func (waf *WafEngine) CheckSan(r *http.Request, weblogbean *innerbean.WebLog, fo
 		Title:           "",
 		Content:         "",
 	}
-	var scanFlag = false
-	if libinjection.IsScan(weblogbean) {
-		scanFlag = true
-	}
-	if scanFlag == true {
+	if ok, m := libinjection.IsScanInspect(weblogbean); ok {
 		weblogbean.RISK_LEVEL = 1
 
 		result.IsBlock = true
 		result.Title = "扫描工具"
 		result.Content = "请正确访问"
+		target := "raw"
+		if m.Field != "" {
+			target = "value"
+		}
+		result.MatchDetail = detection.NewMatchDetail("SCAN", m.Location, m.Field, target, "scantool", m.Fingerprint, m.Sample, false)
 		return result
 	}
 	return result

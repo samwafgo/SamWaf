@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_owasp_body_inspect_and_scantool_fp
+    version: v1.3.26-beta.2
+    kind: notice
+    level: normal
+    page: /sys/OwaspManage
+    doc: https://doc.samwaf.com/guide/Owasp.html
+    apply:
+      type: navigate
+    zh:
+      title: OWASP 大文件上传默认改为前 1 MB 截断检测，并优化扫描工具短指纹防误报
+      detail: >-
+        针对 NAS / 网盘 / 文件同步场景下大文件上传触发 OWASP:0 及高熵请求头误撞扫描工具的问题，本次更新优化了默认检测与误报处置链路：
+        1. OWASP 调参的「请求体检测上限（body_inspect_limit）」未显式配置（值为 0）时，默认按前 1 MB 截断送入 Coraza 检测，完整请求体仍 100% 原样透传给源站，避免超过 12.5 MB 的浏览器文件上传直接触发 OWASP:0；如确需全量送检，可在 OWASP 调参页显式切换为「不限制（-1）」；
+        2. OWASP:0 超限拦截改为可读标题「OWASP:0(请求体超限)」并附带归因提示，防护详情页提供直达 OWASP 调参与「一键定向放行（按路径跳过指定模块，保留 CC 与 IP 黑名单）」能力；
+        3. 扫描工具检测（IsScan）跳过高熵认证头（Authorization / Cookie / X-User-Token 等）的值，并对短指纹要求词边界，消除 Base64 / Token 随机碰撞误报，同时写入结构化命中归因。
+      revert: 如需恢复 OWASP 全量送检旧行为，前往「系统管理 → OWASP 管理 → 规则调参」将「请求体检测上限」设为「不限制（-1）」并保存即可。
+    en:
+      title: OWASP large uploads now default to 1 MB prefix inspection, with scan-tool false-positive hardening
+      detail: >-
+        To resolve false positives on NAS, cloud-drive, and file-sync uploads (such as OWASP:0 on large multipart uploads and scan-tool collisions on high-entropy headers):
+        1. When OWASP body_inspect_limit is unset (0), SamWaf now defaults to inspecting the first 1 MB in Coraza while forwarding the full request body untouched to the upstream, preventing >12.5 MB uploads from hitting OWASP:0. Users who require full-body inspection can explicitly choose "Unlimited (-1)" in OWASP Tuning;
+        2. OWASP:0 body-limit interruptions are now labeled "OWASP:0(请求体超限)" with structured attribution, and the attack log detail page adds direct navigation to OWASP Tuning plus one-click module-level skip rules (preserving CC and IP blocklists);
+        3. Scan-tool detection (IsScan) now skips high-entropy auth header values (Authorization, Cookie, X-User-Token, etc.), enforces word boundaries on short signatures to prevent Base64 collisions, and records structured MatchDetail.
+      revert: To restore full-body OWASP inspection, open OWASP Management -> Tuning, set body_inspect_limit to Unlimited (-1), and save.
   - id: v1_3_26_sqlite_wal_query_cancel
     version: v1.3.26-beta.1
     kind: notice

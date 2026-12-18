@@ -73,3 +73,61 @@ func TestIsScan_NoFalsePositive(t *testing.T) {
 		}
 	}
 }
+
+// 飞牛等同步客户端 Base64/Token 请求头防误撞 + 真扫描器零漏报 + 归因校验
+func TestIsScan_Base64TokenNoFPAndInspect(t *testing.T) {
+	noFPCases := []*innerbean.WebLog{
+		mkHdr("Authorization: Bearer AAAAAJ4KAAAAAAAA43UfJgFJ600fFuFZjB0p==\r\n"),
+		mkHdr("X-User-Token: abc_w3af_token_123\r\n"),
+		mkHdr("Cookie: ost=b/E5E1jtV27oCAyEuQ1YffufWjz9awIH9JQrUt6wqTJVQ=\r\n"),
+		mkHdr("X-File: L3ZvbDIvMTAwMC/aFfUf9pS2L+W3aF9eaZuuaJi+acui==\r\n"),
+		mkHdr("X-Trace-Data: prefixnikto123suffix\r\n"),
+	}
+	for _, c := range noFPCases {
+		if ok, m := IsScanInspect(c); ok {
+			t.Errorf("正常高熵头/Base64被误判为扫描器: HEADER=%q match=%+v", c.HEADER, m)
+		}
+	}
+
+	// 真实攻击依然拦截且返回准确归因（含前置非边界噪音+后置真实指纹防绕过）
+	hitCases := []struct {
+		name      string
+		log       *innerbean.WebLog
+		wantLoc   string
+		wantField string
+		wantFP    string
+	}{
+		{
+			name:      "UA 真实 ffuf",
+			log:       mkUA("Fuzz Faster U Fool v2.1.0 (ffuf/2.1.0)"),
+			wantLoc:   "header",
+			wantField: "User-Agent",
+			wantFP:    "ffuf",
+		},
+		{
+			name:      "前置非边界噪音后接真实 ffuf 不可绕过",
+			log:       mkHdr("X-Probe: abcdffuf1234 ffuf/2.1.0\r\n"),
+			wantLoc:   "header",
+			wantField: "X-Probe",
+			wantFP:    "ffuf",
+		},
+		{
+			name:      "自定义扫描器头名 X-Scanner",
+			log:       mkHdr("X-Scanner: w3af-audit\r\n"),
+			wantLoc:   "header",
+			wantField: "X-Scanner",
+			wantFP:    "x-scanner",
+		},
+	}
+	for _, tc := range hitCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ok, m := IsScanInspect(tc.log)
+			if !ok {
+				t.Fatalf("应判定为扫描器但漏过: %+v", tc.log)
+			}
+			if m.Location != tc.wantLoc || m.Field != tc.wantField || m.Fingerprint != tc.wantFP {
+				t.Fatalf("归因不符: got=%+v want=(%s,%s,%s)", m, tc.wantLoc, tc.wantField, tc.wantFP)
+			}
+		})
+	}
+}

@@ -194,3 +194,38 @@ func TestOsCmdInjection_WinDestructiveNoFP(t *testing.T) {
 		}
 	}
 }
+
+func TestOsCmdInjection_MultibyteShellAndSendmail(t *testing.T) {
+	attacks := []string{
+		"\xb5|whoami",
+		"\xb5|id",
+		"\xb5|cat /etc/passwd",
+		"\xb5|uname -a",
+		"\xb5|sh -c id",
+		"\xb5|bash -c 'id'",
+		"\xb5|php -r 'echo 1;'",
+		"\xb5|python3 -c 'print(1)'",
+		"\xb5|curl http://example.com/probe",
+		"\xb5|wget https://example.com/probe",
+		"-OQueueDirectory=/tmp -X/var/www/html/a.php",
+		"user@example.com -oQ/tmp -X/var/www/html/out.php",
+	}
+	for _, a := range attacks {
+		if ok, _ := DetermineRCE(a); !ok {
+			t.Errorf("多字节 shell 绕过或 sendmail 参数注入应判定但漏过: %q", a)
+		}
+	}
+
+	// 正常 GBK 汉字（含第二字节为 0x7C '|' 的合法字符 0xB5 0x7C）及普通邮件地址不得误报
+	benign := []string{
+		"\xb5\x7c\xd5\xc5\xc8\xfd",
+		"name=\xb5|hello world",
+		"email=admin@example.com",
+		"flag=-X POST https://example.com/api",
+	}
+	for _, b := range benign {
+		if ok, name := DetermineRCE(b); ok {
+			t.Errorf("正常多字节/常规输入被误判为命令注入: %q (%s)", b, name)
+		}
+	}
+}

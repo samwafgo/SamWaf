@@ -511,3 +511,71 @@ func TestAdversarialReviewHardening(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckSql_GB18030MultibyteSQLi 验证带 GB18030 不完整多字节前缀的 SQL 注入可被 CheckSql 拦截，
+// 同时正常 GBK/GB18030 与 UTF-8 中文输入不产生误报。
+func TestCheckSql_GB18030MultibyteSQLi(t *testing.T) {
+	waf, hostSafe, globalHost := newTestWafForSQL()
+
+	queryAttacks := []struct {
+		name     string
+		rawQuery string
+	}{
+		{"gb18030_2byte_lead_or", "id=%81%27%20OR%201%3D1--%20"},
+		{"gb18030_4byte_lead_union", "id=%81%30%81%27%20UNION%20SELECT%201,2,3--%20"},
+		{"gbk_lead_sleep", "id=%df%27%20AND%20SLEEP(5)--%20"},
+	}
+	for _, tc := range queryAttacks {
+		t.Run("query_attack/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://xxxx.com/item?"+tc.rawQuery, nil)
+			wl := &innerbean.WebLog{
+				URL:      req.RequestURI,
+				RawQuery: wafhttpcore.WafHttpCoreUrlEncode(req.URL.RawQuery, 10),
+			}
+			res := waf.CheckSql(req, wl, url.Values{}, hostSafe, globalHost)
+			if !res.IsBlock {
+				t.Errorf("GB18030 宽字节 SQLi 漏拦: %s", tc.rawQuery)
+			}
+		})
+	}
+
+	formAttacks := []struct {
+		name string
+		body string
+	}{
+		{"form_gb18030_or", "name=%81%30%81%27%20OR%20%271%27%3D%271"},
+		{"form_gb18030_union", "q=%81%27%20UNION%20SELECT%20user(),database()--%20"},
+	}
+	for _, tc := range formAttacks {
+		t.Run("form_attack/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "http://xxxx.com/search", nil)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			wl := &innerbean.WebLog{BODY: tc.body, SrcByteBody: []byte(tc.body)}
+			res := waf.CheckSql(req, wl, url.Values{}, hostSafe, globalHost)
+			if !res.IsBlock {
+				t.Errorf("表单 GB18030 宽字节 SQLi 漏拦: %s", tc.body)
+			}
+		})
+	}
+
+	benignQueries := []struct {
+		name     string
+		rawQuery string
+	}{
+		{"utf8_chinese", "name=%E5%BC%A0%E4%B8%89&city=%E5%8C%97%E4%BA%AC"},
+		{"gbk_chinese", "name=%D5%C5%C8%FD&city=%B1%B1%BE%A9"},
+	}
+	for _, tc := range benignQueries {
+		t.Run("benign/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://xxxx.com/item?"+tc.rawQuery, nil)
+			wl := &innerbean.WebLog{
+				URL:      req.RequestURI,
+				RawQuery: wafhttpcore.WafHttpCoreUrlEncode(req.URL.RawQuery, 10),
+			}
+			res := waf.CheckSql(req, wl, url.Values{}, hostSafe, globalHost)
+			if res.IsBlock {
+				t.Errorf("正常中文查询被误拦为 SQLi: %s", tc.rawQuery)
+			}
+		})
+	}
+}

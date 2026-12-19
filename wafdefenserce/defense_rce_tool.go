@@ -23,6 +23,9 @@ var (
 	reWinSub         = regexp.MustCompile(`(?i)(?:\bnet\s+(?:user|localgroup|group|share|use|accounts|view|stop|start|pause|continue)\b|\breg\s+(?:add|query|delete|export|import|save)\b|\bsc\s+(?:create|config|query|start|stop|delete)\b|\bcmd(?:\.exe)?\s*/[ckq]|\bshutdown\s+[/-][a-z])`) // Win 常见词+子命令
 	reWinDestructive = regexp.MustCompile(`(?i)(?:\b(?:del|erase|rd|rmdir|ren|rename|move|copy|attrib|cipher)\b\s+(?:/[a-z]|[a-z]:\\|\*|[+-][a-z])|\bformat\s+[a-z]:)`)                                                                                                                         // Win 破坏性命令+参数上下文
 	rePwsh           = regexp.MustCompile(`(?i)(?:powershell(?:\.exe)?\s+-e(?:nc|ncodedcommand)?\b|\binvoke-expression\b|\biex\b\s*\(|\bdownloadstring\b|\bnet\.webclient\b|\binvoke-webrequest\b|\biwr\b\s+https?|\bremove-item\b|\bclear-content\b)`)                                         // PowerShell 执行/下载/删除
+	reMetaInterp     = regexp.MustCompile(`(?i)(?:;|&|\||\n|\r)\s*(?:sh|bash|dash|zsh|ksh|php|python3?|perl|ruby)\s+-[cre]\b`)                                                                                                                                                                  // 分隔符+解释器执行参数
+	reMetaNetCmd     = regexp.MustCompile(`(?i)(?:;|&|\||\n|\r)\s*(?:curl|wget)\s+https?://`)                                                                                                                                                                                                   // 分隔符+无flag下载命令
+	reSendmailOpt    = regexp.MustCompile(`(?i)(?:^|\s)(?:-OQueueDirectory=|-oQ\s*/|-X\s*/\S+\.(?:php|phtml|phar|sh)\b)`)                                                                                                                                                                       // sendmail 队列/日志写文件参数
 
 	// D1-6 反混淆(对标 OWASP CRS t:cmdLine)：$IFS 空格绕过 + 删 \ " ' ^ 后再判，打掉 who^ami / c'a't / ca\t / cat$IFS/etc 变体
 	reIFS             = regexp.MustCompile(`(?i)\$\{?ifs\}?(?:\$\d+)?`)                                                                                                                                                      // $IFS / ${IFS} / $IFS$9
@@ -67,7 +70,8 @@ func osCmdInjection(args ...string) (bool, string) {
 func matchRceRegexes(arg string) bool {
 	return reSubstDollar.MatchString(arg) || reSubstBacktick.MatchString(arg) ||
 		reMetaCmd.MatchString(arg) || reArgCmd.MatchString(arg) || reBareId.MatchString(arg) ||
-		reWinSub.MatchString(arg) || reWinDestructive.MatchString(arg) || rePwsh.MatchString(arg)
+		reWinSub.MatchString(arg) || reWinDestructive.MatchString(arg) || rePwsh.MatchString(arg) ||
+		reMetaInterp.MatchString(arg) || reMetaNetCmd.MatchString(arg) || reSendmailOpt.MatchString(arg)
 }
 
 // cmdLineNormalize 反混淆：$IFS→空格、删 \ " ' ^、压缩空白、小写。返回(反混淆串, 原串是否含混淆字符)。

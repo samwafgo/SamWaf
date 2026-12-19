@@ -303,7 +303,13 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if grpcPassthrough {
 			bodyLogText = grpcBodyLogPlaceholder
 		} else {
-			bodyByte = waf.readRequestBodyForDetect(r, cacheConfig.IsEnableCache == 1)
+			var bodyReadErr error
+			bodyByte, bodyReadErr = waf.readRequestBodyForDetectWithErr(r, cacheConfig.IsEnableCache == 1)
+			if bodyReadErr != nil {
+				zlog.Warn(fmt.Sprintf("%s malformed request body host=%s uri=%s err=%v", innerLogName, host, r.URL.RequestURI(), bodyReadErr))
+				http.Error(w, "Bad Request", http.StatusBadRequest)
+				return
+			}
 			bodyLogText = string(bodyByte)
 		}
 		cookies, _ := json.Marshal(r.Cookies())
@@ -1473,8 +1479,15 @@ const detectDecompressLimit = 10 << 20 // 10 MB
 // 常规分支只读检测预算内的前缀，未读完的原始流拼回 r.Body，代理转发一字节不丢；
 // 缓存分支需要完整请求体计算缓存键与内容，保持全量读取。
 func (waf *WafEngine) readRequestBodyForDetect(r *http.Request, cacheEnabled bool) []byte {
+	bodyByte, _ := waf.readRequestBodyForDetectWithErr(r, cacheEnabled)
+	return bodyByte
+}
+
+// readRequestBodyForDetectWithErr 与 readRequestBodyForDetect 相同，额外返回底层请求体读取错误
+// （如畸形 chunked 编码、意外 EOF 等），以便入口直接返回 400 并阻止不完整请求转发到上游。
+func (waf *WafEngine) readRequestBodyForDetectWithErr(r *http.Request, cacheEnabled bool) ([]byte, error) {
 	if r.Body == nil || r.Body == http.NoBody {
-		return nil
+		return nil, nil
 	}
 
 	// 压缩请求体：解压结果作为检测输入，原始流已在解压函数内还原。
@@ -1489,25 +1502,25 @@ func (waf *WafEngine) readRequestBodyForDetect(r *http.Request, cacheEnabled boo
 			zlog.Warn("请求Content-Encoding处理失败: %v", decompressErr)
 			// 解压失败退回原始内容：与常规分支同构，只读检测预算内的前缀，
 			// 剩余原始流拼回 r.Body，保证转发不丢字节
-			prefix, _ := httpbody.ReadPrefix(r, detectBodyReadLimit)
-			return prefix
+			prefix, err := httpbody.ReadPrefix(r, detectBodyReadLimit)
+			return prefix, err
 		}
 		if len(decompressedBytes) > detectBodyReadLimit {
-			return decompressedBytes[:detectBodyReadLimit]
+			return decompressedBytes[:detectBodyReadLimit], nil
 		}
-		return decompressedBytes
+		return decompressedBytes, nil
 	}
 
 	if cacheEnabled {
 		// 缓存分支：完整请求体参与缓存键与内容，保持全量读取
-		bodyByte, _ := io.ReadAll(r.Body)
+		bodyByte, err := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewBuffer(bodyByte))
-		return bodyByte
+		return bodyByte, err
 	}
 
 	// 常规分支：只读检测预算内的前缀，剩余原始流原样拼回
-	prefix, _ := httpbody.ReadPrefix(r, detectBodyReadLimit)
-	return prefix
+	prefix, err := httpbody.ReadPrefix(r, detectBodyReadLimit)
+	return prefix, err
 }
 
 func joinHeader(h http.Header) string {

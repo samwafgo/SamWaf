@@ -3,12 +3,17 @@ package wafenginecore
 import (
 	"SamWaf/global"
 	"SamWaf/innerbean"
+	"bufio"
 	"bytes"
 	"compress/gzip"
+	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -201,5 +206,95 @@ func TestServeHTTP_TimingIncludesSlowBodyRead(t *testing.T) {
 	}
 	if wl.TimeSpent < 60 {
 		t.Fatalf("TimeSpent=%dms 偏小，未能覆盖 %v 的请求体读取耗时", wl.TimeSpent, delay)
+	}
+}
+
+type failingAfterPrefixReader struct {
+	prefix []byte
+	sent   bool
+	err    error
+}
+
+func (f *failingAfterPrefixReader) Read(p []byte) (int, error) {
+	if !f.sent {
+		n := copy(p, f.prefix)
+		f.sent = true
+		return n, nil
+	}
+	return 0, f.err
+}
+
+// TestReadRequestBodyWithErr_ReturnsReadError 验证常规与缓存分支在底层读取出错时均返回错误。
+func TestReadRequestBodyWithErr_ReturnsReadError(t *testing.T) {
+	waf := &WafEngine{}
+	sentinel := errors.New("invalid byte in chunk length")
+
+	for _, cacheEnabled := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodPost, "http://xxxx.com/upload", &failingAfterPrefixReader{
+			prefix: []byte("--b\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1"),
+			err:    sentinel,
+		})
+		req.ContentLength = -1
+		req.TransferEncoding = []string{"chunked"}
+
+		_, err := waf.readRequestBodyForDetectWithErr(req, cacheEnabled)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("cacheEnabled=%v: 期望返回底层读取错误 %v，实际得到 %v", cacheEnabled, sentinel, err)
+		}
+	}
+}
+
+// TestServeHTTP_MalformedChunkedReturns400AndSkipsUpstream 护栏：客户端发送畸形分块请求体时，
+// 入口直接返回 400 Bad Request，不将半截 multipart 流量转发给上游。
+func TestServeHTTP_MalformedChunkedReturns400AndSkipsUpstream(t *testing.T) {
+	var upstreamHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	waf, cleanup := setupCCBanEngine(t, "10.1.2.3", nil)
+	defer cleanup()
+
+	// 将测试站点指向本地 mock 上游
+	rt := waf.rt()
+	for _, hs := range rt.HostTarget {
+		if hs != nil && hs.Host.Host == "ccb-test.com" {
+			hs.Host.Remote_host = upstream.URL
+		}
+	}
+
+	srv := httptest.NewServer(waf)
+	defer srv.Close()
+
+	conn, err := net.DialTimeout("tcp", srv.Listener.Addr().String(), 3*time.Second)
+	if err != nil {
+		t.Fatalf("dial waf server: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+
+	// 第一块合法 multipart 头部，第二块给出非法 chunk 长度 "ZZZ"
+	part1 := "--boundary123\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\nhello"
+	rawReq := fmt.Sprintf(
+		"POST /upload.php HTTP/1.1\r\nHost: ccb-test.com\r\nContent-Type: multipart/form-data; boundary=boundary123\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\nZZZ\r\n",
+		len(part1), part1,
+	)
+	if _, err := conn.Write([]byte(rawReq)); err != nil {
+		t.Fatalf("write raw request: %v", err)
+	}
+
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("期望 400 Bad Request，实际状态码=%d", resp.StatusCode)
+	}
+	if got := upstreamHits.Load(); got != 0 {
+		t.Fatalf("畸形分块请求不应转发到上游，实际到达上游 %d 次", got)
 	}
 }

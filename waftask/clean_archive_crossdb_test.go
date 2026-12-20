@@ -30,6 +30,7 @@ import (
 const xtestArchiveDB = "samwaf_xtest_archive"
 
 func TestCleanExpiredArchiveShardCrossEngine(t *testing.T) {
+	defer dialect.Register(&dialect.SQLiteDialect{})
 	engines := map[string]func(*testing.T) (*gorm.DB, func()){
 		"mysql":    setupArchiveMySQL,
 		"postgres": setupArchivePostgres,
@@ -43,6 +44,66 @@ func TestCleanExpiredArchiveShardCrossEngine(t *testing.T) {
 			defer done()
 			runArchiveCleanupAssertions(t, db)
 		})
+	}
+}
+
+func TestNextPeriodSeqCrossEngine(t *testing.T) {
+	defer dialect.Register(&dialect.SQLiteDialect{})
+	engines := map[string]func(*testing.T) (*gorm.DB, func()){
+		"mysql":    setupArchiveMySQL,
+		"postgres": setupArchivePostgres,
+	}
+	for name, setup := range engines {
+		t.Run(name, func(t *testing.T) {
+			db, done := setup(t)
+			if db == nil {
+				t.Skip("引擎不可用，跳过")
+			}
+			defer done()
+			runNextPeriodSeqAssertions(t, db)
+		})
+	}
+}
+
+func runNextPeriodSeqAssertions(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	d := dialect.Get()
+	prevCore, prevLog := global.GWAF_LOCAL_DB, global.GWAF_LOCAL_LOG_DB
+	global.GWAF_LOCAL_DB, global.GWAF_LOCAL_LOG_DB = db, db
+	defer func() {
+		global.GWAF_LOCAL_DB, global.GWAF_LOCAL_LOG_DB = prevCore, prevLog
+	}()
+
+	const key = "202612"
+	// 物理库有 _03（已登记）和 _08（孤儿表，未登记在 share_dbs）
+	must(t, d.CreatePartition(db, model.AccessLogTableName, partition.TableNameSeq(model.AccessLogTableName, key, 3)))
+	must(t, d.CreatePartition(db, model.AccessLogTableName, partition.TableNameSeq(model.AccessLogTableName, key, 8)))
+	must(t, db.Create(&model.ShareDb{
+		BaseOrm:     baseOrmFor("xseq_03"),
+		DbLogicType: "log",
+		StartTime:   customtype.JsonTime(time.Now().AddDate(0, 0, -5)),
+		EndTime:     customtype.JsonTime(time.Now().AddDate(0, 0, -4)),
+		FileName:    partition.TableNameSeq(model.AccessLogTableName, key, 3),
+		PeriodKey:   key,
+		Cnt:         10,
+	}).Error)
+
+	// 必须越过已登记的 _03 与物理孤儿表 _08，返回 9
+	if got := nextPeriodSeq(key); got != 9 {
+		t.Fatalf("nextPeriodSeq(%s) = %d, want 9", key, got)
+	}
+
+	orphans := ListOrphanLogPartitions(time.Now())
+	foundOrphan := false
+	wantOrphan := partition.TableNameSeq(model.AccessLogTableName, key, 8)
+	for _, o := range orphans {
+		if o.TableName == wantOrphan {
+			foundOrphan = true
+			break
+		}
+	}
+	if !foundOrphan {
+		t.Errorf("ListOrphanLogPartitions 未检出孤儿表 %s, got=%+v", wantOrphan, orphans)
 	}
 }
 

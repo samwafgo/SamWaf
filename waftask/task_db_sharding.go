@@ -17,6 +17,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -50,19 +53,81 @@ func livePeriodKey() (string, bool) {
 	return partition.KeyOf(time.UnixMilli(*oldest)), true
 }
 
-// nextPeriodSeq 返回某个周期下一个可用的序号：正常是 1（一个周期一个分区），
-// 已经有同周期分区时才往上加——那是「同周期内体积超限被迫再切」的异常兜底。
+// parsePeriodSeq 从分片文件名或物理表名里解析同周期的切分序号：
+// access_log_202612 / local_log_202612.db → 1；
+// access_log_202612_02 / local_log_202612_02.db → 2；不属于该周期返回 0。
+func parsePeriodSeq(name, periodKey string) int {
+	if periodKey == "" || name == "" {
+		return 0
+	}
+	clean := strings.TrimSuffix(strings.TrimSpace(name), ".db")
+	if strings.HasSuffix(clean, "_"+periodKey) {
+		return 1
+	}
+	marker := "_" + periodKey + "_"
+	idx := strings.LastIndex(clean, marker)
+	if idx < 0 {
+		return 0
+	}
+	seqStr := clean[idx+len(marker):]
+	if seqStr == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(seqStr)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
+}
+
+// nextPeriodSeq 返回某个周期下一个可用的序号：取同周期已有最大序号 + 1，
+// 同时核对物理表/物理文件，防止同月早期分片被短保留期回收后序号回退撞上仍在使用的表名。
 func nextPeriodSeq(periodKey string) int {
-	if global.GWAF_LOCAL_DB == nil {
-		return 1
+	maxSeq := 0
+	if global.GWAF_LOCAL_DB != nil {
+		var names []string
+		if err := global.GWAF_LOCAL_DB.Model(&model.ShareDb{}).
+			Where("db_logic_type = ? and period_key = ?", "log", periodKey).
+			Pluck("file_name", &names).Error; err != nil {
+			zlog.Debug("TaskDBSharding", "查询同周期分片名失败", err.Error())
+		} else {
+			for _, n := range names {
+				if seq := parsePeriodSeq(n, periodKey); seq > maxSeq {
+					maxSeq = seq
+				}
+			}
+		}
 	}
-	var cnt int64
-	if err := global.GWAF_LOCAL_DB.Model(&model.ShareDb{}).
-		Where("db_logic_type = ? and period_key = ?", "log", periodKey).Count(&cnt).Error; err != nil {
-		zlog.Debug("TaskDBSharding", "统计同周期分区数失败", err.Error())
-		return 1
+
+	if dialect.Get().IsFileBased() {
+		pattern := filepath.Join(utils.GetCurrentDir(), "data", "local_log_"+periodKey+"*.db")
+		if matches, err := filepath.Glob(pattern); err == nil {
+			for _, p := range matches {
+				if seq := parsePeriodSeq(filepath.Base(p), periodKey); seq > maxSeq {
+					maxSeq = seq
+				}
+			}
+		}
+	} else if global.GWAF_LOCAL_LOG_DB != nil {
+		for _, base := range []string{
+			model.AccessLogTableName,
+			model.SecurityEventTableName,
+			model.EventPayloadTableName,
+			wafdb.LogTableName,
+		} {
+			parts, err := dialect.Get().ListPartitions(global.GWAF_LOCAL_LOG_DB, base)
+			if err != nil {
+				continue
+			}
+			for _, part := range parts {
+				if seq := parsePeriodSeq(part, periodKey); seq > maxSeq {
+					maxSeq = seq
+				}
+			}
+		}
 	}
-	return int(cnt) + 1
+
+	return maxSeq + 1
 }
 
 // 检测库是否切换。
@@ -323,24 +388,37 @@ func doLogShardCut(innerLogName, reason string, swapWebLog bool, periodKey strin
 		wafdb.InitLogDb("")
 	} else {
 		// MySQL/PG：CREATE TABLE LIKE + 单语句原子 RENAME 换表，换表期间无写入空窗。
-		// 任一张换失败不回滚：报文按 req_uuid 寻址、窄行按时间查，留在实时表里读侧照样找得到。
-		swap := func(table string) {
+		// 主表（web_logs 或 access_log）换表失败时不写 share_dbs，避免产生指向错误表或重复的脏记录。
+		swap := func(table string) bool {
 			if !dialect.Get().TableExists(global.GWAF_LOCAL_LOG_DB, table) {
-				return
+				return true
 			}
 			if err := dialect.Get().ShardSwapTable(global.GWAF_LOCAL_LOG_DB, table, table+"_"+suffix); err != nil {
 				zlog.Warn(innerLogName, "分表失败，数据留在实时表:", "table", table, "error", err)
+				return false
+			}
+			return true
+		}
+		var primaryOK bool
+		if swapWebLog {
+			primaryOK = swap("web_logs")
+			if primaryOK {
+				swap(model.EventPayloadTableName)
+			}
+		} else {
+			primaryOK = swap(model.AccessLogTableName)
+			if primaryOK {
+				swap(model.SecurityEventTableName)
+				swap(model.EventPayloadTableName)
 			}
 		}
-		if swapWebLog {
-			swap("web_logs")
-			swap(model.EventPayloadTableName)
-		} else {
-			swap(model.AccessLogTableName)
-			swap(model.SecurityEventTableName)
-			swap(model.EventPayloadTableName)
+		if !primaryOK {
+			zlog.Warn(innerLogName, "主表切分未成功，跳过登记分片记录", "archive", archiveName)
+			return
 		}
-		global.GWAF_LOCAL_DB.Create(sharDbBean)
+		if err := global.GWAF_LOCAL_DB.Create(&sharDbBean).Error; err != nil {
+			zlog.Warn(innerLogName, "写入分片元数据失败", "archive", archiveName, "error", err.Error())
+		}
 		zlog.Info(innerLogName, "分表完成，归档表:", archiveName)
 	}
 	// 分区构成变了，归档计数缓存跟着作废

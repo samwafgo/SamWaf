@@ -81,15 +81,42 @@ func isLiveShardName(name string) bool { return waf_service.IsLiveShardName(name
 
 func archiveSuffix(name string) string { return waf_service.ArchiveSuffix(name) }
 
+// ArchiveCleanupSummary 一次归档分区回收的执行摘要，供日志记录与管理端状态展示。
+type ArchiveCleanupSummary struct {
+	DroppedShards int
+	DroppedTables int
+	OrphanDropped int
+	FailedTables  int
+	LastError     string
+	SkippedReason string
+}
+
+// OrphanLogPartition 孤儿分区表信息（物理库存在但 share_dbs 无记录）。
+type OrphanLogPartition struct {
+	TableName  string `json:"table_name"`
+	BaseTable  string `json:"base_table"`
+	PeriodKey  string `json:"period_key"`
+	PeriodEnd  string `json:"period_end"`
+	Expired    bool   `json:"expired"`
+	RetainDays int    `json:"retain_days"`
+}
+
 // CleanExpiredArchiveShard 回收过期的归档分区。
 func CleanExpiredArchiveShard() {
+	_ = cleanExpiredArchiveShardWithSummary()
+}
+
+// cleanExpiredArchiveShardWithSummary 回收过期的归档分区并返回执行摘要。
+func cleanExpiredArchiveShardWithSummary() ArchiveCleanupSummary {
 	innerLogName := "CleanExpiredArchiveShard"
+	var sum ArchiveCleanupSummary
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	release, err := wafdb.AcquireLogWrite(ctx)
 	if err != nil {
 		zlog.Debug(innerLogName, "日志来源繁忙，本轮延后清理")
-		return
+		sum.SkippedReason = "日志库写锁被其他任务占用超过 30 秒，本轮已延后清理"
+		return sum
 	}
 	defer release()
 	now := time.Now()
@@ -97,10 +124,10 @@ func CleanExpiredArchiveShard() {
 	shards, err := waf_service.WafShareDbServiceApp.GetAllShareDbApi()
 	if err != nil {
 		zlog.Error(innerLogName, "获取分库列表失败", err)
-		return
+		sum.LastError = "获取分库列表失败: " + err.Error()
+		return sum
 	}
 
-	removed := 0
 	for _, shard := range shards {
 		if shard.DbLogicType != "" && shard.DbLogicType != "log" {
 			continue
@@ -119,24 +146,38 @@ func CleanExpiredArchiveShard() {
 				continue
 			}
 			if dropShardFile(innerLogName, shard) {
-				removed++
+				sum.DroppedShards++
+				sum.DroppedTables++
 			}
 			continue
 		}
 
-		if dropShardTables(innerLogName, shard, end, now) {
-			removed++
+		allGone, droppedCnt, failedCnt, firstErr := dropShardTables(innerLogName, shard, end, now)
+		sum.DroppedTables += droppedCnt
+		sum.FailedTables += failedCnt
+		if firstErr != "" && sum.LastError == "" {
+			sum.LastError = firstErr
+		}
+		if allGone {
+			sum.DroppedShards++
 		}
 	}
 
 	// 孤儿分区：库里有分区表、share_dbs 里却没有对应记录（记录被手工删了、或切表时记录没写成）。
 	// 只处理名字能算出周期键的，按周期终点判过期——认不出周期的一律不动。
-	orphan := dropOrphanPartitions(innerLogName, shards, now)
-
-	if removed > 0 || orphan > 0 {
-		waf_service.InvalidateShardCounts()
-		zlog.Info(innerLogName, "归档回收完成", "分片", removed, "孤儿分区表", orphan)
+	orphanDrop, orphanFail, orphanErr := dropOrphanPartitions(innerLogName, shards, now)
+	sum.OrphanDropped = orphanDrop
+	sum.DroppedTables += orphanDrop
+	sum.FailedTables += orphanFail
+	if orphanErr != "" && sum.LastError == "" {
+		sum.LastError = orphanErr
 	}
+
+	if sum.DroppedShards > 0 || sum.DroppedTables > 0 || sum.OrphanDropped > 0 {
+		waf_service.InvalidateShardCounts()
+		zlog.Info(innerLogName, "归档回收完成", "分片", sum.DroppedShards, "表/文件", sum.DroppedTables, "孤儿分区表", sum.OrphanDropped)
+	}
+	return sum
 }
 
 // dropShardFile 删除 SQLite 分区文件（含 -wal / -shm）与分片记录
@@ -160,20 +201,22 @@ func dropShardFile(innerLogName string, shard model.ShareDb) bool {
 }
 
 // dropShardTables 丢掉 MySQL/PG 分区里已过期的那些层。
-// 返回 true 表示这个分片已经整体没了、分片记录也删掉了。
-func dropShardTables(innerLogName string, shard model.ShareDb, end, now time.Time) bool {
+// 返回：整个分片是否已完全删除、本次丢弃表数、失败表数、首个错误信息。
+func dropShardTables(innerLogName string, shard model.ShareDb, end, now time.Time) (bool, int, int, string) {
 	suffix := archiveSuffix(shard.FileName)
 	if suffix == "" {
 		zlog.Debug(innerLogName, "认不出归档标识，跳过", "name", shard.FileName)
-		return false
+		return false, 0, 0, ""
 	}
 	db := global.GWAF_LOCAL_LOG_DB
 	if db == nil {
-		return false
+		return false, 0, 0, ""
 	}
 
 	left := 0
 	dropped := 0
+	failed := 0
+	firstErr := ""
 	for _, tier := range archiveTiers() {
 		part := tier.base + "_" + suffix
 		if !dialect.Get().TableExists(db, part) {
@@ -187,6 +230,10 @@ func dropShardTables(innerLogName string, shard model.ShareDb, end, now time.Tim
 		if err := dialect.Get().DropPartition(db, tier.base, part); err != nil {
 			zlog.Warn(innerLogName, "丢分区表失败", "table", part, "error", err.Error())
 			left++
+			failed++
+			if firstErr == "" {
+				firstErr = err.Error()
+			}
 			continue
 		}
 		dropped++
@@ -195,20 +242,23 @@ func dropShardTables(innerLogName string, shard model.ShareDb, end, now time.Tim
 	}
 
 	if left > 0 || dropped == 0 {
-		return false
+		return false, dropped, failed, firstErr
 	}
 	if err := waf_service.WafShareDbServiceApp.DeleteById(shard.Id); err != nil {
 		zlog.Warn(innerLogName, "删除归档记录失败", "name", shard.FileName, "error", err.Error())
-		return false
+		if firstErr == "" {
+			firstErr = err.Error()
+		}
+		return false, dropped, failed, firstErr
 	}
-	return true
+	return true, dropped, failed, firstErr
 }
 
 // dropOrphanPartitions 丢掉没有分片记录、且周期已过期的分区表。
 // 保守起见只动「名字能算出周期键」的表：认不出周期的可能是用户自己建的表。
-func dropOrphanPartitions(innerLogName string, shards []model.ShareDb, now time.Time) int {
+func dropOrphanPartitions(innerLogName string, shards []model.ShareDb, now time.Time) (int, int, string) {
 	if dialect.Get().IsFileBased() || global.GWAF_LOCAL_LOG_DB == nil {
-		return 0
+		return 0, 0, ""
 	}
 	known := make(map[string]struct{}, len(shards)*4)
 	for _, s := range shards {
@@ -220,6 +270,8 @@ func dropOrphanPartitions(innerLogName string, shards []model.ShareDb, now time.
 	}
 
 	dropped := 0
+	failed := 0
+	firstErr := ""
 	for _, tier := range archiveTiers() {
 		parts, err := dialect.Get().ListPartitions(global.GWAF_LOCAL_LOG_DB, tier.base)
 		if err != nil {
@@ -239,11 +291,64 @@ func dropOrphanPartitions(innerLogName string, shards []model.ShareDb, now time.
 			}
 			if err := dialect.Get().DropPartition(global.GWAF_LOCAL_LOG_DB, tier.base, part); err != nil {
 				zlog.Warn(innerLogName, "丢孤儿分区表失败", "table", part, "error", err.Error())
+				failed++
+				if firstErr == "" {
+					firstErr = err.Error()
+				}
 				continue
 			}
 			dropped++
 			zlog.Info(innerLogName, "已丢无记录的过期分区表", "table", part, "周期", key, "保留天数", tier.days)
 		}
 	}
-	return dropped
+	return dropped, failed, firstErr
+}
+
+// ListOrphanLogPartitions 列出 MySQL/PG 中没有 share_dbs 记录但名字含周期键的孤儿分区表，供管理端展示。
+func ListOrphanLogPartitions(now time.Time) []OrphanLogPartition {
+	if dialect.Get().IsFileBased() || global.GWAF_LOCAL_LOG_DB == nil || global.GWAF_LOCAL_DB == nil {
+		return nil
+	}
+	shards, err := waf_service.WafShareDbServiceApp.GetAllShareDbApi()
+	if err != nil {
+		return nil
+	}
+	known := make(map[string]struct{}, len(shards)*4)
+	for _, s := range shards {
+		if suffix := archiveSuffix(s.FileName); suffix != "" {
+			for _, tier := range archiveTiers() {
+				known[tier.base+"_"+suffix] = struct{}{}
+			}
+		}
+	}
+
+	var out []OrphanLogPartition
+	for _, tier := range archiveTiers() {
+		parts, err := dialect.Get().ListPartitions(global.GWAF_LOCAL_LOG_DB, tier.base)
+		if err != nil {
+			continue
+		}
+		for _, part := range parts {
+			if _, ok := known[part]; ok {
+				continue
+			}
+			key, ok := partition.KeyFromName(part)
+			if !ok {
+				continue
+			}
+			_, end, err := partition.Range(key)
+			if err != nil {
+				continue
+			}
+			out = append(out, OrphanLogPartition{
+				TableName:  part,
+				BaseTable:  tier.base,
+				PeriodKey:  key,
+				PeriodEnd:  end.Format("2006-01-02"),
+				Expired:    partition.Expired(key, tier.days, now),
+				RetainDays: tier.days,
+			})
+		}
+	}
+	return out
 }

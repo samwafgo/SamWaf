@@ -143,3 +143,49 @@ func (w *WafDataRetentionApi) VacuumStatsApi(c *gin.Context) {
 	}
 	response.OkWithMessage("已启动后台空间压缩任务", c)
 }
+
+// GetLogStatusApi 获取日志库引擎、容量、保留天数配置、孤儿表及最近清理状态
+// @Summary      获取日志库保留与清理状态
+// @Tags         数据保留策略
+// @Produce      json
+// @Success      200  {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/log_status [get]
+func (w *WafDataRetentionApi) GetLogStatusApi(c *gin.Context) {
+	st, err := waftask.GetLogDBStatus("")
+	if err != nil {
+		response.FailWithMessage("获取日志库状态失败:"+err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(st, "获取成功", c)
+}
+
+// RunLogCleanupApi 一键触发日志库过期清理（实时表按行删 + 归档分区按保留期回收）
+// @Summary      一键触发日志过期清理
+// @Tags         数据保留策略
+// @Produce      json
+// @Success      200  {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/log_run_cleanup [post]
+func (w *WafDataRetentionApi) RunLogCleanupApi(c *gin.Context) {
+	if err := waftask.StartAsyncLogCleanup(); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已启动日志过期清理任务", c)
+}
+
+// VacuumLogApi 压缩 SQLite 日志实时库并回收磁盘空间
+// @Summary      压缩日志实时库并回收空间
+// @Tags         数据保留策略
+// @Produce      json
+// @Success      200  {object}  response.Response
+// @Security     ApiKeyAuth
+// @Router       /wafhost/dataretention/log_vacuum [post]
+func (w *WafDataRetentionApi) VacuumLogApi(c *gin.Context) {
+	if err := waftask.StartAsyncCompactLogDB(); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已启动日志库空间压缩任务", c)
+}

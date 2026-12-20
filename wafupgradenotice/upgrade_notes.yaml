@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_log_retention_dual_tab_and_shard_seq_fix
+    version: v1.3.26-beta.2
+    kind: notice
+    level: normal
+    page: /sys/DataRetention
+    doc: https://doc.samwaf.com/guide/DataRetention.html
+    apply:
+      type: navigate
+    zh:
+      title: 「数据保留策略」升级双 Tab 统一管理日志库与统计库，并修复同月短保留期分片撞号
+      detail: >-
+        针对用户将日志保留期调短（如 7 天）后不易判断归档表何时回收、缺少立即清理入口，以及同月高频切分叠加短保留期时的序号撞表隐患，本次更新做了三项改进：
+        1. 「系统设置 → 数据保留策略」升级为「日志库（samwaf_log）」与「统计库（samwaf_stats）」双 Tab 统一总控台，日志库保留天数继续与「访问日志 → 日志配置」共用单一数据源，直接展示每个归档分片的真实时间范围（start_time ~ end_time）、预计自动过期日期与孤儿分区提示；
+        2. 日志库新增「立即执行过期清理」与（SQLite 专属）「压缩回收空间」按钮，界面直接展示最近一次自动/手动清理结果及跳过/失败原因；
+        3. 修复同月超限切分序号（nextPeriodSeq）使用存活记录数 COUNT(*)+1 在早期分片被回收后与已有物理表重名的问题，改为取同月最大序号 +1 并校验物理表/文件防撞，同时换表失败不再写入脏元数据记录。
+      revert: 本次改动完全兼容存量归档分片表名与原有「访问日志 → 日志配置」入口，无需回退配置。
+    en:
+      title: Unified Data Retention console for Log & Stats DBs, plus same-month shard sequence collision fix
+      detail: >-
+        To clarify archive partition expiry under short retention windows (e.g., 7 days), provide immediate cleanup controls, and prevent shard naming collisions:
+        1. System Settings -> Data Retention now features two tabs for Log DB (samwaf_log) and Stats DB (samwaf_stats), sharing the single source of truth with Visit Log retention settings while showing each archive shard's actual time range (start_time ~ end_time), expiry ETA, and orphan partition alerts;
+        2. Added "Clean Expired Now" and (SQLite-only) "Compact & Reclaim Space" actions for the Log DB, along with last cleanup summary and error/skip visibility;
+        3. Fixed nextPeriodSeq using COUNT(*)+1, which could collide with existing physical partition tables after early same-month shards expired. It now uses MAX(seq)+1 with physical table/file checks and skips inserting share_dbs metadata when primary table swap fails.
+      revert: Fully compatible with existing archive partition tables and Visit Log settings; no rollback needed.
   - id: v1_3_26_owasp_body_inspect_and_scantool_fp
     version: v1.3.26-beta.2
     kind: notice

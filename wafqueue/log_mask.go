@@ -1,15 +1,19 @@
 package wafqueue
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
-// 落库前报文脱敏：event_payload 的 HEADER/COOKIES/ResHeader/POST_FORM 原样落库会把
-// Basic 凭据、会话令牌、表单密码留在日志库里；窄行 URL/RawQuery 也要抹，GET 凭证常挂查询串上。
-// 脱敏只在副本上做、不改动原始 WebLog 对象；请求体在上游引擎已按同一开关做过 DLP。
+// 落库前报文脱敏：event_payload 的 HEADER/COOKIES/ResHeader/POST_FORM/BODY/RES_BODY 原样落库会把
+// Basic 凭据、会话令牌、表单密码、JSON 字段里的 token 和 499 诊断头留在日志库里；
+// 窄行 URL/RawQuery 也要抹，GET 凭证常挂查询串上。
+// 脱敏只在副本上做、不改动原始 WebLog 对象。
 
 // persistSensitiveHeaders 请求侧一律整体脱敏的头。
 var persistSensitiveHeaders = map[string]struct{}{
@@ -148,4 +152,109 @@ func maskPersistedRequestURI(uri string) string {
 		return uri
 	}
 	return path + "?" + maskPersistedQuery(query)
+}
+
+var (
+	// Go map 打印的请求头（499 诊断 RES_BODY）：Authorization:[Bearer xxx]
+	persistedHeaderMapEntryRegex = regexp.MustCompile(`\b([A-Za-z0-9_-]+):\[([^\]]*)\]`)
+	// 文本里的头行：Authorization: Bearer xxx
+	persistedHeaderLineRegex = regexp.MustCompile(`(?m)^([ \t]*[A-Za-z0-9_-]+[ \t]*:[ \t]*)([^\r\n]+)`)
+	persistedBearerRegex     = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}`)
+	persistedJWTRegex        = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`)
+)
+
+// maskPersistedBody 对落库副本中的请求/响应正文脱敏：
+// JSON 按字段名、表单按字段名，文本兜底抹头值/Bearer/JWT。
+func maskPersistedBody(body string) string {
+	if body == "" {
+		return ""
+	}
+	prefix := ""
+	payload := body
+	if strings.HasPrefix(payload, "【已脱敏】") {
+		prefix = "【已脱敏】"
+		payload = strings.TrimPrefix(payload, prefix)
+	}
+	if masked, ok := maskPersistedJSONBody(payload); ok {
+		payload = masked
+	} else if strings.Contains(payload, "=") && !strings.ContainsAny(payload, "\r\n") {
+		payload = maskPersistedForm(payload)
+	}
+	payload = maskPersistedInlineSecrets(payload)
+	return prefix + payload
+}
+
+// maskPersistedJSONBody 递归替换敏感字段的值为 [MASKED]。返回 ok=true 表示原文是合法 JSON。
+func maskPersistedJSONBody(body string) (string, bool) {
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return body, false
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return body, false
+	}
+	masked, changed := maskPersistedJSONValue(v)
+	if !changed {
+		return body, true
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(masked); err != nil {
+		return body, false
+	}
+	return strings.TrimRight(buf.String(), "\n"), true
+}
+
+func maskPersistedJSONValue(v any) (any, bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		changed := false
+		for k, val := range x {
+			if isPersistSensitiveField(k) {
+				x[k] = maskedMarker
+				changed = true
+				continue
+			}
+			if masked, ok := maskPersistedJSONValue(val); ok {
+				x[k] = masked
+				changed = true
+			}
+		}
+		return x, changed
+	case []any:
+		changed := false
+		for i, val := range x {
+			if masked, ok := maskPersistedJSONValue(val); ok {
+				x[i] = masked
+				changed = true
+			}
+		}
+		return x, changed
+	default:
+		return v, false
+	}
+}
+
+// maskPersistedInlineSecrets 处理正文里混入的头行、Go map 头打印（499 RES_BODY）和独立令牌。
+func maskPersistedInlineSecrets(s string) string {
+	s = persistedHeaderMapEntryRegex.ReplaceAllStringFunc(s, func(m string) string {
+		name, _, _ := strings.Cut(m, ":")
+		if isPersistSensitiveHeader(strings.ToLower(name)) {
+			return name + ":" + maskedMarker
+		}
+		return m
+	})
+	s = persistedHeaderLineRegex.ReplaceAllStringFunc(s, func(m string) string {
+		name, _, _ := strings.Cut(m, ":")
+		if isPersistSensitiveHeader(strings.ToLower(strings.TrimSpace(name))) {
+			return name + ": " + maskedMarker
+		}
+		return m
+	})
+	s = persistedBearerRegex.ReplaceAllString(s, "Bearer "+maskedMarker)
+	s = persistedJWTRegex.ReplaceAllString(s, maskedMarker)
+	return s
 }

@@ -2524,6 +2524,61 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 			},
 			Rollback: func(*gorm.DB) error { return nil },
 		},
+		// 实时安全动态监测与通知联动策略表
+		{
+			ID: "202612210001_create_live_incident_policy_table",
+			Migrate: func(tx *gorm.DB) error {
+				zlog.Info("迁移 202612210001: 创建实时安全动态策略表")
+				if err := tx.AutoMigrate(&model.LiveIncidentPolicy{}); err != nil {
+					return fmt.Errorf("创建 live_incident_policies 表失败: %w", err)
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				return tx.Migrator().DropTable(&model.LiveIncidentPolicy{})
+			},
+		},
+		// 预置 live_incidents 的统计库数据保留策略
+		{
+			ID: "202612210002_seed_live_incidents_retention_policy",
+			Migrate: func(tx *gorm.DB) error {
+				if err := tx.AutoMigrate(&model.DataRetentionPolicy{}); err != nil {
+					return fmt.Errorf("确保 data_retention_policies 表失败: %w", err)
+				}
+				var count int64
+				tx.Model(&model.DataRetentionPolicy{}).Where("table_name = ?", "live_incidents").Count(&count)
+				if count == 0 {
+					now := customtype.JsonTime(time.Now())
+					policy := model.DataRetentionPolicy{
+						BaseOrm: baseorm.BaseOrm{
+							Id:          uuid.GenUUID(),
+							USER_CODE:   global.GWAF_USER_CODE,
+							Tenant_ID:   global.GWAF_TENANT_ID,
+							CREATE_TIME: now,
+							UPDATE_TIME: now,
+						},
+						TableName:     "live_incidents",
+						DbType:        "stats",
+						RetainDays:    90,
+						RetainRows:    50000,
+						DayField:      "create_time",
+						DayFieldType:  "datetime",
+						RowOrderField: "create_time",
+						RowOrderDir:   "DESC",
+						CleanEnabled:  0,
+						Remarks:       "实时安全动态事件-按create_time判断天数,保留最新事件行",
+					}
+					if err := tx.Create(&policy).Error; err != nil {
+						return fmt.Errorf("初始化 live_incidents 保留策略失败: %w", err)
+					}
+					zlog.Info("默认保留策略已创建", "table", "live_incidents")
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				return tx.Where("table_name = ?", "live_incidents").Delete(&model.DataRetentionPolicy{}).Error
+			},
+		},
 	})
 
 	// 执行迁移

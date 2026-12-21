@@ -4,6 +4,7 @@ import (
 	"SamWaf/common/tasklog"
 	"SamWaf/common/zlog"
 	"SamWaf/global"
+	"SamWaf/innerbean"
 	"SamWaf/iplocation"
 	"SamWaf/model"
 	"SamWaf/model/request"
@@ -248,6 +249,16 @@ func setConfigIntValue(name string, value int64, change int) {
 		break
 	case "enable_system_stats_push":
 		global.GCONFIG_ENABLE_SYSTEM_STATS_PUSH = value
+		break
+	case "live_incident_dock_enable":
+		global.GCONFIG_LIVE_INCIDENT_DOCK_ENABLE = value
+		if change == 1 && global.GQEQUE_MESSAGE_DB != nil {
+			enabled := value == 1
+			global.GQEQUE_MESSAGE_DB.Enqueue(innerbean.LiveIncidentMessageInfo{
+				Action:      "dock_toggle",
+				DockEnabled: &enabled,
+			})
+		}
 		break
 	case "ip_tag_db":
 		if value != 0 {
@@ -900,6 +911,7 @@ func TaskLoadSetting(initLoad bool) {
 	updateConfigIntItem(initLoad, "system", "fake_spider_captcha", global.GCONFIG_RECORD_FAKE_SPIDER_CAPTCHA, "伪爬虫进行图形挑战开关 0 放过 1 显示图形验证码", "int", "", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_proxy_protocol", global.GCONFIG_ENABLE_PROXY_PROTOCOL, "是否启用Proxy Protocol（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_system_stats_push", global.GCONFIG_ENABLE_SYSTEM_STATS_PUSH, "是否启用系统统计数据推送（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
+	updateConfigIntItem(initLoad, "system", "live_incident_dock_enable", global.GCONFIG_LIVE_INCIDENT_DOCK_ENABLE, "是否在管理端右侧边缘常驻显示「实时动态」悬浮入口（1显示 0关闭，默认显示；关闭后仍可通过仪表盘左侧菜单访问历史归档与策略）", "options", "0|关闭,1|显示", configMap)
 
 	// 指纹认证相关配置
 	updateConfigIntItem(initLoad, "system", "allow_container_selfupdate", global.GCONFIG_ALLOW_CONTAINER_SELFUPDATE, "容器(Docker等)环境是否允许应用内升级（0拦截 1允许，默认拦截）。容器里的程序文件在镜像可写层，应用内升级只在本次容器生命周期有效，容器重建后会回退成镜像自带的旧版本，而数据库已被新版本迁移且无法回退，会造成\"旧程序+新库\"的不一致。容器环境请改用更新镜像的方式升级；确实把程序文件挂到卷里的用户可置1自行放行", "options", "0|拦截,1|允许", configMap)

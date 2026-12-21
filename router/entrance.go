@@ -81,6 +81,7 @@ type ApiGroup struct {
 	WafUIPreferenceRouter
 	UpgradeNoticeRouter
 	WafConfigBackupRouter
+	WafLiveIncidentRouter
 }
 type PublicApiGroup struct {
 	LoginRouter

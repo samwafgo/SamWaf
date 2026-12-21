@@ -118,6 +118,8 @@ var allowedCleanupTables = map[string]struct{}{
 	"stats_actor_path_days": {},
 	"stats_actor_ua_days":   {},
 	"stats_path_rule_days":  {},
+	// 实时安全动态与态势事件历史台账
+	"live_incidents": {},
 }
 
 // validatePolicyIdentifiers 校验保留策略中所有会被拼接进 SQL 的标识符字段。

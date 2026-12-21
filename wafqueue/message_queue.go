@@ -73,6 +73,8 @@ func ProcessMessageDequeEngine() {
 				case innerbean.SystemStatsData:
 					//系统统计数据
 					sendToWebSocket("系统统计信息", "", msg, "SystemStats")
+				case innerbean.LiveIncidentMessageInfo:
+					handleLiveIncidentMessage(msg)
 				}
 
 			}
@@ -293,6 +295,69 @@ func handleIPBanMessage(msg innerbean.IPBanMessageInfo) {
 	if strings.Contains(msg.OperaType, "主机远程登录爆破") {
 		sendToWebSocket("主机防爆破封禁", wsContent, msg, "HostGuard")
 	}
+}
+
+// handleLiveIncidentMessage 处理实时安全动态状态变更：
+// 1. 始终通过专用命令字 LiveIncident 推送给前端右侧动态抽屉（不污染顶栏铃铛）；
+// 2. 仅在 start / recover 且策略开启通知时，投递事件级外部渠道通知。
+func handleLiveIncidentMessage(msg innerbean.LiveIncidentMessageInfo) {
+	sendToWebSocket("实时安全动态", "", msg, "LiveIncident")
+
+	if !msg.NotifyEnabled || (msg.Action != "start" && msg.Action != "recover") {
+		return
+	}
+	inc := msg.Incident
+	var msgType, title, content string
+	if msg.Action == "start" {
+		msgType = model.MSG_TYPE_LIVE_INCIDENT_START
+		if inc.Category == model.LiveIncidentCategoryTraffic {
+			title = fmt.Sprintf("[SamWaf 实时动态 · 发生] %s 吞吐量突增", inc.Host)
+			content = fmt.Sprintf(
+				"事件类型：%s\n受影响站点：%s\n发生时间：%s\n当前指标：%.1f QPS（基线 %.1f） · %.2f MB/s（基线 %.2f MB/s）\n流量归因：%d%% 正常请求 / %d%% 攻击拦截\n说明：持续期间不再重复推送，恢复后将发送汇总报告。",
+				inc.RuleSummary, inc.Host, time.Unix(inc.StartedAt, 0).Format("2006-01-02 15:04:05"),
+				inc.QPSCurrent, inc.QPSBaseline, inc.BWCurrentMBps, inc.BWBaselineMBps,
+				inc.NormalPct, inc.AttackPct,
+			)
+		} else if inc.EventType == model.LiveIncidentTypeDistributedAttack {
+			title = fmt.Sprintf("[SamWaf 实时动态 · 发生] %s 遭多 IP 分布式攻击", inc.Host)
+			content = fmt.Sprintf(
+				"事件类型：%s\n受影响站点：%s\n来源概览：%s\n发生时间：%s\n当前累计拦截：%d 次（速率 %.1f req/s）\n说明：多 IP 攻击已自动聚合为单条事件，持续期间不再重复推送，平息后发送汇总报告。",
+				inc.RuleSummary, inc.Host, inc.ClientIP,
+				time.Unix(inc.StartedAt, 0).Format("2006-01-02 15:04:05"),
+				inc.HitCount, inc.CurrentRate,
+			)
+		} else {
+			title = fmt.Sprintf("[SamWaf 实时动态 · 发生] %s 遭 %s 持续攻击", inc.Host, inc.ClientIP)
+			content = fmt.Sprintf(
+				"事件类型：%s\n受影响站点：%s\n攻击来源：%s %s\n发生时间：%s\n当前累计拦截：%d 次（速率 %.1f req/s）\n说明：持续期间不再重复推送，攻击平息后将发送汇总报告。",
+				inc.RuleSummary, inc.Host, inc.ClientIP, inc.Geo,
+				time.Unix(inc.StartedAt, 0).Format("2006-01-02 15:04:05"),
+				inc.HitCount, inc.CurrentRate,
+			)
+		}
+	} else {
+		msgType = model.MSG_TYPE_LIVE_INCIDENT_RECOVER
+		if inc.Category == model.LiveIncidentCategoryTraffic {
+			title = fmt.Sprintf("[SamWaf 实时动态 · 已恢复] %s 吞吐量恢复平稳", inc.Host)
+			content = fmt.Sprintf(
+				"事件类型：%s\n受影响站点：%s\n起止时间：%s ~ %s（共持续 %d 秒）\n峰值记录：%.1f QPS（基线 %.1f） · %.2f MB/s（基线 %.2f MB/s）\n摘要：%s",
+				inc.RuleSummary, inc.Host,
+				time.Unix(inc.StartedAt, 0).Format("15:04:05"),
+				time.Unix(inc.RecoveredAt, 0).Format("15:04:05"),
+				inc.DurationSec, inc.QPSPeak, inc.QPSBaseline, inc.BWPeakMBps, inc.BWBaselineMBps, inc.Summary,
+			)
+		} else {
+			title = fmt.Sprintf("[SamWaf 实时动态 · 已平息] %s 攻击已结束", inc.Host)
+			content = fmt.Sprintf(
+				"事件类型：%s\n受影响站点：%s\n攻击来源：%s %s\n起止时间：%s ~ %s（共持续 %d 秒）\n累计拦截：%d 次（峰值 %.1f req/s）\n摘要：%s",
+				inc.RuleSummary, inc.Host, inc.ClientIP, inc.Geo,
+				time.Unix(inc.StartedAt, 0).Format("15:04:05"),
+				time.Unix(inc.RecoveredAt, 0).Format("15:04:05"),
+				inc.DurationSec, inc.HitCount, inc.PeakRate, inc.Summary,
+			)
+		}
+	}
+	go waf_service.WafNotifySenderServiceApp.SendLiveIncidentNotification(msg.NotifyChannelIDs, msgType, title, content)
 }
 
 // sendToWebSocket 统一的 WebSocket 发送函数。

@@ -57,4 +57,7 @@ const (
 	// 管理端登录来源变化：同理和 user_login 拆开，日常登录归 user_login，
 	// 换 IP/换归属地这种「可能是别人登进来了」的事件单独一类，方便只订阅它。
 	MSG_TYPE_MANAGE_LOGIN_ABNORMAL = "manage_login_abnormal" // 管理端登录-来源变化告警
+	// 实时安全动态：拆成发生与恢复汇总两类，便于事件级推送且不刷屏
+	MSG_TYPE_LIVE_INCIDENT_START   = "live_incident_start"   // 实时安全动态-事件发生
+	MSG_TYPE_LIVE_INCIDENT_RECOVER = "live_incident_recover" // 实时安全动态-事件恢复汇总
 )

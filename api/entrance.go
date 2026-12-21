@@ -85,6 +85,7 @@ type APIGroup struct {
 	WafUIPreferenceApi
 	WafUpgradeNoticeApi
 	WafConfigBackupApi
+	WafLiveIncidentApi
 }
 
 var APIGroupAPP = new(APIGroup)

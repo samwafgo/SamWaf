@@ -1,13 +1,13 @@
 package wafqueue
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"SamWaf/utils"
 )
 
 // 落库前报文脱敏：event_payload 的 HEADER/COOKIES/ResHeader/POST_FORM/BODY/RES_BODY 原样落库会把
@@ -26,10 +26,7 @@ var persistSensitiveHeaders = map[string]struct{}{
 // 与 wafenginecore/clientip_probe.go 的探针脱敏规则同源，改这里要同步改那边。
 var persistSensitiveHeaderKeywords = []string{"token", "secret", "password", "passwd", "credential", "api-key", "apikey", "auth", "session", "signature"}
 
-// persistSensitiveFieldKeywords Cookie/表单字段名带这些关键字的，值一律脱敏。
-var persistSensitiveFieldKeywords = []string{"session", "auth", "token", "secret", "passwd", "password", "credential", "key", "sid", "jwt"}
-
-const maskedMarker = "[MASKED]"
+const maskedMarker = utils.LogMaskedMarker
 
 func isPersistSensitiveHeader(lowerName string) bool {
 	if _, ok := persistSensitiveHeaders[lowerName]; ok {
@@ -44,13 +41,7 @@ func isPersistSensitiveHeader(lowerName string) bool {
 }
 
 func isPersistSensitiveField(name string) bool {
-	lower := strings.ToLower(name)
-	for _, kw := range persistSensitiveFieldKeywords {
-		if strings.Contains(lower, kw) {
-			return true
-		}
-	}
-	return false
+	return utils.IsSensitiveLogField(name)
 }
 
 // maskPersistedHeaderLines 逐行脱敏 joinHeader 拼出的头串（"Name: value\r\n"）。
@@ -115,25 +106,6 @@ func maskPersistedForm(form string) string {
 		if !ok {
 			continue
 		}
-		if isPersistSensitiveField(name) {
-			parts[i] = name + "=" + maskedMarker
-		}
-	}
-	return strings.Join(parts, "&")
-}
-
-// maskPersistedQuery 查询串按参数名脱敏（GET 请求的凭证常挂在 ?api_key= 上）。
-// RawQuery 入库前已做多轮解码，参数名一般是明文；残留编码再解一次做判定。
-func maskPersistedQuery(query string) string {
-	if query == "" {
-		return ""
-	}
-	parts := strings.Split(query, "&")
-	for i, part := range parts {
-		name, _, ok := strings.Cut(part, "=")
-		if !ok {
-			continue
-		}
 		check := name
 		if dec, err := url.QueryUnescape(name); err == nil {
 			check = dec
@@ -143,6 +115,12 @@ func maskPersistedQuery(query string) string {
 		}
 	}
 	return strings.Join(parts, "&")
+}
+
+// maskPersistedQuery 查询串按参数名脱敏（GET 请求的凭证常挂在 ?api_key= 上）。
+// RawQuery 入库前已做多轮解码，参数名一般是明文；残留编码再解一次做判定。
+func maskPersistedQuery(query string) string {
+	return utils.MaskSensitiveQuery(query)
 }
 
 // maskPersistedRequestURI 只抹 ? 后的查询串，路径不动（路径做关键字匹配误伤太大）。
@@ -162,6 +140,8 @@ var (
 	persistedBearerRegex     = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}`)
 	persistedJWTRegex        = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`)
 )
+
+var persistedInlineHeaderHints = []string{"authorization", "cookie", "token", "secret", "password", "passwd", "credential", "api-key", "apikey", "auth", "session", "signature"}
 
 // maskPersistedBody 对落库副本中的请求/响应正文脱敏：
 // JSON 按字段名、表单按字段名，文本兜底抹头值/Bearer/JWT。
@@ -184,77 +164,140 @@ func maskPersistedBody(body string) string {
 	return prefix + payload
 }
 
-// maskPersistedJSONBody 递归替换敏感字段的值为 [MASKED]。返回 ok=true 表示原文是合法 JSON。
+// maskPersistedJSONBody 扫描 JSON 键值对并就地替换敏感字段的值为 [MASKED]。
+// 不要求 JSON 完整（Body 可能已被截断），保持原格式和键顺序；返回 ok=true 表示看起来是 JSON。
 func maskPersistedJSONBody(body string) (string, bool) {
-	dec := json.NewDecoder(strings.NewReader(body))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
 		return body, false
 	}
-	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		return body, false
+	type replacement struct {
+		start, end int
+		text       string
 	}
-	masked, changed := maskPersistedJSONValue(v)
-	if !changed {
-		return body, true
-	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(masked); err != nil {
-		return body, false
-	}
-	return strings.TrimRight(buf.String(), "\n"), true
-}
-
-func maskPersistedJSONValue(v any) (any, bool) {
-	switch x := v.(type) {
-	case map[string]any:
-		changed := false
-		for k, val := range x {
-			if isPersistSensitiveField(k) {
-				x[k] = maskedMarker
-				changed = true
+	var reps []replacement
+	for i := 0; i < len(body); {
+		if body[i] != '"' {
+			i++
+			continue
+		}
+		keyEnd, closed := scanJSONString(body, i)
+		if !closed {
+			break
+		}
+		var key string
+		if err := json.Unmarshal([]byte(body[i:keyEnd]), &key); err != nil {
+			i = keyEnd
+			continue
+		}
+		j := keyEnd
+		for j < len(body) && isJSONSpace(body[j]) {
+			j++
+		}
+		if j >= len(body) || body[j] != ':' {
+			i = keyEnd
+			continue
+		}
+		j++
+		for j < len(body) && isJSONSpace(body[j]) {
+			j++
+		}
+		if j >= len(body) {
+			break
+		}
+		valStart := j
+		var valEnd int
+		switch body[j] {
+		case '"':
+			valEnd, closed = scanJSONString(body, j)
+			if !closed {
+				valEnd = len(body)
+			}
+		case '{', '[':
+			// 敏感键对应对象/数组时不整体替换，继续扫描内部键值对。
+			i = j
+			continue
+		default:
+			valEnd = j
+			for valEnd < len(body) && !isJSONSpace(body[valEnd]) && body[valEnd] != ',' && body[valEnd] != '}' && body[valEnd] != ']' {
+				valEnd++
+			}
+			if valEnd == valStart {
+				i = j
 				continue
 			}
-			if masked, ok := maskPersistedJSONValue(val); ok {
-				x[k] = masked
-				changed = true
-			}
 		}
-		return x, changed
-	case []any:
-		changed := false
-		for i, val := range x {
-			if masked, ok := maskPersistedJSONValue(val); ok {
-				x[i] = masked
-				changed = true
-			}
+		if isPersistSensitiveField(key) {
+			reps = append(reps, replacement{valStart, valEnd, `"` + maskedMarker + `"`})
 		}
-		return x, changed
-	default:
-		return v, false
+		i = valEnd
 	}
+	if len(reps) == 0 {
+		return body, true
+	}
+	var b strings.Builder
+	last := 0
+	for _, r := range reps {
+		b.WriteString(body[last:r.start])
+		b.WriteString(r.text)
+		last = r.end
+	}
+	b.WriteString(body[last:])
+	return b.String(), true
+}
+
+// scanJSONString 从 start 处的引号开始扫描 JSON 字符串，返回结束位置（含右引号）和是否闭合。
+func scanJSONString(s string, start int) (int, bool) {
+	for i := start + 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			return i + 1, true
+		}
+	}
+	return len(s), false
+}
+
+func isJSONSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
 }
 
 // maskPersistedInlineSecrets 处理正文里混入的头行、Go map 头打印（499 RES_BODY）和独立令牌。
 func maskPersistedInlineSecrets(s string) string {
-	s = persistedHeaderMapEntryRegex.ReplaceAllStringFunc(s, func(m string) string {
-		name, _, _ := strings.Cut(m, ":")
-		if isPersistSensitiveHeader(strings.ToLower(name)) {
-			return name + ":" + maskedMarker
+	lower := strings.ToLower(s)
+	if strings.Contains(s, ":") && containsPersistedInlineHeaderHint(lower) {
+		if strings.Contains(s, "[") {
+			s = persistedHeaderMapEntryRegex.ReplaceAllStringFunc(s, func(m string) string {
+				name, _, _ := strings.Cut(m, ":")
+				if isPersistSensitiveHeader(strings.ToLower(name)) {
+					return name + ":" + maskedMarker
+				}
+				return m
+			})
 		}
-		return m
-	})
-	s = persistedHeaderLineRegex.ReplaceAllStringFunc(s, func(m string) string {
-		name, _, _ := strings.Cut(m, ":")
-		if isPersistSensitiveHeader(strings.ToLower(strings.TrimSpace(name))) {
-			return name + ": " + maskedMarker
-		}
-		return m
-	})
-	s = persistedBearerRegex.ReplaceAllString(s, "Bearer "+maskedMarker)
-	s = persistedJWTRegex.ReplaceAllString(s, maskedMarker)
+		s = persistedHeaderLineRegex.ReplaceAllStringFunc(s, func(m string) string {
+			name, _, _ := strings.Cut(m, ":")
+			if isPersistSensitiveHeader(strings.ToLower(strings.TrimSpace(name))) {
+				return name + ": " + maskedMarker
+			}
+			return m
+		})
+	}
+	if strings.Contains(lower, "bearer") {
+		s = persistedBearerRegex.ReplaceAllString(s, "Bearer "+maskedMarker)
+	}
+	if strings.Contains(lower, "eyj") {
+		s = persistedJWTRegex.ReplaceAllString(s, maskedMarker)
+	}
 	return s
+}
+
+func containsPersistedInlineHeaderHint(lower string) bool {
+	for _, hint := range persistedInlineHeaderHints {
+		if strings.Contains(lower, hint) {
+			return true
+		}
+	}
+	return false
 }

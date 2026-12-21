@@ -268,3 +268,75 @@ func TestExtractPayloadBodyMaskDisabledStoresRaw(t *testing.T) {
 		t.Fatalf("开关关闭时应原样落库: body=%q res_body=%q", p.BODY, p.RES_BODY)
 	}
 }
+
+// JSON 字段名按词边界匹配：普通字段 keyword/author/inside 不能被误伤；格式与键顺序保持原样。
+func TestExtractPayloadJSONFieldBoundariesAndFormatting(t *testing.T) {
+	old := global.GCONFIG_RECORD_LOG_DESENSITIZE
+	global.GCONFIG_RECORD_LOG_DESENSITIZE = 1
+	defer func() { global.GCONFIG_RECORD_LOG_DESENSITIZE = old }()
+
+	lg := webdavLog()
+	lg.BODY = `{ "keyword": "select * from users", "author": "alice", "inside": "keep", ` +
+		`"token": "tok-secret-123456", "pushKey": "push-secret-123456", "api_key": "api-secret-123456" }`
+	p := extractPayload(lg, PayloadKindEvent)
+	if p == nil {
+		t.Fatal("报文不应为空")
+	}
+	for _, secret := range []string{"tok-secret-123456", "push-secret-123456", "api-secret-123456"} {
+		if strings.Contains(p.BODY, secret) {
+			t.Fatalf("BODY 仍含明文凭证 %q: %q", secret, p.BODY)
+		}
+	}
+	for _, keep := range []string{`"keyword": "select * from users"`, `"author": "alice"`, `"inside": "keep"`, `"token": "[MASKED]"`} {
+		if !strings.Contains(p.BODY, keep) {
+			t.Fatalf("BODY 字段边界或格式不对，缺少 %q: %q", keep, p.BODY)
+		}
+	}
+	if strings.Index(p.BODY, `"keyword"`) > strings.Index(p.BODY, `"token"`) {
+		t.Fatalf("JSON 键顺序被改变: %q", p.BODY)
+	}
+}
+
+// 截断的 JSON 不能因为解析失败就漏掉敏感字段，也不能丢前缀/已有内容。
+func TestExtractPayloadMasksTruncatedJSONBody(t *testing.T) {
+	old := global.GCONFIG_RECORD_LOG_DESENSITIZE
+	global.GCONFIG_RECORD_LOG_DESENSITIZE = 1
+	defer func() { global.GCONFIG_RECORD_LOG_DESENSITIZE = old }()
+
+	lg := webdavLog()
+	lg.BODY = `【已脱敏】{"token":"tok-secret-123456","platform":"android","pushKey":"push-secret-truncated`
+	p := extractPayload(lg, PayloadKindEvent)
+	if p == nil {
+		t.Fatal("报文不应为空")
+	}
+	for _, secret := range []string{"tok-secret-123456", "push-secret-truncated"} {
+		if strings.Contains(p.BODY, secret) {
+			t.Fatalf("截断 JSON 仍含明文凭证 %q: %q", secret, p.BODY)
+		}
+	}
+	if !strings.Contains(p.BODY, `"platform":"android"`) || !strings.Contains(p.BODY, maskedMarker) {
+		t.Fatalf("截断 JSON 脱敏结果异常: %q", p.BODY)
+	}
+}
+
+// 表单字段名可能被 URL 编码，解码后再判断是否敏感。
+func TestExtractPayloadMasksEscapedFormFieldNames(t *testing.T) {
+	old := global.GCONFIG_RECORD_LOG_DESENSITIZE
+	global.GCONFIG_RECORD_LOG_DESENSITIZE = 1
+	defer func() { global.GCONFIG_RECORD_LOG_DESENSITIZE = old }()
+
+	lg := webdavLog()
+	lg.BODY = "user=alice&pass%77ord=p4ss%77ord&api%5Fkey=api-secret-123456"
+	p := extractPayload(lg, PayloadKindEvent)
+	if p == nil {
+		t.Fatal("报文不应为空")
+	}
+	for _, secret := range []string{"p4ss%77ord", "api-secret-123456"} {
+		if strings.Contains(p.BODY, secret) {
+			t.Fatalf("编码字段仍未脱敏 %q: %q", secret, p.BODY)
+		}
+	}
+	if !strings.Contains(p.BODY, "user=alice") {
+		t.Fatalf("普通表单字段不应丢失: %q", p.BODY)
+	}
+}

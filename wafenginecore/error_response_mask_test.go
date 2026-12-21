@@ -20,7 +20,7 @@ func TestErrorResponse_MasksSensitiveRequestHeaders(t *testing.T) {
 	waf := &WafEngine{}
 	waf.InitRouting()
 
-	req := httptest.NewRequest(http.MethodPost, "http://example.test/api/push/apns-token", nil)
+	req := httptest.NewRequest(http.MethodPost, "http://example.test/api/push/apns-token?api_key=query-secret-123&page=2&access_token=query-token-456", nil)
 	req.Header.Set("Authorization", "Bearer oc_client_secret_token_1234567890")
 	req.Header.Set("Cookie", "oc_ui_session=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig123456")
 	req.Header.Set("X-Api-Key", "x-api-key-secret-987654321")
@@ -51,7 +51,12 @@ func TestErrorResponse_MasksSensitiveRequestHeaders(t *testing.T) {
 	if !strings.Contains(lg.RES_BODY, "[MASKED]") {
 		t.Fatalf("RES_BODY 逃逸脱敏标记: %q", lg.RES_BODY)
 	}
-	for _, keep := range []string{"Method: POST", "/api/push/apns-token", "test-agent/1.0"} {
+	for _, secret := range []string{"query-secret-123", "query-token-456"} {
+		if strings.Contains(lg.RES_BODY, secret) {
+			t.Fatalf("RES_BODY URL 查询串仍含凭证 %q: %q", secret, lg.RES_BODY)
+		}
+	}
+	for _, keep := range []string{"Method: POST", "/api/push/apns-token", "page=2", "test-agent/1.0"} {
 		if !strings.Contains(lg.RES_BODY, keep) {
 			t.Fatalf("RES_BODY 丢失排查信息 %q: %q", keep, lg.RES_BODY)
 		}

@@ -30,6 +30,7 @@ import (
 	"SamWaf/wafinit"
 	"SamWaf/wafipban"
 	"SamWaf/wafipc"
+	"SamWaf/waflive"
 	"SamWaf/wafmangeweb"
 	"SamWaf/wafnotify"
 	"SamWaf/wafowasp"
@@ -445,6 +446,9 @@ func (m *wafSystenService) run() {
 	//运行诊断：注册队列/缓存/WebSocket 计量器并启动 10s 趋势采样（内存环形缓冲，不落盘）
 	wafdiag.RegisterBuiltins()
 	wafdiag.StartSampler()
+
+	//实时安全动态与态势事件探测引擎（10s 内存滑窗聚合，开始/恢复落库并推送）
+	waflive.Start(global.GWAF_QUEUE_SHUTDOWN_SIGNAL)
 
 	//初始化一次系统参数信息
 	waftask.TaskLoadSetting(true)

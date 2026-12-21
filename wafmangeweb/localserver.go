@@ -189,6 +189,7 @@ func registerSharedRoutes(g *gin.RouterGroup) {
 	router.ApiGroupApp.InitIPLocationRouter(g)
 	router.ApiGroupApp.InitWafDataRetentionRouter(g)
 	router.ApiGroupApp.InitWafHostPathRuleRouter(g)
+	router.ApiGroupApp.InitWafLiveIncidentRouter(g)
 	// 界面偏好：按登录账号隔离（账号归属即授权边界），任意已登录角色均可存取本人的界面偏好
 	router.ApiGroupApp.InitWafUIPreferenceRouter(g)
 

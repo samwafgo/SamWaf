@@ -300,6 +300,78 @@ func RunStatsDBMigrations(db *gorm.DB) error {
 				)
 			},
 		},
+		// 迁移7: 实时安全动态与态势事件表
+		{
+			ID: "202612210001_create_live_incidents_table",
+			Migrate: func(tx *gorm.DB) error {
+				zlog.Info("迁移 202612210001: 创建实时安全动态事件表")
+				if err := tx.AutoMigrate(&model.LiveIncident{}); err != nil {
+					return fmt.Errorf("创建 live_incidents 表失败: %w", err)
+				}
+				ddlDB := tx.Session(&gorm.Session{
+					Logger: NewGormZLogger().LogMode(logger.Silent),
+				})
+				indexes := []struct{ name, table, sql string }{
+					{"idx_live_incidents_status_started", "live_incidents",
+						"CREATE INDEX IF NOT EXISTS idx_live_incidents_status_started ON live_incidents (tenant_id, user_code, status, started_at)"},
+					{"idx_live_incidents_host_started", "live_incidents",
+						"CREATE INDEX IF NOT EXISTS idx_live_incidents_host_started ON live_incidents (host_code, started_at)"},
+					{"idx_live_incidents_event_key", "live_incidents",
+						"CREATE INDEX IF NOT EXISTS idx_live_incidents_event_key ON live_incidents (event_key)"},
+				}
+				for _, idx := range indexes {
+					if err := safeCreateIndex(ddlDB, idx.table, idx.name, idx.sql); err != nil {
+						return fmt.Errorf("创建 live_incidents 索引 %s 失败: %w", idx.name, err)
+					}
+				}
+				zlog.Info("迁移 202612210001: 完成")
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				for _, name := range []string{
+					"idx_live_incidents_status_started",
+					"idx_live_incidents_host_started",
+					"idx_live_incidents_event_key",
+				} {
+					_ = tx.Exec("DROP INDEX IF EXISTS " + name).Error
+				}
+				return tx.Migrator().DropTable(&model.LiveIncident{})
+			},
+		},
+		// 迁移8: live_incidents 新增 top_ips_json 列（分布式攻击 Top 来源IP与归属地明细）
+		{
+			ID: "202612210002_add_live_incidents_top_ips",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.LiveIncident{}) {
+					return nil
+				}
+				if !tx.Migrator().HasColumn(&model.LiveIncident{}, "top_ips_json") {
+					if err := tx.Migrator().AddColumn(&model.LiveIncident{}, "TopIPsJSON"); err != nil {
+						return fmt.Errorf("新增 live_incidents.top_ips_json 列失败: %w", err)
+					}
+				}
+				return nil
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
+		// 迁移9: live_incidents 创建 create_time 索引（供统计库数据保留策略高效清理）
+		{
+			ID: "202612210003_add_live_incidents_create_time_index",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.LiveIncident{}) {
+					return nil
+				}
+				ddlDB := tx.Session(&gorm.Session{
+					Logger: NewGormZLogger().LogMode(logger.Silent),
+				})
+				return safeCreateIndex(ddlDB, "live_incidents", "idx_live_incidents_create_time",
+					"CREATE INDEX IF NOT EXISTS idx_live_incidents_create_time ON live_incidents (create_time)")
+			},
+			Rollback: func(tx *gorm.DB) error {
+				_ = tx.Exec("DROP INDEX IF EXISTS idx_live_incidents_create_time").Error
+				return nil
+			},
+		},
 	})
 
 	// 执行迁移

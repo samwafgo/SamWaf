@@ -2,6 +2,7 @@ package wafenginecore
 
 import (
 	"SamWaf/global"
+	"SamWaf/waflive"
 	"bufio"
 	"io"
 	"net"
@@ -55,6 +56,7 @@ func (m *trafficMeter) settle() {
 	in := m.in.Swap(0)
 	out := m.out.Swap(0)
 	global.AddTraffic(m.hostCode, m.host, m.day, m.hourTime, in, out)
+	waflive.RecordTraffic(m.hostCode, m.host, in, out)
 }
 
 // countingResponseWriter 计出站字节

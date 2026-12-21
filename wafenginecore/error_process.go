@@ -7,6 +7,7 @@ import (
 	"SamWaf/model"
 	"SamWaf/model/wafenginmodel"
 	"SamWaf/utils"
+	"SamWaf/waflive"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -45,6 +46,13 @@ func renderTemplate(templateContent string, data map[string]interface{}) ([]byte
 }
 
 func enqueueBlockNotify(weblog *innerbean.WebLog, ruleName string, messageType ...string) {
+	if weblog != nil {
+		loc := ""
+		if strings.TrimSpace(weblog.SRC_IP) != "" {
+			loc = utils.FormatIPLocation(weblog.SRC_IP)
+		}
+		waflive.RecordAttack(weblog.HOST_CODE, weblog.HOST, weblog.SRC_IP, loc, ruleName)
+	}
 	if len(messageType) > 0 && messageType[0] == model.MSG_TYPE_ATTACK_INFO {
 		location := ""
 		if strings.TrimSpace(weblog.SRC_IP) != "" {

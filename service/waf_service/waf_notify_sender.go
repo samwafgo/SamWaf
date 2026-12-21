@@ -157,6 +157,45 @@ func (receiver *WafNotifySenderService) SendNotification(messageType, title, con
 	receiver.SendEvent(ev)
 }
 
+// SendLiveIncidentNotification 实时安全动态事件级通知：
+// 优先投递策略勾选的渠道（写通知日志），并兼容通知订阅中配置了同类消息的其他渠道（按渠道去重）。
+func (receiver *WafNotifySenderService) SendLiveIncidentNotification(channelIDs []string, messageType, title, content string) {
+	if global.GWAF_NOTICE_TITLE != "" {
+		title = "[" + global.GWAF_NOTICE_TITLE + "] " + title
+	}
+	sentChannels := make(map[string]struct{}, len(channelIDs))
+	for _, cid := range channelIDs {
+		cid = strings.TrimSpace(cid)
+		if cid == "" {
+			continue
+		}
+		if _, dup := sentChannels[cid]; dup {
+			continue
+		}
+		var ch model.NotifyChannel
+		if err := receiver.getChannelById(cid, &ch); err != nil {
+			zlog.Debug("实时动态通知渠道不可用或已禁用", "channel_id", cid, "error", err.Error())
+			continue
+		}
+		sentChannels[cid] = struct{}{}
+		receiver.sendToChannel(ch, model.NotifySubscription{MessageType: messageType}, messageType, title, content, "live_incident_builtin")
+	}
+
+	// 同时投递给通过「通知订阅」订阅了该消息类型但不在直选清单里的渠道
+	subs := dedupSubscriptionsByChannel(WafNotifySubscriptionServiceApp.GetSubscriptionsByMessageType(messageType))
+	for _, sub := range subs {
+		if _, already := sentChannels[sub.ChannelId]; already {
+			continue
+		}
+		var ch model.NotifyChannel
+		if err := receiver.getChannelById(sub.ChannelId, &ch); err != nil {
+			continue
+		}
+		sentChannels[sub.ChannelId] = struct{}{}
+		receiver.sendToChannel(ch, sub, messageType, title, content, "live_incident_sub")
+	}
+}
+
 // logSuppressed 记录一条被抑制的通知
 //
 // 关键约束：抑制日志本身不能刷库。写不写由频控引擎决定（一个抑制窗口只写一条），

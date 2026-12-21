@@ -47,7 +47,8 @@ var (
 	GCONFIG_ACCESS_FORCE_DISABLE bool = false
 
 	//是否进行系统统计数据推送
-	GCONFIG_ENABLE_SYSTEM_STATS_PUSH int64 = 1 // 是否启用系统统计数据推送 1启用 0禁用
+	GCONFIG_ENABLE_SYSTEM_STATS_PUSH  int64 = 1 // 是否启用系统统计数据推送 1启用 0禁用
+	GCONFIG_LIVE_INCIDENT_DOCK_ENABLE int64 = 1 // 是否在管理端右侧边缘常驻显示「实时动态」悬浮入口 1显示 0关闭
 
 	// Proxy Protocol 开关（0：关闭；1：开启）
 	GCONFIG_ENABLE_PROXY_PROTOCOL int64 = 0

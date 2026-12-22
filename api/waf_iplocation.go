@@ -191,7 +191,7 @@ func (w *WafIPLocationApi) GetIPDBConfigApi(c *gin.Context) {
 		Ipv4Source: getConfigOrDefault("ip_v4_source", "ip2region"),
 		Ipv4Format: getConfigOrDefault("ip_v4_format", "legacy"),
 		Ipv6Source: getConfigOrDefault("ip_v6_source", "ip2region"),
-		Ipv6Format: getConfigOrDefault("ip_v6_format", "legacy"),
+		Ipv6Format: getConfigOrDefault("ip_v6_format", "opensource"),
 	}
 	response.OkWithDetailed(resp, "获取成功", c)
 }
@@ -373,6 +373,7 @@ func (w *WafIPLocationApi) UploadIPDBFileApi(c *gin.Context) {
 		return
 	}
 
+	var autoFormatMsg string
 	if global.GIPLOCATION_MANAGER != nil {
 		var reloadErr error
 		var sourceItem, sourceValue string
@@ -401,6 +402,18 @@ func (w *WafIPLocationApi) UploadIPDBFileApi(c *gin.Context) {
 		}
 
 		_ = applyIPConfig(sourceItem, sourceValue)
+
+		// 若自动探测纠正了 xdb 的 legacy/opensource 格式，同步写回配置保持界面与运行时一致
+		if ext == ".xdb" {
+			st := global.GIPLOCATION_MANAGER.GetStatus()
+			if ipType == "ipv4" && st.IPv4Format != "" && st.IPv4Format != global.GCONFIG_IP_V4_FORMAT {
+				_ = applyIPConfig("ip_v4_format", st.IPv4Format)
+				autoFormatMsg = "（已自动适配字段格式为 " + st.IPv4Format + "）"
+			} else if ipType == "ipv6" && st.IPv6Format != "" && st.IPv6Format != global.GCONFIG_IP_V6_FORMAT {
+				_ = applyIPConfig("ip_v6_format", st.IPv6Format)
+				autoFormatMsg = "（已自动适配字段格式为 " + st.IPv6Format + "）"
+			}
+		}
 	}
 
 	if err = os.Rename(tempPath, finalPath); err != nil {
@@ -409,7 +422,7 @@ func (w *WafIPLocationApi) UploadIPDBFileApi(c *gin.Context) {
 		return
 	}
 
-	response.OkWithMessage("文件上传成功并已重新加载", c)
+	response.OkWithMessage("文件上传成功并已重新加载"+autoFormatMsg, c)
 }
 
 // ReloadIPDBApi 重新加载 IP 数据库
@@ -459,7 +472,22 @@ func (w *WafIPLocationApi) ApplyIPDBUpgradeApi(c *gin.Context) {
 		return
 	}
 	dataDir := filepath.Join(utils.GetCurrentDir(), "data")
-	if err := iplocation.StartUpgrade(dataDir, req.Key, reloadManagerByCurrentConfig); err != nil {
+	onUpgraded := func(res iplocation.UpgradeResult) error {
+		if res.Format != "" {
+			switch res.Key {
+			case "ip2region_v4":
+				if err := applyIPConfig("ip_v4_format", string(res.Format)); err != nil {
+					return err
+				}
+			case "ip2region_v6":
+				if err := applyIPConfig("ip_v6_format", string(res.Format)); err != nil {
+					return err
+				}
+			}
+		}
+		return reloadManagerByCurrentConfig()
+	}
+	if err := iplocation.StartUpgrade(dataDir, req.Key, onUpgraded); err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
@@ -500,17 +528,18 @@ func (w *WafIPLocationApi) TestIPLookupApi(c *gin.Context) {
 
 	result := global.GIPLOCATION_MANAGER.Lookup(req.IP)
 
-	// 识别 IP 类型 + 使用的数据源/格式
+	// 识别 IP 类型 + 实际运行时使用的数据源/格式
 	ipType, usedSource, usedFormat := "未知", "", ""
+	st := global.GIPLOCATION_MANAGER.GetStatus()
 	if parsed := net.ParseIP(req.IP); parsed != nil {
 		if parsed.To4() != nil {
 			ipType = "IPv4"
-			usedSource = global.GCONFIG_IP_V4_SOURCE
-			usedFormat = global.GCONFIG_IP_V4_FORMAT
+			usedSource = st.IPv4Source
+			usedFormat = st.IPv4Format
 		} else {
 			ipType = "IPv6"
-			usedSource = global.GCONFIG_IP_V6_SOURCE
-			usedFormat = global.GCONFIG_IP_V6_FORMAT
+			usedSource = st.IPv6Source
+			usedFormat = st.IPv6Format
 		}
 	}
 

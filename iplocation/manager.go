@@ -52,7 +52,7 @@ func NewManager() *Manager {
 		v4Source: SourceIp2Region,
 		v4Format: FormatLegacy,
 		v6Source: SourceGeoLite2,
-		v6Format: FormatLegacy,
+		v6Format: FormatOpenSource,
 	}
 }
 
@@ -229,7 +229,7 @@ func (m *Manager) LoadV4Ip2Region(data []byte, format DBFormat) error {
 
 	m.v4Searcher = searcher
 	m.v4Source = SourceIp2Region
-	m.v4Format = format
+	m.v4Format = ResolveXDBFormat(format, searcher, false)
 	m.v4LoadTime = time.Now()
 	m.v4FileSize = int64(len(data))
 	m.v4CreateTime = time.Now() // 记录创建时间
@@ -280,7 +280,7 @@ func (m *Manager) LoadV6Ip2Region(data []byte, format DBFormat) error {
 
 	m.v6Searcher = searcher
 	m.v6Source = SourceIp2Region
-	m.v6Format = format
+	m.v6Format = ResolveXDBFormat(format, searcher, true)
 	m.v6LoadTime = time.Now()
 	m.v6FileSize = int64(len(data))
 	m.v6CreateTime = time.Now() // 记录创建时间

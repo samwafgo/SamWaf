@@ -149,6 +149,25 @@ type remoteFile struct {
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`
 	Size   int64  `json:"size"`
+	Format string `json:"format,omitempty"` // xdb 字段格式（可选，ip2region 缺省按 opensource）
+}
+
+// UpgradeResult 一次在线下载落盘后的元信息，传给重载回调用于联动更新格式等配置。
+type UpgradeResult struct {
+	Key      string
+	FileName string
+	Version  string
+	Format   DBFormat
+}
+
+func resolveRemoteFormat(key string, rf remoteFile) DBFormat {
+	if rf.Format != "" && IsValidDBFormat(rf.Format) {
+		return DBFormat(rf.Format)
+	}
+	if key == "ip2region_v4" || key == "ip2region_v6" {
+		return FormatOpenSource
+	}
+	return ""
 }
 
 // remoteManifest 远端 latest.json。
@@ -374,7 +393,7 @@ func CheckUpgrade(dataDir string) (*UpgradeInfo, error) {
 // 之所以不让接口同步等：35MB 在慢网上要几分钟，HTTP 请求挂那么久既容易被网关掐断，
 // 用户也只能看到一个转圈，不知道下到哪、还剩多少。
 // 参数校验（key 是否支持、是否已有任务在跑）在返回前同步做完，这样前端能立刻收到错误。
-func StartUpgrade(dataDir, key string, reload func() error) error {
+func StartUpgrade(dataDir, key string, reload func(UpgradeResult) error) error {
 	fileName := fileNameByKey(key)
 	if fileName == "" {
 		return fmt.Errorf("不支持下载的数据文件: %s", key)
@@ -420,7 +439,7 @@ func StartUpgrade(dataDir, key string, reload func() error) error {
 
 // ApplyUpgrade 同步下载指定 key 的数据文件并落到 dataDir。
 // 供单测与命令行场景使用；管理端界面走 StartUpgrade + GetProgress。
-func ApplyUpgrade(dataDir, key string, reload func() error) error {
+func ApplyUpgrade(dataDir, key string, reload func(UpgradeResult) error) error {
 	fileName := fileNameByKey(key)
 	if fileName == "" {
 		return fmt.Errorf("不支持下载的数据文件: %s", key)
@@ -453,7 +472,7 @@ func ApplyUpgrade(dataDir, key string, reload func() error) error {
 // 取清单 → 下载到 .downloading 临时文件 → sha256 校验 → 原子改名覆盖 → 记录版本 → 回调重载。
 // 校验不通过就把临时文件删掉，绝不覆盖现有可用的库——宁可保持旧数据，也不能让地区判定基于一个坏文件。
 // reload 由调用方传入（通常是 Manager.ReloadFromConfig 的包装），下载完立即生效，无需重启。
-func doUpgrade(ctx context.Context, dataDir, key, fileName string, reload func() error) error {
+func doUpgrade(ctx context.Context, dataDir, key, fileName string, reload func(UpgradeResult) error) error {
 	cfg := currentUpgradeCfg()
 	if cfg.UpdateVersionURL == "" {
 		return notifyErr(fmt.Errorf("未配置升级源"))
@@ -505,7 +524,13 @@ func doUpgrade(ctx context.Context, dataDir, key, fileName string, reload func()
 	writeLocalVersion(dataDir, key, manifest.Version)
 
 	if reload != nil {
-		if err = reload(); err != nil {
+		res := UpgradeResult{
+			Key:      key,
+			FileName: fileName,
+			Version:  manifest.Version,
+			Format:   resolveRemoteFormat(key, rf),
+		}
+		if err = reload(res); err != nil {
 			return notifyErr(fmt.Errorf("%s 已下载但重载失败: %w", fileName, err))
 		}
 	}

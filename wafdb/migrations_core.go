@@ -2579,6 +2579,20 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 				return tx.Where("table_name = ?", "live_incidents").Delete(&model.DataRetentionPolicy{}).Error
 			},
 		},
+		// 搜索引擎爬虫库本地覆盖与自定义爬虫表
+		{
+			ID: "202612220001_create_bot_provider_override_table",
+			Migrate: func(tx *gorm.DB) error {
+				zlog.Info("迁移 202612220001: 创建搜索引擎爬虫库覆盖表 bot_provider_override")
+				if err := tx.AutoMigrate(&model.BotProviderOverride{}); err != nil {
+					return fmt.Errorf("创建 bot_provider_override 表失败: %w", err)
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				return tx.Migrator().DropTable(&model.BotProviderOverride{})
+			},
+		},
 	})
 
 	// 执行迁移

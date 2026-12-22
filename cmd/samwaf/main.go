@@ -20,6 +20,7 @@ import (
 	"SamWaf/utils"
 	"SamWaf/wafai"
 	"SamWaf/wafappengine"
+	"SamWaf/wafbot"
 	"SamWaf/wafcli"
 	"SamWaf/wafconfig"
 	"SamWaf/wafdb"
@@ -341,6 +342,30 @@ func (m *wafSystenService) run() {
 		},
 	})
 
+	// 初始化搜索引擎爬虫库目录（data/samwafbotpack，与专项防护规则同构，支持 lock.txt 防覆盖）与在线签名升级上下文
+	_ = wafbot.InitFromDir(filepath.Join(utils.GetCurrentDir(), "data", "samwafbotpack"))
+	wafbot.ConfigureUpgrader(wafbot.UpgradeConfig{
+		UpdateVersionURL: global.GUPDATE_VERSION_URL,
+		ClientQuery:      wafupdate.ClientQuery,
+		NotifyFunc: func(success bool, msg string) {
+			if global.GQEQUE_MESSAGE_DB == nil {
+				return
+			}
+			successStr := "false"
+			if success {
+				successStr = "true"
+			}
+			global.GQEQUE_MESSAGE_DB.Enqueue(innerbean.UpdateResultMessageInfo{
+				BaseMessageInfo: innerbean.BaseMessageInfo{
+					OperaType: "搜索引擎爬虫库升级",
+					Server:    global.GWAF_CUSTOM_SERVER_NAME,
+				},
+				Msg:     msg,
+				Success: successStr,
+			})
+		},
+	})
+
 	// 初始化ip ban
 	wafipban.InitIPBanManager(global.GCACHE_WAFCACHE)
 	// 主机登录失败计数器：与上面共用同一个缓存，但 key 前缀独立。
@@ -452,6 +477,12 @@ func (m *wafSystenService) run() {
 
 	//初始化一次系统参数信息
 	waftask.TaskLoadSetting(true)
+
+	// 爬虫库覆盖层加载 + 威胁情报排除联动回调注册（需在 DB 与系统配置就绪后）
+	_ = waf_service.WafBotPackServiceApp.ReloadOverridesFromDB()
+	wafbot.SetOnOfficialCIDRsChanged(func() {
+		waf_service.WafThreatIPExcludeServiceApp.NotifySourceChanged()
+	})
 
 	// 校验"上次运行版本"，识别容器重建导致的降级运行(旧程序+新库)，仅记录日志不阻断
 	waftask.CheckVersionDowngrade()

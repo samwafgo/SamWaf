@@ -65,24 +65,10 @@ var (
 /*
 *
 判断是否正确的搜索引擎 返回值： 是否是爬虫，是否是正常爬虫， 爬虫名称
+优先走内存官方/补充 CIDR 匹配（0ms 免 DNS），未命中再按配置回退 FCrDNS 兜底。
 */
 func DetermineNormalSearch(userAgent, ip string) BotResult {
-	if strings.Contains(userAgent, "Baiduspider") {
-		return verifyByDNS(ip, baiduRules)
-	} else if strings.Contains(userAgent, "google") {
-		return verifyByDNS(ip, googleRules)
-	} else if strings.Contains(userAgent, "bingbot") || strings.Contains(userAgent, "msn.com") {
-		return verifyByDNS(ip, bingRules)
-	} else if strings.Contains(userAgent, "sogou") {
-		return verifyByDNS(ip, sogouRules)
-	} else if strings.Contains(userAgent, "360Spider") {
-		return spider360(ip)
-	} else if strings.Contains(userAgent, "YisouSpider") {
-		return verifyByDNS(ip, yisouRules)
-	} else if strings.Contains(userAgent, "Bytespider") {
-		return byteSpider(ip)
-	}
-	return BotResult{false, false, "", false}
+	return VerifyRequest(userAgent, ip)
 }
 
 // verifyByDNS 用「正向确认的反向 DNS」验证爬虫身份。

@@ -8,6 +8,7 @@ import (
 	"SamWaf/model"
 	"SamWaf/model/baseorm"
 	"SamWaf/model/request"
+	"SamWaf/wafbot"
 	"SamWaf/wafenginecore/ipset"
 	"SamWaf/wafhostguard"
 	"SamWaf/waftask/threatip"
@@ -16,6 +17,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"sync"
@@ -51,9 +53,13 @@ type excludeEntry struct {
 	exact    bool          // 能否做"网段包含"精确判定(Prefix>=0)
 }
 
+// ThreatExcludeReasonVerifiedBot 自动排除主流搜索引擎官方 IP 段的统一原因标识
+const ThreatExcludeReasonVerifiedBot = "主流搜索引擎官方IP段"
+
 // ExcludeSet 编译后的排除集，构建完成即只读。
 type ExcludeSet struct {
-	entries []excludeEntry
+	entries     []excludeEntry
+	botPrefixes []netip.Prefix // 已启用内置搜索引擎官方 CIDR，用于超网 CIDR 精准拆分扣减
 	// fast 是整表编译成的匹配集，只用于**快速否定**：
 	// 十万条快照逐条去比对几十个排除条目太贵，先用一次 trie 查询把绝大多数条目挡掉，
 	// 只有可能命中的少数条目才进入精确的"网段包含"判定。
@@ -183,7 +189,19 @@ func (r *WafThreatIPExcludeService) Rebuild() *ExcludeSet {
 		appendEntry(item.Entry, "", item.Reason, item.Volatile)
 	}
 
-	set := &ExcludeSet{entries: entries}
+	// ② 主流搜索引擎官方 IP 段自动保护（默认开启，可由 threat_exclude_verified_bots 开关控制）
+	var botPrefixes []netip.Prefix
+	if global.GCONFIG_THREAT_EXCLUDE_VERIFIED_BOTS == 1 {
+		officialCIDRs := wafbot.ActiveOfficialCIDRs()
+		for _, cidr := range officialCIDRs {
+			appendEntry(cidr, "", ThreatExcludeReasonVerifiedBot, false)
+			if p, err := netip.ParsePrefix(cidr); err == nil {
+				botPrefixes = append(botPrefixes, p.Masked())
+			}
+		}
+	}
+
+	set := &ExcludeSet{entries: entries, botPrefixes: botPrefixes}
 	if len(entries) > 0 {
 		raws := make([]string, 0, len(entries))
 		for _, e := range entries {
@@ -255,6 +273,15 @@ func (e *ExcludeSet) Filter(ips []string) FilterResult {
 	for _, raw := range ips {
 		hit := e.matchEntry(raw)
 		if hit == nil {
+			// 超网保护：若威胁情报快照条目本身是宽网段（如 /16）且覆盖了主流搜索引擎官方段（如 /24），
+			// 从超网中精准拆分抠出官方段，保留其余恶意子网（不影响手工条目「小的排不掉大的」语义）。
+			if len(e.botPrefixes) > 0 && strings.Contains(raw, "/") {
+				if remained, deducted := e.deductVerifiedBotsFromSupernet(raw); deducted {
+					out = append(out, remained...)
+					res.Excluded++
+					continue
+				}
+			}
 			out = append(out, raw)
 			continue
 		}
@@ -725,4 +752,95 @@ func (r *WafThreatIPExcludeService) applyChange() *PreviewResult {
 		WafThreatIPServiceApp.ReconcileLanding()
 	})
 	return out
+}
+
+// deductVerifiedBotsFromSupernet 当威胁情报快照条目是一个宽网段（如 /16）且严格包含
+// 至少一个已启用主流搜索引擎官方段（如 /24）时，通过前缀二分差集精准抠出官方段，
+// 返回剩余子网字符串切片与 deducted=true。
+func (e *ExcludeSet) deductVerifiedBotsFromSupernet(raw string) ([]string, bool) {
+	super, err := netip.ParsePrefix(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, false
+	}
+	super = super.Masked()
+	var overlapping []netip.Prefix
+	for _, bp := range e.botPrefixes {
+		if bp.Addr().Is4() != super.Addr().Is4() {
+			continue
+		}
+		if super.Bits() < bp.Bits() && super.Contains(bp.Addr()) {
+			overlapping = append(overlapping, bp)
+		}
+	}
+	if len(overlapping) == 0 {
+		return nil, false
+	}
+	rem := []netip.Prefix{super}
+	for _, sub := range overlapping {
+		next := make([]netip.Prefix, 0, len(rem)+8)
+		for _, cur := range rem {
+			next = append(next, subtractSinglePrefix(cur, sub)...)
+		}
+		rem = next
+		if len(rem) == 0 {
+			break
+		}
+	}
+	out := make([]string, 0, len(rem))
+	for _, p := range rem {
+		out = append(out, p.String())
+	}
+	return out, true
+}
+
+// subtractSinglePrefix 从前缀 a 中减去前缀 b，返回剩余不相交前缀列表。
+func subtractSinglePrefix(a, b netip.Prefix) []netip.Prefix {
+	a = a.Masked()
+	b = b.Masked()
+	if a.Addr().Is4() != b.Addr().Is4() {
+		return []netip.Prefix{a}
+	}
+	// b 完全覆盖 a → 全部减去
+	if b.Bits() <= a.Bits() && b.Contains(a.Addr()) {
+		return nil
+	}
+	// 不相交 → 保留 a
+	if !a.Contains(b.Addr()) {
+		return []netip.Prefix{a}
+	}
+	// 逐步二分 a 直到剥离出 b
+	var out []netip.Prefix
+	cur := a
+	for cur.Bits() < b.Bits() {
+		left, right := splitPrefixHalf(cur)
+		if left.Contains(b.Addr()) {
+			out = append(out, right)
+			cur = left
+		} else {
+			out = append(out, left)
+			cur = right
+		}
+	}
+	return out
+}
+
+func splitPrefixHalf(p netip.Prefix) (netip.Prefix, netip.Prefix) {
+	nextBits := p.Bits() + 1
+	left := netip.PrefixFrom(p.Addr(), nextBits).Masked()
+	var rightAddr netip.Addr
+	if p.Addr().Is4() {
+		b := p.Addr().As4()
+		byteIdx := (nextBits - 1) / 8
+		bitIdx := 7 - ((nextBits - 1) % 8)
+		b[byteIdx] |= 1 << bitIdx
+		rightAddr = netip.AddrFrom4(b)
+	} else {
+		b := p.Addr().As16()
+		byteIdx := (nextBits - 1) / 8
+		bitIdx := 7 - ((nextBits - 1) % 8)
+		b[byteIdx] |= 1 << bitIdx
+		rightAddr = netip.AddrFrom16(b)
+	}
+	right := netip.PrefixFrom(rightAddr, nextBits).Masked()
+	return left, right
 }

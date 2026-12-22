@@ -75,6 +75,7 @@ type ApiGroup struct {
 	WafDataRetentionRouter
 	WafOwaspRouter
 	WafSpecialRuleRouter
+	WafBotPackRouter
 	WafHostPathRuleRouter
 	WafAppRouter
 	WafAIRouter

@@ -1014,6 +1014,27 @@ func classifyProxyError(err error, ctxErr error) (category string, statusCode in
 	return "backend_error", 503, "Service Unavailable", false
 }
 
+// maskedURLForLog 返回脱敏查询串与 userinfo 密码后的 URL 字符串，用于错误诊断。
+func maskedURLForLog(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	masked := *u
+	masked.RawQuery = utils.MaskSensitiveQuery(u.RawQuery)
+	return masked.Redacted()
+}
+
+// maskedRequestHeaderDump 返回脱敏后的请求头副本，避免 Authorization/Cookie 等凭证进入 zlog 与 RES_BODY。
+func maskedRequestHeaderDump(h http.Header) http.Header {
+	masked := h.Clone()
+	for name := range masked {
+		if isSensitiveHeader(strings.ToLower(name)) {
+			masked[name] = []string{"MASKED"}
+		}
+	}
+	return masked
+}
+
 func (waf *WafEngine) errorResponse() func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, req *http.Request, err error) {
 		ctxErr := req.Context().Err()
@@ -1025,7 +1046,7 @@ func (waf *WafEngine) errorResponse() func(http.ResponseWriter, *http.Request, e
 			if weblogReq.HOST != "" {
 				visitorHost = weblogReq.HOST
 			}
-			requestInfo := fmt.Sprintf("Method: %s \r\nURL: %s   \r\nHeaders: %v", req.Method, req.URL.String(), req.Header)
+			requestInfo := fmt.Sprintf("Method: %s \r\nURL: %s   \r\nHeaders: %v", req.Method, maskedURLForLog(req.URL), maskedRequestHeaderDump(req.Header))
 
 			// 统一组织诊断字段，方便区分"客户端取消 vs 后端故障 vs 超时"
 			ctxErrStr := "<nil>"

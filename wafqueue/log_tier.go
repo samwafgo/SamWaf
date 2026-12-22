@@ -173,14 +173,16 @@ func extractPayload(lg *innerbean.WebLog, kind string) *model.EventPayload {
 	// 否则脱敏缩短了内容会被误标成截断。
 	srcHeader, srcCookies, srcResHeader, srcPostForm := lg.HEADER, lg.COOKIES, lg.ResHeader, lg.POST_FORM
 	srcURL := string(lg.SrcURL)
+	srcBody, srcResBody := lg.BODY, lg.RES_BODY
 	if global.GCONFIG_RECORD_LOG_DESENSITIZE == 1 {
 		srcHeader = maskPersistedHeaderLines(srcHeader, false)
 		srcCookies = maskPersistedCookies(srcCookies)
 		srcResHeader = maskPersistedHeaderLines(srcResHeader, true)
 		srcPostForm = maskPersistedForm(srcPostForm)
 		srcURL = maskPersistedRequestURI(srcURL)
+		srcBody = maskPersistedBody(srcBody)
+		srcResBody = maskPersistedBody(srcResBody)
 	}
-	srcBody, srcResBody := lg.BODY, lg.RES_BODY
 	requestLimit := persistedBodyLimit(global.GCONFIG_RECORD_MAX_BODY_LENGTH)
 	responseLimit := persistedBodyLimit(global.GCONFIG_RECORD_MAX_RES_BODY_LENGTH)
 

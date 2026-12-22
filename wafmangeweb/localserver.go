@@ -236,6 +236,7 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 			router.ApiGroupApp.InitSensitiveRouter(securityAdminGroup)
 			router.ApiGroupApp.InitWafOwaspRouter(securityAdminGroup)
 			router.ApiGroupApp.InitWafSpecialRuleRouter(securityAdminGroup)
+			router.ApiGroupApp.InitWafBotPackRouter(securityAdminGroup)
 			// 统一访问认证：账号、策略配置、在线会话都是访问控制决策，属安全管理员域
 			// （它的审计日志归审计管理员，见下方 auditAdminGroup）
 			router.ApiGroupApp.InitAccessAccountRouter(securityAdminGroup)

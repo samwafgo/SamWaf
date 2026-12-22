@@ -2035,3 +2035,29 @@ notes:
         bodies follow body_detect_mode (observe, block or off). A new sqli_fp_exclude setting under Parameter Settings accepts
         a comma-separated, case-sensitive list of SQLi fingerprints (empty by default) to exempt specific fingerprints when needed.
       revert: No configuration change is required by default. Clear sqli_fp_exclude and save to restore all built-in fingerprints.
+
+  - id: v1_3_26_bot_pack_and_threat_exclude
+    version: v1.3.26
+    kind: notice
+    level: normal
+    page: /waf-host/wafBotPack
+    apply:
+      type: navigate
+    zh:
+      title: 新增「搜索引擎爬虫库」，并与威胁情报误报排除联动防止误杀必应/谷歌等正规爬虫
+      detail: >-
+        新增「网站防护 - 搜索引擎爬虫库」页面，采用与「内置专项防护规则」一致的离线内置包 + Ed25519 签名在线升级机制（目录 data/samwafbotpack，支持 lock.txt 锁定）。
+        爬虫识别升级为「官方/手动 CIDR 优先（0ms 免 DNS 直接授予强验证）→ FCrDNS 兜底」，补齐 BingPreview / adidxbot / MicrosoftPreview 等官方 UA 族并修复同出口 IP 的正常缓存污染。
+        同时新增「威胁情报自动排除主流搜索引擎官方 IP 段」开关（默认开启，可在爬虫库页或「威胁情报 IP - 误报排除名单」随时切换）：订阅源（如 USTC / FireHOL）在同步与落地系统防火墙时会自动剔除已启用的官方爬虫网段，并支持超网 CIDR 精准拆分扣减，避免误杀正规搜索引擎的同时继续拦截伪造 UA 的恶意 IP。
+      effect_on: 升级后默认自动生效，无需手工抄写必应/谷歌/百度官方 IP 段；可按需在「搜索引擎爬虫库」页检查官方包更新、手动补充 CIDR 或新增自定义爬虫。
+      effect_off: 若在爬虫库或威胁情报排除页关闭「自动排除主流搜索引擎官方 IP 段」，威胁情报将恢复为仅排除本机/内网/管理端与手工排除条目。
+      revert: 随时可在「搜索引擎爬虫库」或「威胁情报 IP - 误报排除名单」关闭该联动开关，或在系统参数中将 threat_exclude_verified_bots 置为 0。
+    en:
+      title: New Search Engine Bot Pack with automatic Threat IP exclusion to prevent false blocks on Bing/Google
+      detail: >-
+        Added the Website Protection - Search Engine Bot Pack page using the same offline built-in pack + Ed25519-signed online upgrade flow as Built-in Special Rules (stored under data/samwafbotpack with lock.txt support).
+        Crawler verification now checks official/manual CIDRs in memory first (0ms strong verification without DNS latency) and falls back to FCrDNS, adds missing BingPreview/adidxbot/MicrosoftPreview UA variants, and fixes normal-IP cache poisoning on shared egress IPs.
+        A new "Auto-exclude verified search engine official IP ranges" switch (enabled by default, toggleable in Bot Pack or Threat IP Exclusions) automatically removes enabled official crawler CIDRs—including supernet CIDR subtraction—from threat feeds across both WAF and system firewall layers, while continuing to block malicious IPs spoofing crawler User-Agents.
+      effect_on: Active by default after upgrade with zero manual CIDR maintenance; you can check for signed pack updates, append extra CIDRs, or define custom bots on the Bot Pack page.
+      effect_off: Turning off the Threat IP exclusion link restores the previous exclusion scope (loopback, LAN, management, and manual entries only).
+      revert: Toggle off the switch in Search Engine Bot Pack or Threat IP Exclusions, or set threat_exclude_verified_bots to 0 in System Settings.

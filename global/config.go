@@ -145,6 +145,7 @@ var (
 	GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS int64  = 7 * 24          //DNS 正常有效期 单位小时 默认7天
 	GCONFIG_RECORD_SPIDER_DENY             int64  = 0               //爬虫禁止访问开关 默认 0 只检测不阻止访问 1 检测并阻止访问
 	GCONFIG_RECORD_FAKE_SPIDER_CAPTCHA     int64  = 0               //伪爬虫进行图形挑战开关 0 放过 1 显示图形验证码
+	GCONFIG_THREAT_EXCLUDE_VERIFIED_BOTS   int64  = 1               //威胁情报自动排除主流搜索引擎官方IP段开关 1开启(默认) 0关闭
 	GCONFIG_RECORD_HIDE_SERVER_HEADER      int64  = 1               // 是否隐藏Server头信息 1隐藏 0不隐藏
 	GCONFIG_RECORD_XSS_PROTECTION_HEADER   string = "1; mode=block" // 默认 X-XSS-Protection 响应头策略：1; mode=block / 0 / off(不注入)
 	GCONFIG_RECORD_FORCE_BIND_2FA          int64  = 0               // 是否强制绑定双因素认证(1强制 0不强制)

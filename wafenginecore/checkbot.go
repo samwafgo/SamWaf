@@ -35,13 +35,28 @@ func (waf *WafEngine) CheckBot(r *http.Request, weblogbean *innerbean.WebLog, fo
 		Title:           "",
 		Content:         "",
 	}
-	//检查是否是正常IP已经cache
-	isNormalCacheExist := global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_NORMAL_IP + weblogbean.SRC_IP)
-
-	if isNormalCacheExist {
+	// 先判断 UA 是否命中已启用爬虫关键字，避免同一出口 IP 先发普通请求被写入
+	// CACHE_DNS_NORMAL_IP 后，后续真爬虫请求被缓存短路跳过识别。
+	isPotentialBotUA := wafbot.MatchAnyBotUA(weblogbean.USER_AGENT)
+	if !isPotentialBotUA {
+		if global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_NORMAL_IP + weblogbean.SRC_IP) {
+			return result
+		}
+		global.GCACHE_WAFCACHE.SetWithTTl(enums.CACHE_DNS_NORMAL_IP+weblogbean.SRC_IP, weblogbean.SRC_IP, time.Duration(global.GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS)*time.Hour)
 		return result
 	}
-	//检查是否是bot已经cache
+
+	// 优先走内存官方/手动 CIDR 匹配（0ms、免 DNS、不受旧 DNS 超时/失败缓存影响）
+	if cidrResult, ok := wafbot.MatchByCIDROnly(weblogbean.USER_AGENT, weblogbean.SRC_IP); ok {
+		weblogbean.IsBot = 1
+		if cidrResult.StrongVerified {
+			weblogbean.BotVerifyStrong = 1
+		}
+		weblogbean.GUEST_IDENTIFICATION = cidrResult.BotName
+		return result
+	}
+
+	//检查是否是bot已经cache（仅针对未命中 CIDR、走 FCrDNS 兜底的路径）
 	isBotCacheExist := global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_BOT_IP + weblogbean.SRC_IP)
 	botResult := wafbot.BotResult{}
 	if !isBotCacheExist {

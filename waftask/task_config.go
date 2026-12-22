@@ -214,6 +214,12 @@ func setConfigIntValue(name string, value int64, change int) {
 	case "fake_spider_captcha":
 		global.GCONFIG_RECORD_FAKE_SPIDER_CAPTCHA = value
 		break
+	case "threat_exclude_verified_bots":
+		if global.GCONFIG_THREAT_EXCLUDE_VERIFIED_BOTS != value {
+			global.GCONFIG_THREAT_EXCLUDE_VERIFIED_BOTS = value
+			waf_service.WafThreatIPExcludeServiceApp.NotifySourceChanged()
+		}
+		break
 	case "sslhttp_check":
 		global.GCONFIG_RECORD_SSLHTTP_CHECK = value
 		break
@@ -909,6 +915,7 @@ func TaskLoadSetting(initLoad bool) {
 	updateConfigStringItem(initLoad, "security", "xss_protection_header", global.GCONFIG_RECORD_XSS_PROTECTION_HEADER, "默认 X-XSS-Protection 响应头策略（1; mode=block 兼容旧版默认，0 关闭浏览器XSS过滤，off 不注入并透传源站；可在站点自定义响应头中覆盖或删除）", "options", "1; mode=block|设为 1; mode=block（默认）,0|设为 0（关闭浏览器XSS过滤）,off|不注入（透传源站）", configMap)
 	updateConfigIntItem(initLoad, "security", "force_bind_2fa", global.GCONFIG_RECORD_FORCE_BIND_2FA, "是否强制绑定双因素认证(1强制 0不强制)", "options", "0|不强制,1|强制", configMap)
 	updateConfigIntItem(initLoad, "system", "fake_spider_captcha", global.GCONFIG_RECORD_FAKE_SPIDER_CAPTCHA, "伪爬虫进行图形挑战开关 0 放过 1 显示图形验证码", "int", "", configMap)
+	updateConfigIntItem(initLoad, "system", "threat_exclude_verified_bots", global.GCONFIG_THREAT_EXCLUDE_VERIFIED_BOTS, "威胁情报自动排除主流搜索引擎官方IP段开关（1开启 0关闭，默认开启，避免公共黑名单误杀必应/谷歌/百度等正规爬虫）", "options", "0|关闭,1|开启", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_proxy_protocol", global.GCONFIG_ENABLE_PROXY_PROTOCOL, "是否启用Proxy Protocol（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_system_stats_push", global.GCONFIG_ENABLE_SYSTEM_STATS_PUSH, "是否启用系统统计数据推送（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
 	updateConfigIntItem(initLoad, "system", "live_incident_dock_enable", global.GCONFIG_LIVE_INCIDENT_DOCK_ENABLE, "是否在管理端右侧边缘常驻显示「实时动态」悬浮入口（1显示 0关闭，默认显示；关闭后仍可通过仪表盘左侧菜单访问历史归档与策略）", "options", "0|关闭,1|显示", configMap)

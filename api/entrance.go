@@ -79,6 +79,7 @@ type APIGroup struct {
 	WafDataRetentionApi
 	WafOwaspApi
 	WafSpecialRuleApi
+	WafBotPackApi
 	WafHostPathRuleApi
 	WafAppApi
 	WafAIApi

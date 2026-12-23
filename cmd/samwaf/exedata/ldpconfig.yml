@@ -115,6 +115,11 @@ MaskRules:
     Value: "*"
     Length: 24
     Offset: 5
+  - RuleName: NANO
+    MaskType: CHAR
+    Value: "*"
+    Length: 48
+    Offset: 10
   - RuleName: CAR
     MaskType: CHAR
     Value: "*"
@@ -676,6 +681,19 @@ Rules:
     Detect:
       KDict: [ "username","login_account","login_name"]
     Mask: LoginSensitiveInfoMaskRule
+    ExtInfo:
+      EnGroup: user_data
+      CnGroup: 用户数据
+  - RuleID: 10002
+    InfoType: NANO
+    Description: Nano (XNO) 钱包地址
+    EnName: nano_address
+    CnName: Nano (XNO) 钱包地址
+    Level: L4
+    Detect:
+      VReg:
+        - \b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b
+    Mask: NANO
     ExtInfo:
       EnGroup: user_data
       CnGroup: 用户数据

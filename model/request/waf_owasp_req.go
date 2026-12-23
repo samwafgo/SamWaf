@@ -43,3 +43,20 @@ type WafOwaspDryRunReq struct {
 	Headers map[string]string `json:"headers"`
 	Body    string            `json:"body"`
 }
+
+// WafOwaspCustomFileSaveReq 预检或保存用户自定义扩展文件请求。
+type WafOwaspCustomFileSaveReq struct {
+	Name    string `json:"name" binding:"required"`
+	Content string `json:"content"`
+}
+
+// WafOwaspCustomFileToggleReq 启停用户自定义扩展文件请求。
+type WafOwaspCustomFileToggleReq struct {
+	Name    string `json:"name" binding:"required"`
+	Enabled bool   `json:"enabled"`
+}
+
+// WafOwaspCustomFileDeleteReq 删除用户自定义扩展文件请求。
+type WafOwaspCustomFileDeleteReq struct {
+	Name string `json:"name" binding:"required"`
+}

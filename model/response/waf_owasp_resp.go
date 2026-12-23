@@ -7,6 +7,7 @@ type WafOwaspRuleListItem struct {
 	wafowasp.RuleMeta
 	Disabled bool `json:"disabled"`
 	Modified bool `json:"modified"`
+	Custom   bool `json:"custom"`
 }
 
 // WafOwaspDryRunHit 单条规则命中记录。

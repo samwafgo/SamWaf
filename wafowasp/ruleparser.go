@@ -294,6 +294,44 @@ func ScanAllRules(owaspRoot string) ([]*ParsedRuleFile, error) {
 	return out, nil
 }
 
+// ScanCustomExtensionRules 扫描 overrides/ 下非系统托管的自定义扩展 .conf 文件（如 30-*.conf），
+// 供后台「OWASP 规则 → 规则管理」统一展示与盘点。
+func ScanCustomExtensionRules(owaspRoot string) ([]*ParsedRuleFile, error) {
+	if owaspRoot == "" {
+		return nil, nil
+	}
+	overridesDir := filepath.Join(owaspRoot, "overrides")
+	entries, err := os.ReadDir(overridesDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var files []string
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".conf" {
+			continue
+		}
+		if IsSystemOverrideFile(e.Name()) {
+			continue
+		}
+		files = append(files, filepath.Join(overridesDir, e.Name()))
+	}
+	sort.Strings(files)
+
+	out := make([]*ParsedRuleFile, 0, len(files))
+	for _, abs := range files {
+		rel := "overrides/" + filepath.Base(abs)
+		parsed, perr := ParseRuleFile(abs, rel)
+		if perr != nil || parsed == nil {
+			continue
+		}
+		out = append(out, parsed)
+	}
+	return out, nil
+}
+
 // InvalidateRuleCache 清空规则解析缓存（用于在写文件后强制下次重新解析）。
 func InvalidateRuleCache() {
 	ruleFileCacheMu.Lock()

@@ -2,6 +2,8 @@ package innerbean
 
 import (
 	"SamWaf/wafenginecore/ipset"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -402,4 +404,102 @@ func TestRuleFunc_IsPrivateIP(t *testing.T) {
 			t.Errorf("IsPrivateIP(%q) = %v, want %v", tc.ip, got, tc.want)
 		}
 	}
+}
+
+func TestRuleFunc_RegexMatch(t *testing.T) {
+	rf := NewRuleFunc()
+
+	// Tomcat 矩阵参数虚拟补丁 + 放行 jsessionid
+	patTomcat := `\.action(;[^/]*)?/`
+	patJsession := `;jsessionid=[A-Za-z0-9_-]+`
+	if !rf.RegexMatch("/order.action;x=1/admin", patTomcat) {
+		t.Fatal("expected Tomcat matrix param URL to match")
+	}
+	if !rf.RegexMatch("/order.action/submit", patTomcat) {
+		t.Fatal("expected normal .action/ URL to match base pattern")
+	}
+	if !rf.RegexMatchIgnoreCase("/order.action;JSESSIONID=ABC123/list", patJsession) {
+		t.Fatal("expected case-insensitive jsessionid to match")
+	}
+	if rf.RegexMatch("/normal/index.html", patTomcat) {
+		t.Fatal("expected normal URL not to match")
+	}
+
+	// .js.map / .css.map 防 ;x=1 绕过
+	patMap := `\.(js|css)\.map([;?#].*)?$`
+	if !rf.RegexMatchIgnoreCase("/static/app.JS.MAP;x=1", patMap) {
+		t.Fatal("expected .JS.MAP;x=1 to match")
+	}
+	if rf.RegexMatchIgnoreCase("/static/app.js", patMap) {
+		t.Fatal("expected .js not to match .map pattern")
+	}
+
+	// 非法正则 / 空正则 / 超长正则安全返回 false
+	if rf.RegexMatch("/a", "") {
+		t.Fatal("empty pattern should return false")
+	}
+	if rf.RegexMatch("/a", "[unclosed") {
+		t.Fatal("invalid pattern should return false")
+	}
+	if rf.RegexMatch("/a", strings.Repeat("a", MaxRegexPatternLen+1)) {
+		t.Fatal("oversized pattern should return false")
+	}
+}
+
+func TestValidateRegexPattern(t *testing.T) {
+	if err := ValidateRegexPattern(`\.action(;[^/]*)?/`); err != nil {
+		t.Fatalf("valid RE2 pattern rejected: %v", err)
+	}
+	if err := ValidateRegexPattern(""); err == nil {
+		t.Fatal("empty pattern must fail")
+	}
+	if err := ValidateRegexPattern(strings.Repeat("a", MaxRegexPatternLen+1)); err == nil {
+		t.Fatal("oversized pattern must fail")
+	}
+	for _, pcre := range []string{`\.action;(?!jsessionid=)[^/]*/`, `(?<=foo)bar`, `(?=a)b`, `(a)\1`} {
+		if err := ValidateRegexPattern(pcre); err == nil {
+			t.Fatalf("PCRE pattern %q should be rejected by RE2 validator", pcre)
+		}
+	}
+	if err := ValidateRegexPattern(`[unclosed`); err == nil {
+		t.Fatal("syntax error pattern must fail")
+	}
+}
+
+func TestExtractAndValidateRuleRegexes(t *testing.T) {
+	goodRule := `rule Rtest1 "tomcat" salience 10 {
+		when
+			RF.RegexMatch(MF.URL, "\\.action(;[^/]*)?/") == true && RF.RegexMatchIgnoreCase(MF.URL, ";jsessionid=[A-Za-z0-9_-]+") == false
+		then
+			RF.Deny();
+	}`
+	if err := ExtractAndValidateRuleRegexes(goodRule); err != nil {
+		t.Fatalf("valid rule regex failed: %v", err)
+	}
+
+	badRule := `rule Rtest2 "bad" salience 10 {
+		when
+			RF.RegexMatch(MF.URL, "\\.action;(?!jsessionid=)[^/]*/") == true
+		then
+			RF.Deny();
+	}`
+	if err := ExtractAndValidateRuleRegexes(badRule); err == nil {
+		t.Fatal("rule with PCRE negative lookahead should fail validation")
+	}
+}
+
+func TestRuleFunc_RegexMatch_Concurrent(t *testing.T) {
+	rf := NewRuleFunc()
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				_ = rf.RegexMatch("/order.action;x=1/admin", `\.action(;[^/]*)?/`)
+				_ = rf.RegexMatchIgnoreCase("/static/app.JS.MAP;x=1", `\.(js|css)\.map([;?#].*)?$`)
+			}
+		}(i)
+	}
+	wg.Wait()
 }

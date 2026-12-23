@@ -1,14 +1,18 @@
 package innerbean
 
 import (
-	// ⚠️ 依赖约束：本包只能依赖 ipset 这个叶子包，绝不能 import SamWaf/utils。
+	// ⚠️ 依赖约束：本包绝不能 import SamWaf/utils。
 	// utils/rulehelper.go 里有 innerbean.NewRuleFunc()，即 utils → innerbean 已经成立，
 	// 反向引用会形成 import cycle 直接编译不过。
+	"SamWaf/model"
 	"SamWaf/wafenginecore/ipset"
 	"bytes"
+	"errors"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
+	"sync"
 )
 
 // RuleFunc 规则函数助手，提供各种通用的规则判断函数
@@ -241,6 +245,186 @@ func (rf *RuleFunc) EndsWithAny(value string, list ...string) bool {
 		}
 	}
 	return false
+}
+
+// ================== 正则匹配函数（Go RE2，线性时间防 ReDoS） ==================
+
+const (
+	// MaxRegexPatternLen 单条自定义规则正则最大长度（字节）
+	MaxRegexPatternLen = model.MaxRuleRegexPatternLen
+	// maxRegexCacheSize 编译后正则对象的有界缓存上限
+	maxRegexCacheSize = 1024
+)
+
+var (
+	regexCacheMu sync.RWMutex
+	regexCache   = make(map[string]*regexp.Regexp)
+
+	rfRegexCallRe = regexp.MustCompile(`RF\s*\.\s*RegexMatch(?:IgnoreCase)?\s*\(`)
+)
+
+// ValidateRegexPattern 校验自定义规则正则表达式是否符合 Go RE2 规范与长度上限。
+func ValidateRegexPattern(pattern string) error {
+	return model.ValidateRuleRegexPattern(pattern)
+}
+
+// getOrCompileRegex 从有界缓存获取或编译正则；模式非法或超长时返回 nil。
+func getOrCompileRegex(pattern string, ignoreCase bool) *regexp.Regexp {
+	if pattern == "" || len(pattern) > MaxRegexPatternLen {
+		return nil
+	}
+	key := pattern
+	if ignoreCase {
+		key = "(?i)" + pattern
+	}
+
+	regexCacheMu.RLock()
+	re, ok := regexCache[key]
+	regexCacheMu.RUnlock()
+	if ok {
+		return re
+	}
+
+	compiled, err := regexp.Compile(key)
+	if err != nil {
+		return nil
+	}
+
+	regexCacheMu.Lock()
+	if existing, exists := regexCache[key]; exists {
+		regexCacheMu.Unlock()
+		return existing
+	}
+	if len(regexCache) >= maxRegexCacheSize {
+		regexCache = make(map[string]*regexp.Regexp)
+	}
+	regexCache[key] = compiled
+	regexCacheMu.Unlock()
+	return compiled
+}
+
+// RegexMatch 判断字符串是否匹配给定正则表达式（Go RE2 引擎，区分大小写，内置编译缓存）。
+// 使用示例: RF.RegexMatch(MF.URL, "\\.action(;[^/]*)?/") == true
+func (rf *RuleFunc) RegexMatch(value, pattern string) bool {
+	re := getOrCompileRegex(pattern, false)
+	if re == nil {
+		return false
+	}
+	return re.MatchString(value)
+}
+
+// RegexMatchIgnoreCase 判断字符串是否匹配给定正则表达式（Go RE2 引擎，忽略大小写，内置编译缓存）。
+// 使用示例: RF.RegexMatchIgnoreCase(MF.URL, "\\.(js|css)\\.map([;?#].*)?$") == true
+func (rf *RuleFunc) RegexMatchIgnoreCase(value, pattern string) bool {
+	re := getOrCompileRegex(pattern, true)
+	if re == nil {
+		return false
+	}
+	return re.MatchString(value)
+}
+
+// ExtractAndValidateRuleRegexes 从 GRL 规则文本中静态提取所有 RF.RegexMatch / RF.RegexMatchIgnoreCase
+// 的正则字面量参数并执行 RE2 校验，避免非法正则在保存后运行期静默返回 false。
+func ExtractAndValidateRuleRegexes(ruleText string) error {
+	locs := rfRegexCallRe.FindAllStringIndex(ruleText, -1)
+	for _, loc := range locs {
+		pat, ok, err := extractSecondStringArg(ruleText[loc[1]:])
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		if err := ValidateRegexPattern(pat); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// extractSecondStringArg 从函数参数列表起点（紧跟 '(' 之后）解析第二个参数字符串字面量。
+// 若第二个参数不是双引号字符串字面量，返回 ok=false。
+func extractSecondStringArg(s string) (string, bool, error) {
+	depth := 0
+	inStr := false
+	escaped := false
+	commaIdx := -1
+
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if inStr {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == '"' {
+				inStr = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			inStr = true
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				return "", false, nil
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				commaIdx = i
+			}
+		}
+		if commaIdx >= 0 {
+			break
+		}
+	}
+	if commaIdx < 0 {
+		return "", false, nil
+	}
+
+	rest := strings.TrimLeft(s[commaIdx+1:], " \t\r\n")
+	if len(rest) == 0 || rest[0] != '"' {
+		return "", false, nil
+	}
+
+	var sb strings.Builder
+	for i := 1; i < len(rest); i++ {
+		ch := rest[i]
+		if ch == '\\' {
+			if i+1 >= len(rest) {
+				return "", false, errors.New("正则字符串字面量转义未闭合")
+			}
+			next := rest[i+1]
+			switch next {
+			case '\\', '"':
+				sb.WriteByte(next)
+			case 'n':
+				sb.WriteByte('\n')
+			case 't':
+				sb.WriteByte('\t')
+			case 'r':
+				sb.WriteByte('\r')
+			default:
+				// 保留诸如 \. \d \s 等正则转义序列
+				sb.WriteByte('\\')
+				sb.WriteByte(next)
+			}
+			i++
+			continue
+		}
+		if ch == '"' {
+			return sb.String(), true, nil
+		}
+		sb.WriteByte(ch)
+	}
+	return "", false, errors.New("正则字符串字面量引号未闭合")
 }
 
 // ================== 数值比较函数 ==================

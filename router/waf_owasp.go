@@ -49,4 +49,11 @@ func (r *WafOwaspRouter) InitWafOwaspRouter(group *gin.RouterGroup) {
 	// 规则命中统计（运行期内存统计，重启清零）
 	g.GET("/api/v1/owasp/hit_stats", owaspApi.HitStatsApi)
 	g.POST("/api/v1/owasp/hit_stats/reset", owaspApi.HitStatsResetApi)
+
+	// 用户自定义扩展文件（overrides/30-*.conf ~ 99-*.conf）
+	g.GET("/api/v1/owasp/custom_files", owaspApi.CustomFilesListApi)
+	g.POST("/api/v1/owasp/custom_file/validate", owaspApi.CustomFileValidateApi)
+	g.POST("/api/v1/owasp/custom_file/save", owaspApi.CustomFileSaveApi)
+	g.POST("/api/v1/owasp/custom_file/toggle", owaspApi.CustomFileToggleApi)
+	g.POST("/api/v1/owasp/custom_file/delete", owaspApi.CustomFileDeleteApi)
 }

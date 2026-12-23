@@ -59,6 +59,10 @@ func checkManualRuleContent(ruleHelper *utils.RuleHelper, ruleContent string, ex
 	if _, err := utils.ExtractRuleActionForCheck(ruleContent); err != nil {
 		return err
 	}
+	//正则字面量静态校验（基于 Go RE2，防止非法正则或零宽断言在运行期静默失效）
+	if err := innerbean.ExtractAndValidateRuleRegexes(ruleContent); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -488,6 +492,10 @@ func (w *WafRuleAPi) TestRuleApi(c *gin.Context) {
 	var ruleContent string
 	if req.IsManualRule == 1 {
 		ruleContent = req.RuleContent
+		if err := innerbean.ExtractAndValidateRuleRegexes(ruleContent); err != nil {
+			response.FailWithMessage(err.Error(), c)
+			return
+		}
 	} else {
 		var ruleTool = model.RuleTool{}
 		ruleInfo, err := ruleTool.LoadRule(req.RuleJson)
@@ -659,6 +667,8 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 		} else if err := ruleHelper.CheckRuleAvailable(ruleContent); err != nil {
 			lastErr = "规则语法有误: " + err.Error()
 		} else if _, err := utils.ExtractRuleActionForCheck(ruleContent); err != nil {
+			lastErr = err.Error()
+		} else if err := innerbean.ExtractAndValidateRuleRegexes(ruleContent); err != nil {
 			lastErr = err.Error()
 		} else {
 			valid = true

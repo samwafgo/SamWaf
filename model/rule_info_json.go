@@ -165,7 +165,17 @@ func (receiver *RuleTool) GenRuleInfo(rule RuleInfo, remark string) (string, err
 		}
 
 		var expr string
-		if strings.HasPrefix(condition.AttrJudge, "system.") {
+		if strings.HasPrefix(condition.AttrJudge, "RF.") {
+			if err := ValidateRuleBoolVal(condition.AttrVal2); err != nil {
+				return "", err
+			}
+			if err := ValidateRuleRegexPattern(condition.AttrVal); err != nil {
+				return "", err
+			}
+			expr = fmt.Sprintf("%s(%s.%s, %s) == %s",
+				condition.AttrJudge, condition.FactName, condition.Attr,
+				attrVal, condition.AttrVal2)
+		} else if strings.HasPrefix(condition.AttrJudge, "system.") {
 			if err := ValidateRuleBoolVal(condition.AttrVal2); err != nil {
 				return "", err
 			}

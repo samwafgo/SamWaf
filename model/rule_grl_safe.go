@@ -70,6 +70,7 @@ var (
 var ruleJudgeWhiteList = map[string]bool{
 	"==": true, "!=": true, ">": true, "<": true, ">=": true, "<=": true,
 	"system.Contains": true, "system.HasPrefix": true, "system.HasSuffix": true,
+	"RF.RegexMatch": true, "RF.RegexMatchIgnoreCase": true,
 }
 
 // 允许的条件关系符
@@ -161,4 +162,32 @@ func ValidateRuleName(name string) error {
 		return nil
 	}
 	return fmt.Errorf("规则标识不合法，只能是字母和数字: %s", name)
+}
+
+// MaxRuleRegexPatternLen 单条自定义规则正则最大长度（字节）
+const MaxRuleRegexPatternLen = 2048
+
+var (
+	rulePcreLookaroundRe = regexp.MustCompile(`\(\?(?:=|!|<=|<!)`)
+	rulePcreBackrefRe    = regexp.MustCompile(`(?:^|[^\\])(?:\\\\)*\\[1-9]`)
+)
+
+// ValidateRuleRegexPattern 校验自定义规则正则表达式是否符合 Go RE2 规范与长度上限。
+func ValidateRuleRegexPattern(pattern string) error {
+	if pattern == "" {
+		return fmt.Errorf("正则表达式不能为空")
+	}
+	if len(pattern) > MaxRuleRegexPatternLen {
+		return fmt.Errorf("正则表达式长度超出上限（最大 %d 字节）", MaxRuleRegexPatternLen)
+	}
+	if rulePcreLookaroundRe.MatchString(pattern) {
+		return fmt.Errorf("正则引擎基于 Go RE2（防 ReDoS），不支持零宽断言 (?=...) / (?!...) / (?<=...) / (?<!...)，请拆分为多个 && 条件组合")
+	}
+	if rulePcreBackrefRe.MatchString(pattern) {
+		return fmt.Errorf("正则引擎基于 Go RE2（防 ReDoS），不支持反向引用 \\1~\\9")
+	}
+	if _, err := regexp.Compile(pattern); err != nil {
+		return fmt.Errorf("正则表达式语法错误（RE2）: %v", err)
+	}
+	return nil
 }

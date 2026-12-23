@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_rule_regex_and_owasp_custom_ext
+    version: v1.3.26-beta.2
+    kind: notice
+    level: normal
+    page: /sys/OwaspManage
+    doc: https://doc.samwaf.com/guide/Owasp.html
+    apply:
+      type: navigate
+    zh:
+      title: 原生防御规则新增 RE2 正则匹配，OWASP 新增自定义扩展文件可视化管理
+      detail: >-
+        针对复杂虚拟补丁（如矩阵参数、后缀绕过）与 OWASP 自定义扩展规则的运维需求，本次更新补齐两项核心能力：
+        1. 「网站防护 → 防御规则」新增 RF.RegexMatch（区分大小写）与 RF.RegexMatchIgnoreCase（忽略大小写），基于 Go 标准库 RE2 线性引擎（防 ReDoS 并内置有界编译缓存），同步支持界面编排、手工脚本、AI 提示词与规则测试弹窗多行 URL 快测，不受 OWASP 观察模式（DetectionOnly）影响；
+        2. 「系统设置 → OWASP 规则」新增「自定义扩展」页签，并在「规则管理」列表纳管用户扩展规则，支持在线创建、编辑、启停、删除 30-*.conf ~ 99-*.conf（先验编译通过才写盘，拦截宿主机越权指令与 CRS 保留 ID 冲突）；
+        3. 重要提醒：overrides/20-custom-rules.conf 由系统自动托管用于存放 Web 改写的内置 CRS 规则，如您此前手工向该文件追加过自定义规则，请尽快迁移至 30-*.conf 以防后续改写内置规则时被覆盖。
+      revert: 本次改动零数据库迁移、完全兼容存量规则与自定义扩展文件，无需回退配置。
+    en:
+      title: Native defense rules now support Go RE2 regex matching, plus Web UI management for OWASP custom extensions
+      detail: >-
+        To streamline virtual patching and OWASP custom rule operations:
+        1. Site Protection -> Defense Rules adds RF.RegexMatch and RF.RegexMatchIgnoreCase powered by Go stdlib RE2 (linear-time, ReDoS-safe, bounded compiled-regex cache), available in visual builder, manual GRL script, AI prompt, and batch URL quick testing, unaffected by OWASP DetectionOnly mode;
+        2. System Settings -> OWASP Rules adds a "Custom Extensions" tab and surfaces custom rules in the Rules list, allowing online creation, editing, toggling, and deletion of 30-*.conf ~ 99-*.conf with validate-before-commit compilation and directive/ID guardrails;
+        3. Migration note: overrides/20-custom-rules.conf is system-managed for built-in CRS overrides. If you previously hand-edited it to add custom rules, move them into 30-*.conf so they are never overwritten.
+      revert: Zero database migrations and full backward compatibility with existing rules; no rollback needed.
   - id: v1_3_26_log_retention_dual_tab_and_shard_seq_fix
     version: v1.3.26-beta.2
     kind: notice

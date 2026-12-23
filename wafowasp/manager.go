@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/corazawaf/coraza/v3"
 )
@@ -103,11 +106,50 @@ func (m *OwaspManager) EnableRuleAndReload(id int) error {
 	return m.Reload()
 }
 
-// OverrideRuleAndReload 改写规则并热重载。
+// OverrideRuleAndReload 改写规则并热重载（先验编译通过才写盘，避免坏配置落盘导致下次启动失败）。
 func (m *OwaspManager) OverrideRuleAndReload(id int, sourceFile, originalHash, content string) error {
 	if m.overrides == nil {
 		return fmt.Errorf("override store not initialized")
 	}
+	if id <= 0 {
+		return fmt.Errorf("invalid rule id: %d", id)
+	}
+	if strings.TrimSpace(content) == "" {
+		return fmt.Errorf("content is empty")
+	}
+	// 先在内存中构造改写后的 10-disabled-rules.conf 与 20-custom-rules.conf 跑一次完整预编译
+	reg, err := m.overrides.LoadRegistry()
+	if err != nil {
+		return err
+	}
+	regCopy := &OverrideRegistry{
+		Version: reg.Version,
+		Global:  reg.Global,
+		Rules:   make(map[string]RuleOverrideEntry, len(reg.Rules)+1),
+	}
+	for k, v := range reg.Rules {
+		regCopy.Rules[k] = v
+	}
+	regCopy.Rules[strconv.Itoa(id)] = RuleOverrideEntry{
+		Action:       OverrideModified,
+		SourceFile:   sourceFile,
+		OriginalHash: originalHash,
+		Content:      content,
+		UpdatedAt:    time.Now().Format(time.RFC3339),
+	}
+	disabledPreview := renderDisabledConf(regCopy)
+	customPreview := renderCustomConf(regCopy)
+
+	m.mu.Lock()
+	_, compileErr := m.buildCandidateWAFLocked(map[string]*string{
+		OverrideDisabledFile: &disabledPreview,
+		OverrideCustomFile:   &customPreview,
+	})
+	m.mu.Unlock()
+	if compileErr != nil {
+		return compileErr
+	}
+
 	if err := m.overrides.OverrideRule(id, sourceFile, originalHash, content); err != nil {
 		return err
 	}

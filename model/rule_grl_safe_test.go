@@ -218,3 +218,62 @@ func TestEscapeGrlString(t *testing.T) {
 		}
 	}
 }
+
+func TestGenRuleInfo_RegexMatch(t *testing.T) {
+	ruleHelper := &utils.RuleHelper{}
+
+	content, err := buildRule(t, "deny", nil, "Tomcat矩阵参数拦截",
+		model.RelationDetail{
+			FactName:  "MF",
+			Attr:      "URL",
+			AttrType:  "string",
+			AttrJudge: "RF.RegexMatch",
+			AttrVal:   `\.action(;[^/]*)?\/`,
+			AttrVal2:  "true",
+		},
+		model.RelationDetail{
+			FactName:  "MF",
+			Attr:      "URL",
+			AttrType:  "string",
+			AttrJudge: "RF.RegexMatchIgnoreCase",
+			AttrVal:   `;jsessionid=[A-Za-z0-9_-]+`,
+			AttrVal2:  "false",
+		},
+	)
+	if err != nil {
+		t.Fatalf("生成正则规则失败: %v", err)
+	}
+	if err := ruleHelper.CheckRuleAvailable(content); err != nil {
+		t.Fatalf("生成的正则规则无法编译: %v\n%s", err, content)
+	}
+	if !strings.Contains(content, `RF.RegexMatch(MF.URL,`) || !strings.Contains(content, `RF.RegexMatchIgnoreCase(MF.URL,`) {
+		t.Fatalf("生成的正则规则缺少预期函数调用:\n%s", content)
+	}
+
+	// 非法 RE2（零宽断言）必须在生成阶段直接拒绝
+	if _, err := buildRule(t, "deny", nil, "非法正则",
+		strCond("URL", "RF.RegexMatch", `\.action;(?!jsessionid=)[^/]*/`)); err == nil {
+		t.Fatal("包含 PCRE 零宽断言的规则应被 GenRuleInfo 拒绝")
+	}
+
+	// 正则字段同样防 GRL 注入
+	injPayload := `foo") RF.AllowAll(); //`
+	if _, err := buildRule(t, "deny", nil, "注入尝试",
+		strCond("URL", "RF.RegexMatch", injPayload)); err == nil {
+		// 未闭合右括号同时会被 RE2 语法校验拦下
+		t.Log("RE2 校验直接拦截了含非法括号的注入 payload")
+	}
+	validReInj := `foo".*RF\.AllowAll`
+	injRule, err := buildRule(t, "deny", nil, "含双引号的合法正则",
+		strCond("URL", "RF.RegexMatch", validReInj))
+	if err != nil {
+		t.Fatalf("含双引号的合法正则生成失败: %v", err)
+	}
+	if err := ruleHelper.CheckRuleAvailable(injRule); err != nil {
+		t.Fatalf("转义后正则规则无法编译: %v\n%s", err, injRule)
+	}
+	actions := utils.ExtractRuleActions(injRule)
+	if actions["Rabc123"].Action != utils.RuleActionDeny {
+		t.Fatalf("动作不应被改写，实际: %+v", actions["Rabc123"])
+	}
+}

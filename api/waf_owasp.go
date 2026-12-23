@@ -88,7 +88,12 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 	}
 
 	all := make([]response2.WafOwaspRuleListItem, 0, 2048)
-	for _, f := range files {
+
+	// 先纳入用户自定义扩展规则（overrides/30-*.conf 等），方便运维在列表顶部或按 status=custom 一眼盘点
+	customFiles, _ := wafowasp.ScanCustomExtensionRules(owaspRoot)
+	totalCustom := 0
+	for _, f := range customFiles {
+		totalCustom += len(f.Rules)
 		for _, r := range f.Rules {
 			if req.File != "" && !strings.Contains(r.File, req.File) {
 				continue
@@ -107,38 +112,71 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 					continue
 				}
 			}
-			isDisabled := disabled[r.ID]
-			isModified := modified[r.ID]
-			switch req.Status {
-			case "disabled":
-				if !isDisabled {
-					continue
-				}
-			case "modified":
-				if !isModified {
-					continue
-				}
-			case "default":
-				if isDisabled || isModified {
-					continue
-				}
+			if req.Status != "" && req.Status != "custom" {
+				continue
 			}
 			all = append(all, response2.WafOwaspRuleListItem{
 				RuleMeta: r,
-				Disabled: isDisabled,
-				Modified: isModified,
+				Custom:   true,
 			})
+		}
+	}
+
+	if req.Status != "custom" {
+		for _, f := range files {
+			for _, r := range f.Rules {
+				if req.File != "" && !strings.Contains(r.File, req.File) {
+					continue
+				}
+				if req.Severity != "" && !strings.EqualFold(r.Severity, req.Severity) {
+					continue
+				}
+				if req.Paranoia > 0 && r.Paranoia != req.Paranoia {
+					continue
+				}
+				if req.Keyword != "" {
+					kw := strings.ToLower(req.Keyword)
+					if !strings.Contains(strings.ToLower(r.Message), kw) &&
+						!strings.Contains(strconv.Itoa(r.ID), kw) &&
+						!strings.Contains(strings.ToLower(r.File), kw) {
+						continue
+					}
+				}
+				isDisabled := disabled[r.ID]
+				isModified := modified[r.ID]
+				switch req.Status {
+				case "disabled":
+					if !isDisabled {
+						continue
+					}
+				case "modified":
+					if !isModified {
+						continue
+					}
+				case "default":
+					if isDisabled || isModified {
+						continue
+					}
+				}
+				all = append(all, response2.WafOwaspRuleListItem{
+					RuleMeta: r,
+					Disabled: isDisabled,
+					Modified: isModified,
+				})
+			}
 		}
 	}
 
 	// 统计全量（不受分页影响）的禁用/改写数量，供前端快捷筛选徽标显示。
 	var totalDisabled, totalModified int
-	for _, entry := range reg.Rules {
-		switch entry.Action {
-		case wafowasp.OverrideDisabled:
-			totalDisabled++
-		case wafowasp.OverrideModified:
-			totalModified++
+	if reg != nil {
+		for _, entry := range reg.Rules {
+			switch entry.Action {
+			case wafowasp.OverrideDisabled:
+				totalDisabled++
+			case wafowasp.OverrideModified:
+				totalModified++
+			}
 		}
 	}
 
@@ -159,6 +197,7 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 		"page_size":      req.PageSize,
 		"disabled_count": totalDisabled,
 		"modified_count": totalModified,
+		"custom_count":   totalCustom,
 	}, "获取成功", c)
 }
 
@@ -1029,4 +1068,97 @@ func buildDryRunResp(tx types.Transaction, it *types.Interruption) response2.Waf
 		}
 	}
 	return resp
+}
+
+// CustomFilesListApi 获取 overrides/ 下系统托管文件与用户自定义扩展文件列表。
+func (w *WafOwaspApi) CustomFilesListApi(c *gin.Context) {
+	m := w.manager(c)
+	if m == nil {
+		return
+	}
+	files, err := m.ListOverrideFiles()
+	if err != nil {
+		response.FailWithMessage("读取扩展文件列表失败: "+err.Error(), c)
+		return
+	}
+	response.OkWithDetailed(gin.H{
+		"files":       files,
+		"engine_mode": wafowasp.GetEngineMode(),
+	}, "获取成功", c)
+}
+
+// CustomFileValidateApi 预检用户自定义扩展文件（静态安全校验 + 完整 Coraza 预编译，不落盘）。
+func (w *WafOwaspApi) CustomFileValidateApi(c *gin.Context) {
+	m := w.manager(c)
+	if m == nil {
+		return
+	}
+	var req request.WafOwaspCustomFileSaveReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("解析失败: "+err.Error(), c)
+		return
+	}
+	if err := m.ValidateCustomExt(req.Name, req.Content); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("预检通过：语法、安全护栏与规则 ID 均正常", c)
+}
+
+// CustomFileSaveApi 预检并保存用户自定义扩展文件，编译通过后原子写盘并热重载。
+func (w *WafOwaspApi) CustomFileSaveApi(c *gin.Context) {
+	m := w.manager(c)
+	if m == nil {
+		return
+	}
+	var req request.WafOwaspCustomFileSaveReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("解析失败: "+err.Error(), c)
+		return
+	}
+	if err := m.SaveCustomExtAndReload(req.Name, req.Content); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已保存并热重载", c)
+}
+
+// CustomFileToggleApi 启停单个用户自定义扩展文件（.conf ↔ .conf.disabled）。
+func (w *WafOwaspApi) CustomFileToggleApi(c *gin.Context) {
+	m := w.manager(c)
+	if m == nil {
+		return
+	}
+	var req request.WafOwaspCustomFileToggleReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("解析失败: "+err.Error(), c)
+		return
+	}
+	if err := m.ToggleCustomExtAndReload(req.Name, req.Enabled); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	if req.Enabled {
+		response.OkWithMessage("已启用并热重载", c)
+	} else {
+		response.OkWithMessage("已停用并热重载", c)
+	}
+}
+
+// CustomFileDeleteApi 删除单个用户自定义扩展文件并热重载。
+func (w *WafOwaspApi) CustomFileDeleteApi(c *gin.Context) {
+	m := w.manager(c)
+	if m == nil {
+		return
+	}
+	var req request.WafOwaspCustomFileDeleteReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("解析失败: "+err.Error(), c)
+		return
+	}
+	if err := m.DeleteCustomExtAndReload(req.Name); err != nil {
+		response.FailWithMessage(err.Error(), c)
+		return
+	}
+	response.OkWithMessage("已删除并热重载", c)
 }

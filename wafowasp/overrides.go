@@ -22,11 +22,14 @@ const maxAuditEntries = 1000
 type AuditAction string
 
 const (
-	AuditDisabled AuditAction = "disabled" // 禁用规则
-	AuditEnabled  AuditAction = "enabled"  // 启用规则
-	AuditModified AuditAction = "modified" // 改写规则
-	AuditReset    AuditAction = "reset"    // 还原规则
-	AuditTuning   AuditAction = "tuning"   // 调整全局参数
+	AuditDisabled      AuditAction = "disabled"       // 禁用规则
+	AuditEnabled       AuditAction = "enabled"        // 启用规则
+	AuditModified      AuditAction = "modified"       // 改写规则
+	AuditReset         AuditAction = "reset"          // 还原规则
+	AuditTuning        AuditAction = "tuning"         // 调整全局参数
+	AuditCustomSaved   AuditAction = "custom_saved"   // 保存自定义扩展文件
+	AuditCustomToggled AuditAction = "custom_toggled" // 启停自定义扩展文件
+	AuditCustomDeleted AuditAction = "custom_deleted" // 删除自定义扩展文件
 )
 
 // AuditLogEntry 单条变更记录。
@@ -695,9 +698,8 @@ func (s *OverrideStore) ApplyRegistryToFiles() error {
 	return rewriteCustomConfLocked(s.dir, reg)
 }
 
-// rewriteDisabledConfLocked 从 registry 派生 10-disabled-rules.conf。
-// 同时禁用 action=disabled 和 action=modified 的 ID（modified 需要先 RemoveById 才能用 custom 文件里的新版本替代）。
-func rewriteDisabledConfLocked(dir string, reg *OverrideRegistry) error {
+// renderDisabledConf 生成 10-disabled-rules.conf 的文本内容（供写盘及先验预编译共用）。
+func renderDisabledConf(reg *OverrideRegistry) string {
 	var sb strings.Builder
 	sb.WriteString(disabledHeader())
 
@@ -722,11 +724,17 @@ func rewriteDisabledConfLocked(dir string, reg *OverrideRegistry) error {
 			sb.WriteString(fmt.Sprintf("SecRuleRemoveById %d\n\n", id))
 		}
 	}
-	return atomicWriteFile(filepath.Join(dir, OverrideDisabledFile), []byte(sb.String()))
+	return sb.String()
 }
 
-// rewriteCustomConfLocked 重写 20-custom-rules.conf，收录所有 modified 条目的用户版本。
-func rewriteCustomConfLocked(dir string, reg *OverrideRegistry) error {
+// rewriteDisabledConfLocked 从 registry 派生 10-disabled-rules.conf。
+// 同时禁用 action=disabled 和 action=modified 的 ID（modified 需要先 RemoveById 才能用 custom 文件里的新版本替代）。
+func rewriteDisabledConfLocked(dir string, reg *OverrideRegistry) error {
+	return atomicWriteFile(filepath.Join(dir, OverrideDisabledFile), []byte(renderDisabledConf(reg)))
+}
+
+// renderCustomConf 生成 20-custom-rules.conf 的文本内容（供写盘及先验预编译共用）。
+func renderCustomConf(reg *OverrideRegistry) string {
 	var sb strings.Builder
 	sb.WriteString(customHeader())
 
@@ -748,7 +756,12 @@ func rewriteCustomConfLocked(dir string, reg *OverrideRegistry) error {
 		sb.WriteString(strings.TrimRight(entry.Content, "\n"))
 		sb.WriteString("\n\n")
 	}
-	return atomicWriteFile(filepath.Join(dir, OverrideCustomFile), []byte(sb.String()))
+	return sb.String()
+}
+
+// rewriteCustomConfLocked 重写 20-custom-rules.conf，收录所有 modified 条目的用户版本。
+func rewriteCustomConfLocked(dir string, reg *OverrideRegistry) error {
+	return atomicWriteFile(filepath.Join(dir, OverrideCustomFile), []byte(renderCustomConf(reg)))
 }
 
 // =============================================================================

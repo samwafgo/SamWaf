@@ -23,27 +23,39 @@ type RulePack struct {
 	Rules   []RuleSpec `yaml:"rules"`
 }
 
+// RuleTextI18n 单条专项规则的可选多语言文案覆盖字段（向后兼容：未填字段回退至 en 再回退至顶层默认中文）
+type RuleTextI18n struct {
+	ShortName    string `yaml:"short_name,omitempty"`
+	Name         string `yaml:"name,omitempty"`
+	CategoryName string `yaml:"category_name,omitempty"`
+	PhaseLabel   string `yaml:"phase_label,omitempty"`
+	Summary      string `yaml:"summary,omitempty"`
+	Detail       string `yaml:"detail,omitempty"`
+	FPTip        string `yaml:"fp_tip,omitempty"`
+}
+
 // RuleSpec 单条内置专项规则声明
 type RuleSpec struct {
-	ID                 string         `yaml:"id" json:"id"`
-	ShortName          string         `yaml:"short_name" json:"short_name"`
-	Name               string         `yaml:"name" json:"name"`
-	Category           string         `yaml:"category" json:"category"`
-	CategoryName       string         `yaml:"category_name" json:"category_name"`
-	CVEs               []string       `yaml:"cves" json:"cves"`
-	Phase              string         `yaml:"phase" json:"phase"`
-	PhaseLabel         string         `yaml:"phase_label" json:"phase_label"`
-	RiskLevel          int            `yaml:"risk_level" json:"risk_level"`
-	DefaultAction      string         `yaml:"default_action" json:"default_action"`
-	Since              string         `yaml:"since" json:"since"`
-	Source             string         `yaml:"source" json:"source"`
-	Deprecated         bool           `yaml:"deprecated,omitempty" json:"deprecated"`
-	ResponseActionMode string         `yaml:"response_action_mode,omitempty" json:"response_action_mode"`
-	Summary            string         `yaml:"summary" json:"summary"`
-	Detail             string         `yaml:"detail" json:"detail"`
-	FPTip              string         `yaml:"fp_tip" json:"fp_tip"`
-	Prefilter          *ConditionSpec `yaml:"prefilter,omitempty" json:"-"`
-	Match              *ConditionSpec `yaml:"match" json:"-"`
+	ID                 string                  `yaml:"id" json:"id"`
+	ShortName          string                  `yaml:"short_name" json:"short_name"`
+	Name               string                  `yaml:"name" json:"name"`
+	Category           string                  `yaml:"category" json:"category"`
+	CategoryName       string                  `yaml:"category_name" json:"category_name"`
+	CVEs               []string                `yaml:"cves" json:"cves"`
+	Phase              string                  `yaml:"phase" json:"phase"`
+	PhaseLabel         string                  `yaml:"phase_label" json:"phase_label"`
+	RiskLevel          int                     `yaml:"risk_level" json:"risk_level"`
+	DefaultAction      string                  `yaml:"default_action" json:"default_action"`
+	Since              string                  `yaml:"since" json:"since"`
+	Source             string                  `yaml:"source" json:"source"`
+	Deprecated         bool                    `yaml:"deprecated,omitempty" json:"deprecated"`
+	ResponseActionMode string                  `yaml:"response_action_mode,omitempty" json:"response_action_mode"`
+	Summary            string                  `yaml:"summary" json:"summary"`
+	Detail             string                  `yaml:"detail" json:"detail"`
+	FPTip              string                  `yaml:"fp_tip" json:"fp_tip"`
+	I18n               map[string]RuleTextI18n `yaml:"i18n,omitempty" json:"-"`
+	Prefilter          *ConditionSpec          `yaml:"prefilter,omitempty" json:"-"`
+	Match              *ConditionSpec          `yaml:"match" json:"-"`
 }
 
 // ConditionSpec 声明式匹配条件（支持 any_of / all_of 组合与叶子匹配）

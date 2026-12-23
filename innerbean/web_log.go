@@ -14,6 +14,7 @@ type WebLog struct {
 	SRC_IP             string `gorm:"size:64" json:"src_ip"`
 	SRC_PORT           string `gorm:"size:10" json:"src_port"`
 	COUNTRY            string `gorm:"size:100" json:"country"`
+	COUNTRY_CODE       string `gorm:"-" json:"country_code,omitempty"`
 	PROVINCE           string `gorm:"size:100" json:"province"`
 	CITY               string `gorm:"size:100" json:"city"`
 	CREATE_TIME        string `gorm:"size:32;index:idx_weblog_time" json:"create_time"`

@@ -27,7 +27,7 @@ func (w *WafUpgradeNoticeApi) GetSummaryApi(c *gin.Context) {
 		response.FailWithMessage("解析失败", c)
 		return
 	}
-	var summary response2.UpgradeNoticeSummary = wafUpgradeNoticeService.GetSummary(req.Lang)
+	var summary response2.UpgradeNoticeSummary = wafUpgradeNoticeService.GetSummary(resolveRequestLang(c, req.Lang))
 	response.OkWithDetailed(summary, "获取成功", c)
 }
 
@@ -47,6 +47,7 @@ func (w *WafUpgradeNoticeApi) GetListApi(c *gin.Context) {
 		response.FailWithMessage("解析失败", c)
 		return
 	}
+	req.Lang = resolveRequestLang(c, req.Lang)
 	beans, total, err := wafUpgradeNoticeService.GetListApi(req)
 	if err != nil {
 		response.FailWithMessage("查询失败:"+err.Error(), c)

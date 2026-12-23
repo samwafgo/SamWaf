@@ -1,4 +1,4 @@
-version: "2026.12.15.1"
+version: "2026.12.23.1"
 rules:
   - id: SAMWAF-100001
     short_name: Fastjson反序列化
@@ -18,6 +18,23 @@ rules:
     summary: 检测 JSON 请求体中的 @type 组合高危 Gadget 类或 JNDI 协议。
     detail: 采用强特征组合判定：先执行 "@type" 廉价字面量预筛，仅命中时才校验已知危险类名或 ldap/rmi/iiop 协议。独立生效，不受全局 body_detect_mode=observe 降级影响。
     fp_tip: 极低误报；仅当接口需透传安全扫描样本时建议对单站点切换为「观察」或「关闭」。
+    i18n:
+      en:
+        short_name: "Fastjson deserialization"
+        name: "Fastjson / Jackson deserialization attacks"
+        category_name: "Deserialization / component RCE"
+        phase_label: "Request body"
+        summary: "Detects high-risk Gadget classes or JNDI protocols combined with {'@'}type in JSON request bodies."
+        detail: "Strong-signature combination: a cheap \"{'@'}type\" literal prefilter runs first, and only on match are known dangerous classes or ldap/rmi/iiop protocols checked. Effective independently and unaffected by the global body_detect_mode=observe downgrade."
+        fp_tip: "Very low false-positive rate; switch a single site to Observe or Off only when it must pass through security scanner samples."
+      ru:
+        short_name: "Десериализация Fastjson"
+        name: "Атаки десериализации Fastjson / Jackson"
+        category_name: "Десериализация / RCE компонентов"
+        phase_label: "Body запроса"
+        summary: "Обнаруживает опасные классы Gadget или JNDI-протоколы в сочетании с {'@'}type в JSON-теле запроса."
+        detail: "Комбинированное правило по сильным признакам: сначала дешёвая проверка литерала \"{'@'}type\", и только при совпадении проверяются известные опасные классы или протоколы ldap/rmi/iiop. Работает независимо и не отключается глобальным режимом body_detect_mode=observe."
+        fp_tip: "Очень низкий риск ложных срабатываний; переключайте на «Наблюдение» или «Выключено» для отдельного сайта только если через него нужно пропускать образцы сканеров безопасности."
     prefilter:
       target: body_decoded
       contains_any_icase:
@@ -56,6 +73,23 @@ rules:
     summary: 拦截 ${jndi:ldap://...} 及其多层大小写嵌套变形。
     detail: 先检 "${" 纳秒级短路剪枝，命中后再识别标准 ${jndi:...} 与 ${${lower:j}ndi:...} 等常见嵌套混淆形式。
     fp_tip: 极低误报，建议全局默认开启拦截。
+    i18n:
+      en:
+        short_name: "JNDI/Log4Shell injection"
+        name: "JNDI / Log4Shell injection attacks"
+        category_name: "Deserialization / component RCE"
+        phase_label: "URL / Header / Body"
+        summary: "Blocks JNDI expressions and their multi-layer nested case obfuscations."
+        detail: "A nanosecond-level short-circuit prefilter checks for the JNDI prefix first, then recognizes standard JNDI expressions and common nested case-obfuscation forms."
+        fp_tip: "Very low false-positive rate; blocking is recommended by default for all sites."
+      ru:
+        short_name: "Инъекция JNDI/Log4Shell"
+        name: "Атака инъекции JNDI / Log4Shell"
+        category_name: "Десериализация / RCE компонентов"
+        phase_label: "URL / Header / Body"
+        summary: "Блокирует JNDI-выражения и их многоуровневые вложенные обфускации регистра."
+        detail: "Сначала выполняется быстрая проверка наличия JNDI-префикса для отсева, затем распознаются стандартные JNDI-выражения и распространённые вложенные обфускации с изменением регистра."
+        fp_tip: "Очень низкий риск ложных срабатываний; рекомендуется оставить блокировку включённой по умолчанию для всех сайтов."
     prefilter:
       target: any_request_text
       contains_any_icase:
@@ -80,6 +114,23 @@ rules:
     summary: 识别 T(java.lang.Runtime)、ProcessBuilder 等高危表达式载荷。
     detail: 默认推荐先「观察」，确认无低代码/规则脚本编辑后台误报后再切换「拦截」。
     fp_tip: 低代码平台或在线脚本编辑后台可能命中，建议先观察 3 天。
+    i18n:
+      en:
+        short_name: "SpEL/OGNL expression injection"
+        name: "Spring / OGNL / SpEL expression injection"
+        category_name: "Deserialization / component RCE"
+        phase_label: "URL / Body"
+        summary: "Detects high-risk expression payloads such as T(java.lang.Runtime) and ProcessBuilder."
+        detail: "Start in Observe mode by default; after confirming there are no false positives on low-code platforms or online script editors, switch to Block."
+        fp_tip: "Low-code platforms or online script editors may trigger this rule; observe for 3 days first."
+      ru:
+        short_name: "Инъекция выражений SpEL/OGNL"
+        name: "Инъекция выражений Spring / OGNL / SpEL"
+        category_name: "Десериализация / RCE компонентов"
+        phase_label: "URL / Body"
+        summary: "Выявляет опасные выражения, такие как T(java.lang.Runtime) и ProcessBuilder."
+        detail: "По умолчанию рекомендуется сначала режим «Наблюдение»: убедитесь, что нет ложных срабатываний на low-code платформах и в онлайн-редакторах скриптов, затем переключайте на «Блокировку»."
+        fp_tip: "Возможны срабатывания на low-code платформах и в онлайн-редакторах скриптов; рекомендуется сначала наблюдать 3 дня."
     prefilter:
       target: url_or_body
       contains_any_icase:
@@ -113,6 +164,23 @@ rules:
     summary: 拦截 php2shell-scanner 指纹及 POST multipart 中的 PHP_SESSION_UPLOAD_PROGRESS / p2s-rider 标记。
     detail: 复用 multipart 文本字段提取能力，只检表单字段名与文本值，自动跳过大文件二进制内容，兼顾老 PHP 站点防护与上传性能。
     fp_tip: 极低误报；除非老业务确实使用 PHP 原生 session.upload_progress 进度条，否则建议开启拦截。
+    i18n:
+      en:
+        short_name: "PHP upload progress injection"
+        name: "PHP Session Upload Progress injection"
+        category_name: "Deserialization / component RCE"
+        phase_label: "Header / Multipart"
+        summary: "Blocks php2shell-scanner signatures and PHP_SESSION_UPLOAD_PROGRESS / p2s-rider markers in POST multipart requests."
+        detail: "Reuses multipart text-field extraction: only form field names and text values are checked, and binary content of large files is skipped, protecting legacy PHP sites without hurting upload performance."
+        fp_tip: "Very low false-positive rate; enable blocking unless a legacy application genuinely uses PHP native session.upload_progress progress bars."
+      ru:
+        short_name: "Инъекция прогресса загрузки PHP"
+        name: "Атака инъекции PHP Session Upload Progress"
+        category_name: "Десериализация / RCE компонентов"
+        phase_label: "Header / Multipart"
+        summary: "Блокирует сигнатуры php2shell-scanner и маркеры PHP_SESSION_UPLOAD_PROGRESS / p2s-rider в POST multipart."
+        detail: "Используется извлечение текстовых полей multipart: проверяются только имена и текстовые значения полей формы, двоичное содержимое больших файлов пропускается — защита старых PHP-сайтов без потери производительности загрузки."
+        fp_tip: "Очень низкий риск ложных срабатываний; включите блокировку, если только старый проект действительно не использует встроенный индикатор прогресса session.upload_progress в PHP."
     match:
       any_of:
         - target: raw_header
@@ -145,6 +213,23 @@ rules:
     summary: 拦截 URL 路径畸形点段（.../、..%20/）、Unicode 行分隔符（U+2028/U+2029）及 /Windows/WinSxS/ 访问。
     detail: 严格限定在 URL Path 阶段判定，不误伤 Query/Body 中的省略号（如 ?q=加载中...）或中文弯引号，保留站内合法相对路径 /assets/theme/../css/app.css。
     fp_tip: 极低误报；非 IIS 站点也可开启以屏蔽自动化扫描噪音。
+    i18n:
+      en:
+        short_name: "NemesIIS path injection"
+        name: "IIS/ASP.NET path normalization and code injection"
+        category_name: "Path normalization / parser bypass"
+        phase_label: "URL path"
+        summary: "Blocks malformed dot segments in URL paths (.../, ..%20/), Unicode line separators (U+2028/U+2029), and /Windows/WinSxS/ access."
+        detail: "Strictly scoped to the URL Path stage, so ellipses in Query/Body (e.g. ?q=loading...) and Chinese curly quotes are not flagged, while legitimate relative paths such as /assets/theme/../css/app.css are preserved."
+        fp_tip: "Very low false-positive rate; non-IIS sites can also enable it to filter automated scanner noise."
+      ru:
+        short_name: "Инъекция путей NemesIIS"
+        name: "Нормализация путей и инъекция кода IIS/ASP.NET"
+        category_name: "Нормализация путей / обход разбора"
+        phase_label: "URL-путь"
+        summary: "Блокирует некорректные сегменты пути (.../, ..%20/), разделители строк Unicode (U+2028/U+2029) и обращения к /Windows/WinSxS/."
+        detail: "Проверка строго ограничена этапом URL Path и не затрагивает многоточия в Query/Body (например, ?q=загрузка...) или китайские кавычки; разрешены легитимные относительные пути вроде /assets/theme/../css/app.css."
+        fp_tip: "Очень низкий риск ложных срабатываний; можно включать и на не-IIS сайтах, чтобы отсекать шум автоматических сканеров."
     match:
       any_of:
         - target: url_path_decoded
@@ -173,6 +258,23 @@ rules:
     summary: 检测响应体暴露 Fastjson autoType 报错、Java/Spring/.NET/ThinkPHP 堆栈或 SQL 语法错误。
     detail: 仅检测 ≤256KB 的文本/JSON 响应（跳过图片/下载/流式响应）。拦截态默认执行同格式脱敏替换，隐藏内部类名与堆栈，不破坏前端 JSON 解析。
     fp_tip: 研发测试环境可能需要看报错堆栈，建议生产站点启用、测试站点保持观察或关闭。
+    i18n:
+      en:
+        short_name: "Error response leakage"
+        name: "Backend framework errors and stack trace leakage in responses"
+        category_name: "Response data leakage protection"
+        phase_label: "Response body"
+        summary: "Detects Fastjson autoType errors, Java/Spring/.NET/ThinkPHP stack traces, and SQL syntax errors exposed in responses."
+        detail: "Inspects only text/JSON responses up to 256KB (images/downloads/streaming responses are skipped). In block mode, same-format masking hides internal class names and stack traces without breaking client JSON parsing."
+        fp_tip: "Development and test environments may need stack traces; enable on production sites and keep Observe or Off on test sites."
+      ru:
+        short_name: "Утечка ошибок в ответе"
+        name: "Утечка ошибок и стектрейсов бэкенд-фреймворка в ответах"
+        category_name: "Защита от утечки данных в ответах"
+        phase_label: "Body ответа"
+        summary: "Выявляет ошибки Fastjson autoType, стектрейсы Java/Spring/.NET/ThinkPHP и синтаксические ошибки SQL в ответах."
+        detail: "Проверяются только текстовые/JSON-ответы до 256 КБ (изображения, загрузки и потоковые ответы пропускаются). В режиме блокировки выполняется маскирование в том же формате: внутренние имена классов и стектрейсы скрываются без нарушения разбора JSON на клиенте."
+        fp_tip: "В тестовой среде разработки может понадобиться видеть стектрейсы; на продуктивных сайтах включайте, на тестовых оставляйте «Наблюдение» или «Выключено»."
     match:
       target: resp_body_text
       contains_any_icase:
@@ -199,6 +301,23 @@ rules:
     summary: 防止误暴露私钥头或数据库连接密码配置片段。
     detail: 按需开启，仅检测 ≤256KB 的文本/JSON 响应，避免高吞吐静态站点产生额外响应扫描开销。
     fp_tip: 文档站或配置管理后台可能合法展示示例文本，建议仅在对外业务站开启。
+    i18n:
+      en:
+        short_name: "Sensitive credential response leakage"
+        name: "Sensitive configuration and database credential fragment leakage in responses"
+        category_name: "Response data leakage protection"
+        phase_label: "Response body"
+        summary: "Prevents accidental exposure of private-key headers or database connection password fragments."
+        detail: "Enable on demand; only text/JSON responses up to 256KB are inspected so high-throughput static sites do not incur extra response-scanning overhead."
+        fp_tip: "Documentation sites or configuration admin panels may legitimately display sample text; enable only on public-facing business sites."
+      ru:
+        short_name: "Утечка конфиденциальных учётных данных в ответе"
+        name: "Утечка фрагментов конфигурации и учётных данных БД в ответах"
+        category_name: "Защита от утечки данных в ответах"
+        phase_label: "Body ответа"
+        summary: "Предотвращает случайную утечку заголовков приватных ключей и фрагментов паролей подключения к БД."
+        detail: "Включайте при необходимости: проверяются только текстовые/JSON-ответы до 256 КБ, чтобы не создавать накладных расходов на высоконагруженных статических сайтах."
+        fp_tip: "Сайты документации или админки управления конфигурацией могут легитимно показывать примеры; включайте только на публичных бизнес-сайтах."
     match:
       target: resp_body_text
       contains_any_icase:

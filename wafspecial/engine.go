@@ -216,8 +216,72 @@ func HasActiveResponseRules(siteOverrides map[string]string) bool {
 	return false
 }
 
+func pickNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func langBaseCode(lang string) string {
+	s := strings.TrimSpace(lang)
+	if s == "" {
+		return "zh"
+	}
+	if idx := strings.IndexByte(s, ','); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	if idx := strings.IndexByte(s, ';'); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	s = strings.ReplaceAll(strings.ToLower(s), "-", "_")
+	if idx := strings.IndexByte(s, '_'); idx > 0 {
+		return s[:idx]
+	}
+	return s
+}
+
+// Localized 按请求语言返回裁剪后的展示文案：targetLang -> en -> 顶层默认中文。
+func (sp RuleSpec) Localized(lang string) RuleTextI18n {
+	base := langBaseCode(lang)
+	def := RuleTextI18n{
+		ShortName:    sp.ShortName,
+		Name:         sp.Name,
+		CategoryName: sp.CategoryName,
+		PhaseLabel:   sp.PhaseLabel,
+		Summary:      sp.Summary,
+		Detail:       sp.Detail,
+		FPTip:        sp.FPTip,
+	}
+	if base == "zh" || len(sp.I18n) == 0 {
+		return def
+	}
+	en := sp.I18n["en"]
+	var target RuleTextI18n
+	if base != "en" {
+		if v, ok := sp.I18n[base]; ok {
+			target = v
+		}
+	}
+	return RuleTextI18n{
+		ShortName:    pickNonEmpty(target.ShortName, en.ShortName, def.ShortName),
+		Name:         pickNonEmpty(target.Name, en.Name, def.Name),
+		CategoryName: pickNonEmpty(target.CategoryName, en.CategoryName, def.CategoryName),
+		PhaseLabel:   pickNonEmpty(target.PhaseLabel, en.PhaseLabel, def.PhaseLabel),
+		Summary:      pickNonEmpty(target.Summary, en.Summary, def.Summary),
+		Detail:       pickNonEmpty(target.Detail, en.Detail, def.Detail),
+		FPTip:        pickNonEmpty(target.FPTip, en.FPTip, def.FPTip),
+	}
+}
+
 // ListRuleViews 返回供管理端展示的规则视图列表（isSite=false 为全局视角，isSite=true 为单站点视角）
-func ListRuleViews(siteOverrides map[string]string, isSite bool) (string, string, []RuleView) {
+func ListRuleViews(siteOverrides map[string]string, isSite bool, lang ...string) (string, string, []RuleView) {
+	reqLang := ""
+	if len(lang) > 0 {
+		reqLang = lang[0]
+	}
 	snap := CurrentSnapshot()
 	views := make([]RuleView, 0, len(snap.AllRules))
 	for _, r := range snap.AllRules {
@@ -236,23 +300,24 @@ func ListRuleViews(siteOverrides map[string]string, isSite bool) (string, string
 		}
 		cves := make([]string, len(sp.CVEs))
 		copy(cves, sp.CVEs)
+		loc := sp.Localized(reqLang)
 		views = append(views, RuleView{
 			ID:                 sp.ID,
-			ShortName:          sp.ShortName,
-			Name:               sp.Name,
+			ShortName:          loc.ShortName,
+			Name:               loc.Name,
 			Category:           sp.Category,
-			CategoryName:       sp.CategoryName,
+			CategoryName:       loc.CategoryName,
 			CVEs:               cves,
 			Phase:              sp.Phase,
-			PhaseLabel:         sp.PhaseLabel,
+			PhaseLabel:         loc.PhaseLabel,
 			RiskLevel:          sp.RiskLevel,
 			DefaultAction:      sp.DefaultAction,
 			Since:              sp.Since,
 			Source:             sp.Source,
 			ResponseActionMode: sp.ResponseActionMode,
-			Summary:            sp.Summary,
-			Detail:             sp.Detail,
-			FPTip:              sp.FPTip,
+			Summary:            loc.Summary,
+			Detail:             loc.Detail,
+			FPTip:              loc.FPTip,
 			GlobalAction:       gAct,
 			SiteAction:         sAct,
 			EffectiveAction:    effAct,

@@ -4,6 +4,7 @@ import (
 	// ⚠️ 依赖约束：本包绝不能 import SamWaf/utils。
 	// utils/rulehelper.go 里有 innerbean.NewRuleFunc()，即 utils → innerbean 已经成立，
 	// 反向引用会形成 import cycle 直接编译不过。
+	"SamWaf/iplocation"
 	"SamWaf/model"
 	"SamWaf/wafenginecore/ipset"
 	"bytes"
@@ -64,6 +65,24 @@ func (rf *RuleFunc) IsPrivateIP(ip string) bool {
 	}
 	addr = addr.WithZone("").Unmap()
 	return !addr.IsGlobalUnicast() || addr.IsPrivate() || cgnatPrefix.Contains(addr)
+}
+
+// MatchCountry 判断国家/地区是否匹配（兼容 ISO 3166-1 alpha-2 代码及中/英/俄常见国家名）
+// 使用示例: RF.MatchCountry(MF.COUNTRY_CODE, "CN") == true 或 RF.MatchCountry(MF.COUNTRY, "CN") == true
+func (rf *RuleFunc) MatchCountry(actual, target string) bool {
+	a := iplocation.NormalizeCountryCode(actual)
+	t := iplocation.NormalizeCountryCode(target)
+	return a != "" && a == t
+}
+
+// MatchProvince 判断省/州是否匹配（中国大陆自动归一化简称/全称/拼音）
+// 使用示例: RF.MatchProvince(MF.COUNTRY_CODE, MF.PROVINCE, "广东") == true
+func (rf *RuleFunc) MatchProvince(countryCode, actualProvince, targetProvince string) bool {
+	code := iplocation.NormalizeCountryCode(countryCode)
+	if code == "" {
+		return false
+	}
+	return iplocation.MatchProvince(code, actualProvince, targetProvince)
 }
 
 // IPInCIDR 判断IP是否在指定的CIDR网段内

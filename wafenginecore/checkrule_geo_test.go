@@ -15,6 +15,9 @@ func TestIsGeoRule(t *testing.T) {
 		want bool
 	}{
 		{"COUNTRY 比较", `rule R1 "x" { when MF.COUNTRY != "中国" then RF.Deny(); }`, true},
+		{"COUNTRY_CODE 比较", `rule R1 "x" { when MF.COUNTRY_CODE != "CN" then RF.Deny(); }`, true},
+		{"RF.MatchCountry 调用", `rule R1 "x" { when RF.MatchCountry(MF.COUNTRY_CODE, "CN") == false then RF.Deny(); }`, true},
+		{"RF.MatchProvince 调用", `rule R1 "x" { when RF.MatchProvince(MF.COUNTRY_CODE, MF.PROVINCE, "广东") == true then RF.Deny(); }`, true},
 		{"PROVINCE 比较", `rule R1 "x" { when MF.PROVINCE == "广东" then RF.Deny(); }`, true},
 		{"CITY 比较", `rule R1 "x" { when MF.CITY == "深圳" then RF.Allow(); }`, true},
 		{"带空格的写法", `rule R1 "x" { when MF . COUNTRY != "中国" then RF.Deny(); }`, true},
@@ -98,5 +101,65 @@ rule Rtest002 "拦截海外访问(排除内网)" salience 10 {
 	}
 	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "8.8.8.8", COUNTRY: "美国"}, ""); !res.Matched {
 		t.Fatal("境外公网 IP 应命中拦截规则")
+	}
+}
+
+func TestGeoRuleCountryCodeAndMatchFuncs(t *testing.T) {
+	rh := buildRuleHelper(t, `
+rule Rtest003 "按ISO国家码拦截非中国公网" salience 10 {
+    when MF.COUNTRY_CODE != "CN" && RF.IsPrivateIP(MF.SRC_IP) == false
+    then RF.Deny();
+}`)
+
+	// 内网 IP 不应拦截
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "10.0.0.5", COUNTRY: "内网", COUNTRY_CODE: ""}, ""); res.Matched {
+		t.Fatalf("内网 IP 应放行，却命中了: %s", res.Title)
+	}
+	// 中国公网 IP（无论 IP 库语言是中文还是英文，只要 COUNTRY_CODE=CN 即放行）
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "223.5.5.5", COUNTRY: "China", COUNTRY_CODE: "CN"}, ""); res.Matched {
+		t.Fatalf("COUNTRY_CODE=CN 应放行，却命中了: %s", res.Title)
+	}
+	// 境外公网 IP 命中拦截
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "8.8.8.8", COUNTRY: "United States", COUNTRY_CODE: "US"}, ""); !res.Matched {
+		t.Fatal("COUNTRY_CODE=US 应命中拦截规则")
+	}
+	// 地区不可判定时，COUNTRY_CODE 规则同样必须安全放行
+	if res := matchRules(rh, &innerbean.WebLog{URL: "/", SRC_IP: "8.8.8.8", COUNTRY: "未知", COUNTRY_CODE: "", GeoUnresolved: true}, ""); res.Matched {
+		t.Fatalf("地区不可判定时 COUNTRY_CODE 规则应放行，却命中了: %s", res.Title)
+	}
+
+	// RF.MatchCountry 兼容 ISO 码及中/英/俄国家名
+	rhCountry := buildRuleHelper(t, `
+rule Rtest004 "MatchCountry 兼容多语言" salience 10 {
+    when RF.MatchCountry(MF.COUNTRY, "RU") == true || RF.MatchCountry(MF.COUNTRY_CODE, "Россия") == true
+    then RF.Deny();
+}`)
+	for _, sample := range []*innerbean.WebLog{
+		{URL: "/", COUNTRY: "俄罗斯", COUNTRY_CODE: ""},
+		{URL: "/", COUNTRY: "Russia", COUNTRY_CODE: ""},
+		{URL: "/", COUNTRY: "Россия", COUNTRY_CODE: ""},
+		{URL: "/", COUNTRY: "", COUNTRY_CODE: "RU"},
+	} {
+		if res := matchRules(rhCountry, sample, ""); !res.Matched {
+			t.Fatalf("MatchCountry 未命中样本 %+v", sample)
+		}
+	}
+	if res := matchRules(rhCountry, &innerbean.WebLog{URL: "/", COUNTRY: "中国", COUNTRY_CODE: "CN"}, ""); res.Matched {
+		t.Fatal("MatchCountry 不应误命中中国")
+	}
+
+	// RF.MatchProvince 兼容中国省简称/全称/拼音
+	rhProv := buildRuleHelper(t, `
+rule Rtest005 "MatchProvince 兼容别名" salience 10 {
+    when RF.MatchProvince(MF.COUNTRY_CODE, MF.PROVINCE, "广东") == true
+    then RF.Deny();
+}`)
+	for _, prov := range []string{"广东", "广东省", "Guangdong"} {
+		if res := matchRules(rhProv, &innerbean.WebLog{URL: "/", COUNTRY_CODE: "CN", PROVINCE: prov}, ""); !res.Matched {
+			t.Fatalf("MatchProvince 未命中省份 %q", prov)
+		}
+	}
+	if res := matchRules(rhProv, &innerbean.WebLog{URL: "/", COUNTRY_CODE: "CN", PROVINCE: "浙江"}, ""); res.Matched {
+		t.Fatal("MatchProvince 不应误命中浙江")
 	}
 }

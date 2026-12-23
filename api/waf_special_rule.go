@@ -44,7 +44,7 @@ type specialRuleResetReq struct {
 func (a *WafSpecialRuleApi) ListApi(c *gin.Context) {
 	var req specialRuleListReq
 	_ = c.ShouldBindQuery(&req)
-	data, err := waf_service.WafSpecialRuleServiceApp.ListRules(req.HostCode)
+	data, err := waf_service.WafSpecialRuleServiceApp.ListRules(req.HostCode, resolveRequestLang(c))
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return

@@ -318,6 +318,15 @@ func GetCountryEx(ip string) ([]string, bool) {
 	return []string{"未知", "", "", "", ""}, false
 }
 
+// GetCountryCode 返回 IP 对应的 ISO 3166-1 alpha-2 标准国家/地区码（如 CN/US/RU）。
+// 内网、保留地址、非法 IP 或地区库未解析时返回空字符串。
+func GetCountryCode(ip string) string {
+	if global.GIPLOCATION_MANAGER != nil {
+		return global.GIPLOCATION_MANAGER.LookupCountryCode(ip)
+	}
+	return ""
+}
+
 // FormatIPLocation 把 IP 解析成一行可读的归属地文本（国家 省份 城市 运营商）
 //
 // GetCountry 返回 [国家, 区域, 省份, 城市, ISP]，这里丢掉"区域"（华东/华南这类太粗，

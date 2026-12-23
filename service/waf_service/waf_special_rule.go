@@ -42,7 +42,7 @@ func normalizeSpecialHostCode(hostCode string) (string, *model.Hosts, error) {
 	return hostCode, &h, nil
 }
 
-func (s *WafSpecialRuleService) ListRules(hostCode string) (SpecialRuleListResp, error) {
+func (s *WafSpecialRuleService) ListRules(hostCode string, lang ...string) (SpecialRuleListResp, error) {
 	normCode, h, err := normalizeSpecialHostCode(hostCode)
 	if err != nil {
 		return SpecialRuleListResp{}, err
@@ -55,7 +55,7 @@ func (s *WafSpecialRuleService) ListRules(hostCode string) (SpecialRuleListResp,
 			siteOverrides = def.SPECIAL_RULES
 		}
 	}
-	ver, upPolicy, views := wafspecial.ListRuleViews(siteOverrides, isSite)
+	ver, upPolicy, views := wafspecial.ListRuleViews(siteOverrides, isSite, lang...)
 	return SpecialRuleListResp{
 		PackVersion:   ver,
 		UpgradePolicy: upPolicy,

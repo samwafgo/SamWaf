@@ -100,7 +100,7 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 // 注意不能在 MF 前加 \b：ast.RuleEntry.GrlText 是去掉全部空白后的文本，
 // "when MF.COUNTRY" 会变成 "whenMF.COUNTRY"，n 与 M 之间没有词边界。
 // 末尾的 \b 要保留，用来把 MF.COUNTRYCODE 这类更长的字段排除掉。
-var geoFieldRe = regexp.MustCompile(`MF\s*\.\s*(COUNTRY|PROVINCE|CITY)\b`)
+var geoFieldRe = regexp.MustCompile(`(MF\s*\.\s*(COUNTRY|COUNTRY_CODE|PROVINCE|CITY)\b|RF\s*\.\s*(MatchCountry|MatchProvince)\s*\()`)
 
 // isGeoRule 规则是否引用了地区字段
 func isGeoRule(grlText string) bool {

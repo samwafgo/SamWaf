@@ -317,6 +317,10 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		header := joinHeader(r.Header)
 
 		region, geoResolved := utils.GetCountryEx(clientIP)
+		countryCode := ""
+		if geoResolved {
+			countryCode = utils.GetCountryCode(clientIP)
+		}
 
 		currentDay, _ := strconv.Atoi(reqStartTime.Format("20060102"))
 
@@ -331,6 +335,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			METHOD:               r.Method,
 			HEADER:               header,
 			COUNTRY:              region[0],
+			COUNTRY_CODE:         countryCode,
 			PROVINCE:             region[2],
 			CITY:                 region[3],
 			SRC_IP:               clientIP,

@@ -54,9 +54,19 @@ func countryNameKey(name string) string {
 	return norm.NFC.String(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "’", "'"))
 }
 
+// NormalizeCountryCode converts an ISO 3166-1 alpha-2 code or localized country name
+// (Chinese/English/Russian/common provider aliases) into an uppercase ISO 3166-1 alpha-2 code.
+// Returns "" if the input is empty, internal/unknown, or ambiguous.
+func NormalizeCountryCode(value string) string {
+	if code := assignedCountryCode(value); code != "" {
+		return code
+	}
+	return countryNames[countryNameKey(value)]
+}
+
 func buildCountryNames() map[string]string {
 	names := make(map[string]string)
-	for _, tag := range []language.Tag{language.English, language.SimplifiedChinese, language.TraditionalChinese} {
+	for _, tag := range []language.Tag{language.English, language.SimplifiedChinese, language.TraditionalChinese, language.Russian} {
 		namer := display.Regions(tag)
 		for _, code := range countryCodes {
 			region, err := language.ParseRegion(code)

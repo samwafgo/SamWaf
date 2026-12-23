@@ -428,3 +428,37 @@ func TestCSVFormulaWhitespace(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVUTF8BOMMultilingual(t *testing.T) {
+	o := testOptions(t, "csv")
+	b, err := NewBuilder(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := testRow("i18n-1")
+	row["country"] = "Россия / 中国 / USA"
+	row["rule"] = "专项防护:SAMWAF-100001"
+	row["action"] = "阻止"
+	if err = b.AddBatch("security_event", []map[string]interface{}{row}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := b.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := readZIP(t, r)
+	raw := files["security_event/part-000001.csv"]
+	if !bytes.HasPrefix(raw, []byte{0xef, 0xbb, 0xbf}) {
+		t.Fatal("UTF-8 BOM missing in multilingual CSV")
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(raw), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 2 {
+		t.Fatalf("unexpected records: %v err=%v", records, err)
+	}
+	joined := strings.Join(records[1], "|")
+	for _, want := range []string{"Россия / 中国 / USA", "专项防护:SAMWAF-100001", "阻止"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("CSV row missing %q: %s", want, joined)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"SamWaf/wafsec"
 	"SamWaf/waftask"
 	"bufio"
@@ -50,7 +51,7 @@ rule R<唯一标识> "规则中文描述" salience <优先级数字> {
 - when：条件，为 true 时命中。then：命中后的动作，必须写且只能写一个。
 
 # 可用请求字段（MF 开头，代表当前请求）
-MF.HOST 请求域名 | MF.URL 请求地址 | MF.REFERER 来源页 | MF.USER_AGENT UA | MF.METHOD 请求方法 | MF.COOKIES Cookie | MF.BODY 请求体 | MF.PORT 端口(数值) | MF.SRC_IP 访客IP | MF.COUNTRY 国家(中文如"中国") | MF.PROVINCE 省 | MF.CITY 市
+MF.HOST 请求域名 | MF.URL 请求地址 | MF.REFERER 来源页 | MF.USER_AGENT UA | MF.METHOD 请求方法 | MF.COOKIES Cookie | MF.BODY 请求体 | MF.PORT 端口(数值) | MF.SRC_IP 访客IP | MF.COUNTRY_CODE 国家/地区ISO二位码(推荐优先用，如"CN"/"US"/"RU"，切换IP库不失效，内网为空) | MF.COUNTRY 国家(原IP库文本如"中国") | MF.PROVINCE 省 | MF.CITY 市
 字段方法：
 - MF.<字符串字段>.Contains("子串") == true / HasPrefix("前缀") == true / HasSuffix("后缀") == true
 - MF.GetHeaderValue("头名").Contains("值") == true    取任意请求头再判断
@@ -58,7 +59,7 @@ MF.HOST 请求域名 | MF.URL 请求地址 | MF.REFERER 来源页 | MF.USER_AGEN
 - MF.IsSafeBot() == true                              是否搜索引擎等安全爬虫
 
 # 可用规则函数（RF 开头，返回布尔，用在 when）
-RF.IPMatch(MF.SRC_IP,"10.10.*.*")==true（单IP/CIDR/通配符/区间统一匹配，推荐优先用它；IPv4通配按八位组、*可在任意位置，IPv6通配须写满8段且不能用::，区间写"起-止"） | RF.IsPrivateIP(MF.SRC_IP)==true（判断是否为内网/回环/保留IP，写按地区拦截如 MF.COUNTRY != "中国" 时建议同时写 RF.IsPrivateIP(MF.SRC_IP)==false 以免误拦内网） | RF.IPInGroup(MF.SRC_IP,"办公室出口")==true（IP组，可跨站点复用的IP集合，在 网站防护-IP组 维护，可传组名或组短码） | RF.IPInRange(MF.SRC_IP,"起","止")==true | RF.IPInRanges(MF.SRC_IP,"起-止","CIDR","10.10.*.*",...)==true | RF.IPInCIDR(MF.SRC_IP,"192.168.1.0/24")==true | RF.IPEquals(MF.SRC_IP,"1.2.3.4")==true | RF.In(MF.METHOD,"GET","POST")==true | RF.InIgnoreCase(值,列表...)==true | RF.ContainsAny(MF.URL,"a","b")==true | RF.ContainsAnyIgnoreCase(MF.USER_AGENT,...)==true | RF.ContainsAll(MF.URL,"a","b")==true | RF.StartsWithAny(MF.URL,"/admin")==true | RF.EndsWithAny(MF.URL,".php")==true | RF.RegexMatch(MF.URL,"\\.action(;[^/]*)?/")==true（Go RE2 正则匹配，区分大小写，防 ReDoS，不支持零宽断言 (?=...) 和反向引用 \1；如需排除可拆成 && RF.RegexMatchIgnoreCase(...)==false） | RF.RegexMatchIgnoreCase(MF.URL,"\\.(js|css)\\.map([;?#].*)?$")==true（Go RE2 正则匹配，忽略大小写） | RF.IntInRange(MF.PORT,8000,9000)==true | RF.IntIn(MF.PORT,80,443)==true | RF.Not(表达式)==true | RF.IsEmpty(值)==true | RF.IsNotEmpty(值)==true | RF.LengthBetween(MF.URL,0,512)==true
+RF.IPMatch(MF.SRC_IP,"10.10.*.*")==true（单IP/CIDR/通配符/区间统一匹配，推荐优先用它；IPv4通配按八位组、*可在任意位置，IPv6通配须写满8段且不能用::，区间写"起-止"） | RF.IsPrivateIP(MF.SRC_IP)==true（判断是否为内网/回环/保留IP，写按地区拦截如 MF.COUNTRY_CODE != "CN" 时建议同时写 RF.IsPrivateIP(MF.SRC_IP)==false 以免误拦内网） | RF.MatchCountry(MF.COUNTRY_CODE,"CN")==true（按国家匹配，兼容 ISO 二位码及中/英/俄国家名） | RF.MatchProvince(MF.COUNTRY_CODE,MF.PROVINCE,"广东")==true（按省/州匹配，中国省份自动归一简称/全称/拼音） | RF.IPInGroup(MF.SRC_IP,"办公室出口")==true（IP组，可跨站点复用的IP集合，在 网站防护-IP组 维护，可传组名或组短码） | RF.IPInRange(MF.SRC_IP,"起","止")==true | RF.IPInRanges(MF.SRC_IP,"起-止","CIDR","10.10.*.*",...)==true | RF.IPInCIDR(MF.SRC_IP,"192.168.1.0/24")==true | RF.IPEquals(MF.SRC_IP,"1.2.3.4")==true | RF.In(MF.METHOD,"GET","POST")==true | RF.InIgnoreCase(值,列表...)==true | RF.ContainsAny(MF.URL,"a","b")==true | RF.ContainsAnyIgnoreCase(MF.USER_AGENT,...)==true | RF.ContainsAll(MF.URL,"a","b")==true | RF.StartsWithAny(MF.URL,"/admin")==true | RF.EndsWithAny(MF.URL,".php")==true | RF.RegexMatch(MF.URL,"\\.action(;[^/]*)?/")==true（Go RE2 正则匹配，区分大小写，防 ReDoS，不支持零宽断言 (?=...) 和反向引用 \1；如需排除可拆成 && RF.RegexMatchIgnoreCase(...)==false） | RF.RegexMatchIgnoreCase(MF.URL,"\\.(js|css)\\.map([;?#].*)?$")==true（Go RE2 正则匹配，忽略大小写） | RF.IntInRange(MF.PORT,8000,9000)==true | RF.IntIn(MF.PORT,80,443)==true | RF.Not(表达式)==true | RF.IsEmpty(值)==true | RF.IsNotEmpty(值)==true | RF.LengthBetween(MF.URL,0,512)==true
 条件之间用 &&(且) 或 ||(或) 连接。
 
 # 命中动作（then 里，五选一）
@@ -75,12 +76,12 @@ RF.AllowAll();        放行并跳过后续所有检测
 1. 只能生成一条规则（一个 rule 块）；如需多条则分别输出，规则名不同。
 2. 字符串值含双引号或反斜杠要转义（\" 和 \\），不要出现换行。
 3. then 有且只有一个动作，不需要写 Retract。
-4. 国家/省/市用中文；HTTP 方法用大写；规则名只能字母数字。
+4. 国家判断优先用 MF.COUNTRY_CODE（大写 ISO 二位码如 "CN"）或 RF.MatchCountry；HTTP 方法用大写；规则名只能字母数字。
 
 # 输出示例
 rule Raiexample01 "拦截海外访问" salience 10 {
     when
-        MF.COUNTRY != "中国" && RF.IsPrivateIP(MF.SRC_IP) == false
+        MF.COUNTRY_CODE != "CN" && RF.IsPrivateIP(MF.SRC_IP) == false
     then
         RF.Deny();
 }`
@@ -110,7 +111,7 @@ Notes:
 - when: condition; matches when true. then: exactly one action.
 
 # Request fields (MF = current request)
-MF.HOST host | MF.URL url | MF.REFERER referer | MF.USER_AGENT UA | MF.METHOD method | MF.COOKIES cookies | MF.BODY body | MF.PORT port(number) | MF.SRC_IP client IP | MF.COUNTRY country(Chinese, e.g. "中国") | MF.PROVINCE | MF.CITY
+MF.HOST host | MF.URL url | MF.REFERER referer | MF.USER_AGENT UA | MF.METHOD method | MF.COOKIES cookies | MF.BODY body | MF.PORT port(number) | MF.SRC_IP client IP | MF.COUNTRY_CODE ISO 3166-1 alpha-2 country code (preferred, e.g. "CN"/"US"/"RU", stable across IP DBs; empty for private IPs) | MF.COUNTRY raw country name from IP DB | MF.PROVINCE | MF.CITY
 Field methods:
 - MF.<stringField>.Contains("s") == true / HasPrefix("p") == true / HasSuffix("s") == true
 - MF.GetHeaderValue("Name").Contains("v") == true    read any request header
@@ -118,7 +119,7 @@ Field methods:
 - MF.IsSafeBot() == true                              is a known safe bot (search engine)
 
 # Rule functions (RF, return bool, used in when)
-RF.IPMatch(MF.SRC_IP,"10.10.*.*")==true (unified matcher for single IP / CIDR / wildcard / range, prefer this one; IPv4 wildcard is per-octet and * may appear anywhere, IPv6 wildcard must spell out all 8 groups and cannot mix with ::, range is written "start-end") | RF.IsPrivateIP(MF.SRC_IP)==true (checks whether the IP is private/loopback/link-local/CGNAT; recommended with geo-blocking rules such as MF.COUNTRY != "中国" && RF.IsPrivateIP(MF.SRC_IP) == false to avoid blocking intranet traffic) | RF.IPInGroup(MF.SRC_IP,"office-egress")==true (IP group, a reusable cross-site IP set maintained under Site Protection - IP Group; accepts group name or group code) | RF.IPInRange(MF.SRC_IP,"start","end")==true | RF.IPInRanges(MF.SRC_IP,"start-end","CIDR","10.10.*.*",...)==true | RF.IPInCIDR(MF.SRC_IP,"192.168.1.0/24")==true | RF.IPEquals(MF.SRC_IP,"1.2.3.4")==true | RF.In(MF.METHOD,"GET","POST")==true | RF.InIgnoreCase(v,list...)==true | RF.ContainsAny(MF.URL,"a","b")==true | RF.ContainsAnyIgnoreCase(MF.USER_AGENT,...)==true | RF.ContainsAll(MF.URL,"a","b")==true | RF.StartsWithAny(MF.URL,"/admin")==true | RF.EndsWithAny(MF.URL,".php")==true | RF.RegexMatch(MF.URL,"\\.action(;[^/]*)?/")==true (Go RE2 regex match, case-sensitive, ReDoS-safe; no lookaround (?=...) or backreferences \1; split exclusions with && ... == false) | RF.RegexMatchIgnoreCase(MF.URL,"\\.(js|css)\\.map([;?#].*)?$")==true (Go RE2 regex match, case-insensitive) | RF.IntInRange(MF.PORT,8000,9000)==true | RF.IntIn(MF.PORT,80,443)==true | RF.Not(expr)==true | RF.IsEmpty(v)==true | RF.IsNotEmpty(v)==true | RF.LengthBetween(MF.URL,0,512)==true
+RF.IPMatch(MF.SRC_IP,"10.10.*.*")==true (unified matcher for single IP / CIDR / wildcard / range, prefer this one; IPv4 wildcard is per-octet and * may appear anywhere, IPv6 wildcard must spell out all 8 groups and cannot mix with ::, range is written "start-end") | RF.IsPrivateIP(MF.SRC_IP)==true (checks whether the IP is private/loopback/link-local/CGNAT; recommended with geo-blocking rules such as MF.COUNTRY_CODE != "CN" && RF.IsPrivateIP(MF.SRC_IP) == false to avoid blocking intranet traffic) | RF.MatchCountry(MF.COUNTRY_CODE,"CN")==true (country matcher accepting ISO alpha-2 code or Chinese/English/Russian country names) | RF.MatchProvince(MF.COUNTRY_CODE,MF.PROVINCE,"Guangdong")==true (province/state matcher with Chinese province alias normalization) | RF.IPInGroup(MF.SRC_IP,"office-egress")==true (IP group, a reusable cross-site IP set maintained under Site Protection - IP Group; accepts group name or group code) | RF.IPInRange(MF.SRC_IP,"start","end")==true | RF.IPInRanges(MF.SRC_IP,"start-end","CIDR","10.10.*.*",...)==true | RF.IPInCIDR(MF.SRC_IP,"192.168.1.0/24")==true | RF.IPEquals(MF.SRC_IP,"1.2.3.4")==true | RF.In(MF.METHOD,"GET","POST")==true | RF.InIgnoreCase(v,list...)==true | RF.ContainsAny(MF.URL,"a","b")==true | RF.ContainsAnyIgnoreCase(MF.USER_AGENT,...)==true | RF.ContainsAll(MF.URL,"a","b")==true | RF.StartsWithAny(MF.URL,"/admin")==true | RF.EndsWithAny(MF.URL,".php")==true | RF.RegexMatch(MF.URL,"\\.action(;[^/]*)?/")==true (Go RE2 regex match, case-sensitive, ReDoS-safe; no lookaround (?=...) or backreferences \1; split exclusions with && ... == false) | RF.RegexMatchIgnoreCase(MF.URL,"\\.(js|css)\\.map([;?#].*)?$")==true (Go RE2 regex match, case-insensitive) | RF.IntInRange(MF.PORT,8000,9000)==true | RF.IntIn(MF.PORT,80,443)==true | RF.Not(expr)==true | RF.IsEmpty(v)==true | RF.IsNotEmpty(v)==true | RF.LengthBetween(MF.URL,0,512)==true
 Join conditions with && (and) or || (or).
 
 # Actions (in then, pick one)
@@ -135,12 +136,12 @@ Skipping front checks like CC/SQLI requires the admin to set System Config rule_
 1. Generate exactly one rule (one rule block); if multiple are needed, output each separately with distinct names.
 2. Escape double quotes and backslashes in string values (\" and \\); no newlines inside strings.
 3. Exactly one action in then; no Retract needed.
-4. Country/Province/City in Chinese; HTTP methods uppercase; rule name letters+digits only.
+4. Prefer MF.COUNTRY_CODE (uppercase ISO alpha-2, e.g. "CN") or RF.MatchCountry for country checks; HTTP methods uppercase; rule name letters+digits only.
 
 # Output example
 rule Raiexample01 "Block overseas access" salience 10 {
     when
-        MF.COUNTRY != "中国" && RF.IsPrivateIP(MF.SRC_IP) == false
+        MF.COUNTRY_CODE != "CN" && RF.IsPrivateIP(MF.SRC_IP) == false
     then
         RF.Deny();
 }`
@@ -164,7 +165,7 @@ const ruleAiPromptEN = ruleAiKnowledgeEN + ruleAiRequireEN
 
 // GetRuleAiPrompt 按语言返回"复制给AI"的完整提示词（供前端接口取用）
 func GetRuleAiPrompt(lang string) string {
-	if strings.HasPrefix(strings.ToLower(lang), "en") {
+	if utils.LangBase(lang) != "zh" {
 		return ruleAiPromptEN
 	}
 	return ruleAiPromptZH

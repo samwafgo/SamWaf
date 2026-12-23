@@ -64,24 +64,77 @@ type Apply struct {
 
 // Note 内置清单里的一条须知
 type Note struct {
-	Id           string `yaml:"id"`            // 全局唯一，幂等键，一旦发布不得修改
-	Version      string `yaml:"version"`       // 哪个版本引入（semver，参与区间计算）
-	Kind         string `yaml:"kind"`          // notice / action / check
-	Level        string `yaml:"level"`         // high / normal / low
-	FreshInstall bool   `yaml:"fresh_install"` // true 表示这是"全新安装建议"，只在无历史版本时生成
-	Page         string `yaml:"page"`          // 前端路由，「去设置」跳这里；只允许站内相对路径
-	Doc          string `yaml:"doc"`           // 官方文档链接
-	Apply        Apply  `yaml:"apply"`
-	ZH           Text   `yaml:"zh"`
-	EN           Text   `yaml:"en"`
+	Id           string          `yaml:"id"`            // 全局唯一，幂等键，一旦发布不得修改
+	Version      string          `yaml:"version"`       // 哪个版本引入（semver，参与区间计算）
+	Kind         string          `yaml:"kind"`          // notice / action / check
+	Level        string          `yaml:"level"`         // high / normal / low
+	FreshInstall bool            `yaml:"fresh_install"` // true 表示这是"全新安装建议"，只在无历史版本时生成
+	Page         string          `yaml:"page"`          // 前端路由，「去设置」跳这里；只允许站内相对路径
+	Doc          string          `yaml:"doc"`           // 官方文档链接
+	Apply        Apply           `yaml:"apply"`
+	ZH           Text            `yaml:"zh"`
+	EN           Text            `yaml:"en"`
+	I18n         map[string]Text `yaml:"i18n,omitempty"`
 }
 
-// Text 按语言取文案，非 en 一律回落中文
-func (n Note) Text(lang string) Text {
-	if strings.HasPrefix(strings.ToLower(lang), "en") {
-		return n.EN
+func pickTextField(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
 	}
-	return n.ZH
+	return ""
+}
+
+func normalizeNoticeLangBase(lang string) string {
+	s := strings.TrimSpace(lang)
+	if s == "" {
+		return "zh"
+	}
+	if idx := strings.IndexByte(s, ','); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	if idx := strings.IndexByte(s, ';'); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	s = strings.ReplaceAll(strings.ToLower(s), "-", "_")
+	if idx := strings.IndexByte(s, '_'); idx > 0 {
+		return s[:idx]
+	}
+	return s
+}
+
+// Text 按语言取文案：targetLang -> en -> zh（兼容旧版顶层 zh/en 与新版 i18n Map）
+func (n Note) Text(lang string) Text {
+	base := normalizeNoticeLangBase(lang)
+	if base == "zh" {
+		return n.ZH
+	}
+	en := n.EN
+	if len(n.I18n) > 0 {
+		if v, ok := n.I18n["en"]; ok {
+			en = Text{
+				Title:     pickTextField(v.Title, en.Title),
+				Detail:    pickTextField(v.Detail, en.Detail),
+				EffectOn:  pickTextField(v.EffectOn, en.EffectOn),
+				EffectOff: pickTextField(v.EffectOff, en.EffectOff),
+				Revert:    pickTextField(v.Revert, en.Revert),
+			}
+		}
+	}
+	var target Text
+	if base != "en" && len(n.I18n) > 0 {
+		if v, ok := n.I18n[base]; ok {
+			target = v
+		}
+	}
+	return Text{
+		Title:     pickTextField(target.Title, en.Title, n.ZH.Title),
+		Detail:    pickTextField(target.Detail, en.Detail, n.ZH.Detail),
+		EffectOn:  pickTextField(target.EffectOn, en.EffectOn, n.ZH.EffectOn),
+		EffectOff: pickTextField(target.EffectOff, en.EffectOff, n.ZH.EffectOff),
+		Revert:    pickTextField(target.Revert, en.Revert, n.ZH.Revert),
+	}
 }
 
 type noteFile struct {

@@ -549,20 +549,22 @@ func (w *WafRuleAPi) TestRuleApi(c *gin.Context) {
 	}
 
 	// 5. 构建 WebLog（字段与 wafengine.go 第360-395行保持一致）
+	countryCode := utils.GetCountryCode(req.TestSrcIP)
 	weblog := &innerbean.WebLog{
-		SRC_IP:     req.TestSrcIP,
-		HOST:       req.TestHost,
-		URL:        decodedURL,
-		RawQuery:   decodedRawQuery,
-		METHOD:     req.TestMethod,
-		USER_AGENT: req.TestUserAgent,
-		REFERER:    req.TestReferer,
-		HEADER:     req.TestHeader,
-		COOKIES:    req.TestCookies,
-		BODY:       req.TestBody,
-		COUNTRY:    country,
-		PROVINCE:   province,
-		CITY:       city,
+		SRC_IP:       req.TestSrcIP,
+		HOST:         req.TestHost,
+		URL:          decodedURL,
+		RawQuery:     decodedRawQuery,
+		METHOD:       req.TestMethod,
+		USER_AGENT:   req.TestUserAgent,
+		REFERER:      req.TestReferer,
+		HEADER:       req.TestHeader,
+		COOKIES:      req.TestCookies,
+		BODY:         req.TestBody,
+		COUNTRY:      country,
+		COUNTRY_CODE: countryCode,
+		PROVINCE:     province,
+		CITY:         city,
 	}
 
 	// 6. 执行规则匹配
@@ -606,6 +608,7 @@ func (w *WafRuleAPi) TestRuleApi(c *gin.Context) {
 		"effective_action":       effectiveAction,
 		"effective_skip_modules": effectiveSkipModules,
 		"parsed_country":         country,
+		"parsed_country_code":    countryCode,
 		"parsed_province":        province,
 		"parsed_city":            city,
 	}, "测试完成", c)
@@ -616,7 +619,7 @@ func (w *WafRuleAPi) TestRuleApi(c *gin.Context) {
 // 返回时尽量保证规则可直接编译落地，且不会被注入成放行规则。
 // RuleAiPromptApi 返回"复制给AI"的提示词（唯一来源在后端 api/waf_gpt.go，前端直接取用）
 func (w *WafRuleAPi) RuleAiPromptApi(c *gin.Context) {
-	response.OkWithDetailed(GetRuleAiPrompt(c.Query("lang")), "获取成功", c)
+	response.OkWithDetailed(GetRuleAiPrompt(resolveRequestLang(c)), "获取成功", c)
 }
 
 func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
@@ -636,7 +639,7 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 	}
 
 	sysPrompt := ruleGenSystemPromptZH
-	if strings.HasPrefix(strings.ToLower(req.Lang), "en") {
+	if utils.LangBase(resolveRequestLang(c, req.Lang)) != "zh" {
 		sysPrompt = ruleGenSystemPromptEN
 	}
 	messages := []model.GptMessage{

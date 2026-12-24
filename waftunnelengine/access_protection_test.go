@@ -69,6 +69,86 @@ func TestTunnelAccessPrecedence(t *testing.T) {
 	}
 }
 
+func TestTunnelRegionPrivateIPPolicy(t *testing.T) {
+	now := time.Unix(1000, 0)
+	rt, _ := testRuntime(t)
+
+	// 1A+2A: Public traffic restricted to CN (unknown=deny, fallback=deny), private/loopback/link-local allowed.
+	region := model.TunnelRegionProtection{
+		Revision: 1, Enabled: true, Fallback: "deny", Unknown: "deny", PrivateIP: "allow",
+		Rules: []model.TunnelRegionRule{
+			{Enabled: true, Name: "仅允许中国", Operator: "eq", Country: "CN", Action: "allow"},
+		},
+	}
+	tunnel := testTunnel(t, "priv", 0)
+	tunnel.DenyIp = "192.168.1.99"
+	tunnel.RegionProtection = testJSON(t, region)
+	rt.update(tunnel, now)
+
+	for _, tc := range []struct {
+		ip, country string
+		reason      tunnelAccessDenial
+		query       bool
+	}{
+		{ip: "192.168.1.10", reason: "", query: false},
+		{ip: "::ffff:192.168.1.10", reason: "", query: false},
+		{ip: "10.0.0.5", reason: "", query: false},
+		{ip: "172.16.8.1", reason: "", query: false},
+		{ip: "127.0.0.1", reason: "", query: false},
+		{ip: "::1", reason: "", query: false},
+		{ip: "169.254.1.2", reason: "", query: false},
+		{ip: "fe80::1", reason: "", query: false},
+		{ip: "fd12:3456:789a::1", reason: "", query: false},
+		// Fixed deny list still takes precedence over private_ip=allow.
+		{ip: "192.168.1.99", reason: denyFixedList, query: false},
+		// Public unknown IP is still denied when unknown=deny.
+		{ip: "1.1.1.1", country: "", reason: denyRegionUnknown, query: true},
+		// Public CN IP passes, non-CN fails fallback.
+		{ip: "1.1.1.1", country: "CN", reason: "", query: true},
+		{ip: "1.1.1.1", country: "US", reason: denyRegionFallback, query: true},
+	} {
+		lookedUp := false
+		lookup := func(string) iplocation.RegionResult {
+			lookedUp = true
+			return iplocation.RegionResult{Country: tc.country}
+		}
+		if got := testSnapshot(t, rt, "priv").denial(tc.ip, now, lookup); got != tc.reason || lookedUp != tc.query {
+			t.Fatalf("private_ip=allow ip=%s country=%s got=%q/lookup=%t, want %q/%t", tc.ip, tc.country, got, lookedUp, tc.reason, tc.query)
+		}
+	}
+
+	// Explicit private_ip=deny blocks private IPs even when unknown=allow.
+	region.Revision = 2
+	region.Unknown = "allow"
+	region.PrivateIP = "deny"
+	tunnel.RegionProtection = testJSON(t, region)
+	rt.update(tunnel, now)
+	if got := testSnapshot(t, rt, "priv").denial("192.168.1.10", now, func(string) iplocation.RegionResult {
+		t.Fatal("private IP should not trigger geo lookup")
+		return iplocation.RegionResult{}
+	}); got != denyRegionPrivateIP {
+		t.Fatalf("private_ip=deny got=%q, want %q", got, denyRegionPrivateIP)
+	}
+
+	// Legacy JSON without private_ip field falls back to unknown action (no silent relaxation).
+	region.Revision = 3
+	region.Unknown = "deny"
+	region.PrivateIP = ""
+	tunnel.RegionProtection = testJSON(t, region)
+	rt.update(tunnel, now)
+	if got := testSnapshot(t, rt, "priv").denial("192.168.1.10", now, tunnelRegion); got != denyRegionPrivateIP {
+		t.Fatalf("legacy unknown=deny got=%q, want %q", got, denyRegionPrivateIP)
+	}
+	region.Revision = 4
+	region.Unknown = "allow"
+	region.PrivateIP = ""
+	tunnel.RegionProtection = testJSON(t, region)
+	rt.update(tunnel, now)
+	if got := testSnapshot(t, rt, "priv").denial("192.168.1.10", now, tunnelRegion); got != "" {
+		t.Fatalf("legacy unknown=allow got=%q, want allow", got)
+	}
+}
+
 func TestTunnelRegionProvinceRules(t *testing.T) {
 	// Issue #1098: allow only Beijing (ne CN/北京 -> deny).
 	beijingOnly := model.TunnelRegionProtection{

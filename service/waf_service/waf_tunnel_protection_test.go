@@ -52,10 +52,10 @@ func TestTunnelProtectionIndependentCASAndScope(t *testing.T) {
 	ctx := context.Background()
 	svc := WafTunnelServiceApp
 	initial, err := svc.GetProtection(ctx, "local")
-	if err != nil || initial.Region.Enabled || initial.Region.Fallback != "allow" || initial.Region.Unknown != "allow" || initial.Region.Rules == nil || initial.DDNS.Bindings == nil {
+	if err != nil || initial.Region.Enabled || initial.Region.Fallback != "allow" || initial.Region.Unknown != "allow" || initial.Region.PrivateIP != "allow" || initial.Region.Rules == nil || initial.DDNS.Bindings == nil {
 		t.Fatalf("legacy defaults=%+v, %v", initial, err)
 	}
-	region := model.TunnelRegionProtection{Enabled: true, Unknown: "deny", Fallback: "allow", Rules: []model.TunnelRegionRule{{Name: "中国来源", Operator: "eq", Country: "CN", Action: "allow", Enabled: true}}}
+	region := model.TunnelRegionProtection{Enabled: true, Unknown: "deny", Fallback: "allow", PrivateIP: "allow", Rules: []model.TunnelRegionRule{{Name: "中国来源", Operator: "eq", Country: "CN", Action: "allow", Enabled: true}}}
 	ddns := model.TunnelDDNSProtection{Bindings: []model.TunnelDDNSBinding{{Domain: "home.example.net", Family: "ipv4", Enabled: true}}}
 	for _, id := range []string{"other-user", "other-tenant"} {
 		if _, err := svc.GetProtection(ctx, id); !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -125,5 +125,29 @@ func TestTunnelProtectionConfirmLastEnabledBinding(t *testing.T) {
 	clear.Revision = 3
 	if _, after, err := svc.SaveDDNSProtection(ctx, "local", clear, false); err != nil || after.Tunnel.AllowIp != "198.51.100.0/24" {
 		t.Fatalf("valid static allowlist retained: %+v, %v", after, err)
+	}
+}
+
+func TestTunnelProtectionPrivateIPCompatAndUpdate(t *testing.T) {
+	db := setupTunnelProtectionTest(t)
+	ctx := context.Background()
+	svc := WafTunnelServiceApp
+
+	// Legacy JSON without private_ip inherits unknown action on load.
+	legacyJSON := `{"revision":2,"enabled":true,"fallback":"deny","unknown":"deny","rules":[]}`
+	if err := db.Model(&model.Tunnel{}).Where("id = ?", "local").Update("region_protection", legacyJSON).Error; err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := svc.GetProtection(ctx, "local")
+	if err != nil || loaded.Region.PrivateIP != "deny" {
+		t.Fatalf("legacy load private_ip=%q, err=%v", loaded.Region.PrivateIP, err)
+	}
+
+	// Updating only PrivateIP from deny -> allow bumps revision and persists.
+	next := loaded.Region
+	next.PrivateIP = "allow"
+	before, after, err := svc.SaveRegionProtection(ctx, "local", next)
+	if err != nil || before.Region.PrivateIP != "deny" || after.Region.PrivateIP != "allow" || after.Region.Revision != 3 {
+		t.Fatalf("update private_ip: before=%+v after=%+v err=%v", before.Region, after.Region, err)
 	}
 }

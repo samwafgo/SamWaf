@@ -203,7 +203,11 @@ func (w *WafTunnelApi) SaveRegionProtectionApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	next := model.TunnelRegionProtection{Revision: req.Revision, Enabled: *req.Enabled, Fallback: req.Fallback, Unknown: req.Unknown, Rules: req.Rules}
+	privateIP := req.PrivateIP
+	if privateIP == "" {
+		privateIP = req.Unknown
+	}
+	next := model.TunnelRegionProtection{Revision: req.Revision, Enabled: *req.Enabled, Fallback: req.Fallback, Unknown: req.Unknown, PrivateIP: privateIP, Rules: req.Rules}
 	tunnelChangeMu.Lock()
 	defer tunnelChangeMu.Unlock()
 	before, after, err := wafTunnelService.SaveRegionProtection(c.Request.Context(), req.ID, next)

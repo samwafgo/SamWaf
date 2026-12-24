@@ -36,10 +36,15 @@ func loadTunnelProtection(db *gorm.DB, id string) (TunnelProtectionConfig, error
 	if err := tunnelProtectionQuery(db, id).Take(&config.Tunnel).Error; err != nil {
 		return config, err
 	}
-	config.Region = model.TunnelRegionProtection{Fallback: "allow", Unknown: "allow", Rules: []model.TunnelRegionRule{}}
-	if config.Tunnel.RegionProtection != "" {
+	if config.Tunnel.RegionProtection == "" {
+		config.Region = model.TunnelRegionProtection{Fallback: "allow", Unknown: "allow", PrivateIP: "allow", Rules: []model.TunnelRegionRule{}}
+	} else {
+		config.Region = model.TunnelRegionProtection{Fallback: "allow", Unknown: "allow", Rules: []model.TunnelRegionRule{}}
 		if err := json.Unmarshal([]byte(config.Tunnel.RegionProtection), &config.Region); err != nil {
 			return config, err
+		}
+		if config.Region.PrivateIP == "" {
+			config.Region.PrivateIP = config.Region.Unknown
 		}
 	}
 	if config.Region.Rules == nil {
@@ -76,8 +81,11 @@ func (receiver *WafTunnelService) SaveRegionProtection(ctx context.Context, id s
 		if next.Revision != before.Region.Revision || next.Revision == math.MaxInt64 {
 			return ErrTunnelProtectionConflict
 		}
+		if next.PrivateIP == "" {
+			next.PrivateIP = next.Unknown
+		}
 		after = before
-		if before.Region.Enabled == next.Enabled && before.Region.Fallback == next.Fallback && before.Region.Unknown == next.Unknown && slices.Equal(before.Region.Rules, next.Rules) {
+		if before.Region.Enabled == next.Enabled && before.Region.Fallback == next.Fallback && before.Region.Unknown == next.Unknown && before.Region.PrivateIP == next.PrivateIP && slices.Equal(before.Region.Rules, next.Rules) {
 			return nil
 		}
 		next.Revision++

@@ -23,6 +23,7 @@ const (
 	denyInvalidSchedule       tunnelAccessDenial = "访问时段配置无效"
 	denyOutsideSchedule       tunnelAccessDenial = "当前时间不在允许访问时段内"
 	denyInvalidRegion         tunnelAccessDenial = "地区防御配置无效"
+	denyRegionPrivateIP       tunnelAccessDenial = "内网/私网地址，地区防御设置为禁止"
 	denyRegionUnknown         tunnelAccessDenial = "国家未知，地区防御设置为禁止"
 	denyRegionProvinceUnknown tunnelAccessDenial = "省区未知，地区防御设置为禁止"
 	denyRegionRule            tunnelAccessDenial = "命中地区防御禁止规则"
@@ -74,6 +75,18 @@ func tunnelPeerIP(peer string) netip.Addr {
 		}
 	}
 	return ip.WithZone("").Unmap()
+}
+
+func isTunnelPrivateIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+}
+
+func effectivePrivateIPAction(region model.TunnelRegionProtection) string {
+	if region.PrivateIP == "allow" || region.PrivateIP == "deny" {
+		return region.PrivateIP
+	}
+	return region.Unknown
 }
 
 func tunnelRegionDenial(region model.TunnelRegionProtection, loc iplocation.RegionResult) tunnelAccessDenial {
@@ -168,6 +181,12 @@ func (p *tunnelAccessPolicy) denial(clientIP string, now time.Time, lookupRegion
 		return denyInvalidRegion
 	}
 	if p.region.Enabled {
+		if isTunnelPrivateIP(ip) {
+			if effectivePrivateIPAction(p.region) == "deny" {
+				return denyRegionPrivateIP
+			}
+			return ""
+		}
 		return tunnelRegionDenial(p.region, lookupRegion(ip.String()))
 	}
 	return ""

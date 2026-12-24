@@ -1,11 +1,12 @@
 package model
 
 type TunnelRegionProtection struct {
-	Revision int64              `json:"revision"`
-	Enabled  bool               `json:"enabled"`
-	Fallback string             `json:"fallback"`
-	Unknown  string             `json:"unknown"`
-	Rules    []TunnelRegionRule `json:"rules"`
+	Revision  int64              `json:"revision"`
+	Enabled   bool               `json:"enabled"`
+	Fallback  string             `json:"fallback"`
+	Unknown   string             `json:"unknown"`
+	PrivateIP string             `json:"private_ip,omitempty"`
+	Rules     []TunnelRegionRule `json:"rules"`
 }
 
 type TunnelRegionRule struct {

@@ -10,7 +10,6 @@ import (
 
 // TestIsStaticAssist_ContentType 测试响应Content-Type判断静态资源
 func TestIsStaticAssist_ContentType(t *testing.T) {
-	t.Parallel()
 
 	//初始化日志
 	zlog.InitZLog(global.GWAF_LOG_DEBUG_ENABLE, "console")
@@ -141,7 +140,6 @@ func TestIsStaticAssist_ContentType(t *testing.T) {
 
 // TestIsStaticAssist_RealWorldScenario 测试真实场景：浏览器直接访问图片URL
 func TestIsStaticAssist_RealWorldScenario(t *testing.T) {
-	t.Parallel()
 
 	//初始化日志
 	zlog.InitZLog(global.GWAF_LOG_DEBUG_ENABLE, "console")

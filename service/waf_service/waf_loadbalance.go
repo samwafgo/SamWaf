@@ -39,10 +39,13 @@ func (receiver *WafLoadBalanceService) CheckIsExistApi(req request.WafLoadBalanc
 		req.Remote_ip, req.Remote_port).Error
 }
 func (receiver *WafLoadBalanceService) ModifyApi(req request.WafLoadBalanceEditReq) error {
-	var editBean model.LoadBalance
-	global.GWAF_LOCAL_DB.Where("host_code = ? and remote_ip= ? and remote_port= ?", req.HostCode,
-		req.Remote_ip, req.Remote_port).Find(&editBean)
-	if editBean.Id != "" && editBean.Remote_ip != editBean.Remote_ip && editBean.Remote_port != editBean.Remote_port {
+	var count int64
+	if err := global.GWAF_LOCAL_DB.Model(&model.LoadBalance{}).
+		Where("host_code = ? and remote_ip= ? and remote_port= ? and id <> ?", req.HostCode,
+			req.Remote_ip, req.Remote_port, req.Id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
 		return errors.New("当前网站和IP已经存在")
 	}
 	editMap := map[string]interface{}{

@@ -371,25 +371,52 @@ func (receiver *WafHostService) DelHostApi(req request.WafHostDelReq) (model.Hos
 		return model.Hosts{}, errors.New("该站点正被统一访问认证用作认证中心（" + centerHost +
 			"），删除后所有站点都将失去登录入口。请先到【统一访问认证-认证配置】改用其它域名")
 	}
-	err = global.GWAF_LOCAL_DB.Where("CODE = ?", req.CODE).Delete(model.Hosts{}).Error
-	//删除规则
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.Rules{}).Error
-	//删除Anticc
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.AntiCC{}).Error
-	//删除CC多规则
-	err = global.GWAF_LOCAL_DB.Where("host_code = ?", req.CODE).Delete(model.AntiCCRule{}).Error
-	//删除禁用ip
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.IPBlockList{}).Error
-	//删除禁用url
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.URLBlockList{}).Error
-	//删除隐私保护url
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.LDPUrl{}).Error
-	//删除白名单ip
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.IPAllowList{}).Error
-	//删除白名单URL
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.URLAllowList{}).Error
-	//删除用户名和密码访问
-	err = global.GWAF_LOCAL_DB.Where("Host_Code = ?", req.CODE).Delete(model.HttpAuthBase{}).Error
+	txErr := global.GWAF_LOCAL_DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("CODE = ?", req.CODE).Delete(model.Hosts{}).Error; err != nil {
+			return err
+		}
+		//删除规则
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.Rules{}).Error; err != nil {
+			return err
+		}
+		//删除Anticc
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.AntiCC{}).Error; err != nil {
+			return err
+		}
+		//删除CC多规则
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.AntiCCRule{}).Error; err != nil {
+			return err
+		}
+		//删除禁用ip
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.IPBlockList{}).Error; err != nil {
+			return err
+		}
+		//删除禁用url
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.URLBlockList{}).Error; err != nil {
+			return err
+		}
+		//删除隐私保护url
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.LDPUrl{}).Error; err != nil {
+			return err
+		}
+		//删除白名单ip
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.IPAllowList{}).Error; err != nil {
+			return err
+		}
+		//删除白名单URL
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.URLAllowList{}).Error; err != nil {
+			return err
+		}
+		//删除用户名和密码访问
+		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.HttpAuthBase{}).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+	if txErr != nil {
+		// 回滚后站点仍在，不能抢先撤销会话/账号或刷新运行时配置。
+		return webhost, txErr
+	}
 	//站点没了，它的在线会话也一起作废：站点若被同名重建，旧 Cookie 不该还能用
 	WafHttpAuthSessionServiceApp.RevokeByHostCode(req.CODE, model.HttpAuthRevokeByHost)
 
@@ -402,7 +429,7 @@ func (receiver *WafHostService) DelHostApi(req request.WafHostDelReq) (model.Hos
 	WafAccessAccountServiceApp.RemoveHostCode(req.CODE)
 	WafAccessConfigServiceApp.SyncAfterHostChanged()
 
-	return webhost, err
+	return webhost, nil
 }
 func (receiver *WafHostService) ModifyGuardStatusApi(req request.WafHostGuardStatusReq) error {
 	hostMap := map[string]interface{}{

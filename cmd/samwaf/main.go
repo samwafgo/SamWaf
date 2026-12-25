@@ -855,7 +855,6 @@ func (m *wafSystenService) run() {
 					break
 				}
 			}
-			break
 		case common := <-global.GWAF_CHAN_COMMON_MSG:
 			if common.Type == enums.ChanComTypeTunnel {
 				//隧道类型
@@ -933,7 +932,6 @@ func (m *wafSystenService) run() {
 				go globalobj.GWAF_RUNTIME_OBJ_TUNNEL_ENGINE.ReloadActiveTunnel()
 
 			}
-			break
 		case <-global.GWAF_CHAN_HTTP3:
 			// HTTP/3 开关热生效：把所有在线 HTTPS 端口的 QUIC 监听对齐到当前配置。
 			// 必须 go 出去 —— 停 QUIC 要等在途请求排空(最长 drain_timeout)，
@@ -942,7 +940,6 @@ func (m *wafSystenService) run() {
 				zlog.Info("HTTP/3 配置发生变更，准备重新对齐 QUIC 监听")
 				go globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ReconcileHTTP3()
 			}
-			break
 		case host := <-global.GWAF_CHAN_HOST:
 			// 站点字段热更新(copy-on-write，按 host:port key 定位；全局网站的 key 是「全局网站:0」，同样命中)
 			// 具体搬哪些字段见 wafenginecore.ApplyHostHotUpdate——新增请求期要读的字段必须在那里登记
@@ -950,7 +947,6 @@ func (m *wafSystenService) run() {
 				wafenginecore.ApplyHostHotUpdate(h, host)
 			})
 			zlog.Debug("规则", zap.Any("主机", host))
-			break
 		case update := <-global.GWAF_CHAN_UPDATE:
 			if update == 1 {
 				// 优雅升级：二进制已被 selfupdate 替换到磁盘。
@@ -993,24 +989,19 @@ func (m *wafSystenService) run() {
 					os.Exit(0)
 				}
 			}
-			break
 
 		case sensitive := <-global.GWAF_CHAN_SENSITIVE:
 			zlog.Debug("远程配置", sensitive)
 			globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ReLoadSensitive()
-			break
 		case sslExpireCheck := <-global.GWAF_CHAN_SSL_EXPIRE_CHECK:
 			zlog.Debug("ssl证书到期检测", sslExpireCheck)
 			waftask.SSLExpireCheck()
-			break
 		case syncHostToSslExpire := <-global.GWAF_CHAN_SYNC_HOST_TO_SSL_EXPIRE:
 			zlog.Debug("同步已存在主机到SSL证书检测任务里", syncHostToSslExpire)
 			waftask.SyncHostToSslCheck()
-			break
 		case taskMethod := <-global.GWAF_CHAN_TASK:
 			zlog.Debug("需要执行的方法", taskMethod)
 			globalobj.GWAF_RUNTIME_OBJ_WAF_TaskScheduler.RunManual(taskMethod)
-			break
 		case taskReload := <-global.GWAF_CHAN_TASK_RELOAD:
 			zlog.Info("任务重新加载", "taskName", taskReload.TaskName, "taskMethod", taskReload.TaskMethod)
 			err := globalobj.GWAF_RUNTIME_OBJ_WAF_TaskScheduler.RescheduleTask(
@@ -1025,19 +1016,15 @@ func (m *wafSystenService) run() {
 			} else {
 				zlog.Info("任务重新加载成功", "taskName", taskReload.TaskName)
 			}
-			break
 		case clearCcWindows := <-global.GWAF_CHAN_CLEAR_CC_WINDOWS:
 			zlog.Debug("定时清空CCwindows", clearCcWindows)
 			globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ClearCcWindows()
-			break
 		case clearCcWindowsIp := <-global.GWAF_CHAN_CLEAR_CC_IP:
 			zlog.Debug("定时清空CCip", clearCcWindowsIp)
 			globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.ClearCcWindowsForIP(clearCcWindowsIp)
-			break
 		}
 
 	}
-	zlog.Info("normal program close")
 }
 
 // 停止要提前关闭的 是服务的主要逻辑

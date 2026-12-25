@@ -28,6 +28,52 @@ import (
 // legacy pre-fix 缓存条目可能含 credentialed 响应且键格式相同，升级前缀让它们全部不可读。
 const webCacheKeyVersion = "v2-"
 
+func cacheBodyHash(weblog *innerbean.WebLog) string {
+	if weblog == nil || len(weblog.SrcByteBody) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(weblog.SrcByteBody)
+	return hex.EncodeToString(sum[:])
+}
+
+func webCacheKey(method, requestURI, bodyHash string) string {
+	requestMethod := strings.ToLower(method)
+	key := utils.Md5String(requestMethod + requestURI)
+	if requestMethod == "post" || requestMethod == "put" {
+		key = utils.Md5String(requestMethod + requestURI + bodyHash)
+	}
+	return webCacheKeyVersion + key
+}
+
+func hasNonEmptyHeader(h http.Header, lowerNames ...string) bool {
+	for k, vals := range h {
+		name := strings.ToLower(strings.TrimSpace(k))
+		for _, want := range lowerNames {
+			if name != want {
+				continue
+			}
+			for _, v := range vals {
+				if strings.TrimSpace(v) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func requestHasRangeHeader(h http.Header) bool {
+	return hasNonEmptyHeader(h, "range", "if-range")
+}
+
+func weblogHasRangeHeader(weblog *innerbean.WebLog) bool {
+	if weblog == nil {
+		return false
+	}
+	return strings.TrimSpace(weblog.GetHeaderValue("Range")) != "" ||
+		strings.TrimSpace(weblog.GetHeaderValue("If-Range")) != ""
+}
+
 // isCacheCredentialHeader reports whether name is a header that carries
 // user-specific credentials or a trusted Access identity.
 func isCacheCredentialHeader(name string) bool {
@@ -63,6 +109,8 @@ func headerHasCacheCredentials(h http.Header) bool {
 // in weblog carried credentials. weblog.HEADER no longer retains Cookie after
 // AccessGate (refreshWeblogCookies strips it); Access authentication itself is
 // tracked by the accessgate.IsAccessAuthenticated context marker.
+// Store 用这个客户端快照而不是 resp.Request.Header：WAF 可能向回源请求追加
+// Cookie/Authorization，那不是客户端凭据，直接查 resp.Request.Header 会误伤正常缓存。
 func weblogHasCacheCredentials(weblog *innerbean.WebLog) bool {
 	if weblog == nil {
 		return false
@@ -109,12 +157,12 @@ func responseDisallowsCache(h http.Header) bool {
 			}
 		}
 	}
-	for _, vary := range h.Values("Vary") {
-		for _, part := range strings.Split(vary, ",") {
-			if strings.TrimSpace(part) == "*" {
-				return true
-			}
-		}
+	// 缓存键不包含请求头，任何非空 Vary 都可能在客户端间区分响应（如自定义鉴权头或 Accept-Encoding）。
+	if hasNonEmptyHeader(h, "vary") {
+		return true
+	}
+	if hasNonEmptyHeader(h, "content-range") {
+		return true
 	}
 	return false
 }
@@ -124,14 +172,16 @@ func LoadWebDataFormCache(w http.ResponseWriter, r *http.Request, hostSafe *wafe
 	if hostSafe == nil || weblog == nil || r == nil {
 		return nil
 	}
-	bodyHashKey := ""
-	if weblog.SrcByteBody != nil && len(weblog.SrcByteBody) > 0 {
-		bodyHash := sha256.Sum256(weblog.SrcByteBody)
-		bodyHashKey = hex.EncodeToString(bodyHash[:])
+	if weblog.CacheBodyIncomplete {
+		return nil
+	}
+	bodyHashKey := cacheBodyHash(weblog)
+	if bodyHashKey != "" {
 		//重新赋值给weblog
 		weblog.BodyHash = bodyHashKey
 	}
-	if accessgate.IsAccessAuthenticated(r) || weblogHasCacheCredentials(weblog) || headerHasCacheCredentials(r.Header) {
+	if accessgate.IsAccessAuthenticated(r) || weblogHasCacheCredentials(weblog) || headerHasCacheCredentials(r.Header) ||
+		requestHasRangeHeader(r.Header) {
 		return nil
 	}
 	requestMethod := strings.ToLower(r.Method)
@@ -139,18 +189,16 @@ func LoadWebDataFormCache(w http.ResponseWriter, r *http.Request, hostSafe *wafe
 
 	zlog.Debug(fmt.Sprintf("缓存键组成部分 (加载) - 方法: %s, URI: %s", requestMethod, requestURI))
 
-	key := utils.Md5String(requestMethod + requestURI)
+	key := webCacheKey(r.Method, requestURI, bodyHashKey)
 	if requestMethod == "post" || requestMethod == "put" {
 		zlog.Debug(fmt.Sprintf("缓存键组成部分 (加载) - BodyHash: %s (用于POST/PUT请求)", bodyHashKey))
-		key = utils.Md5String(requestMethod + requestURI + bodyHashKey)
 	}
-	key = webCacheKeyVersion + key
 	zlog.Debug(fmt.Sprintf("尝试从缓存加载数据 URL: %s, 缓存键: %s, 主机代码: %s, 缓存位置: %s",
 		requestURI, key, hostSafe.Host.Code, cacheConfig.CacheLocation))
 
 	//规则匹配查询
-	_, err2 := checkCacheRule(hostSafe, cacheConfig, r)
-	if err2 != nil {
+	timeout, err2 := checkCacheRule(hostSafe, cacheConfig, r)
+	if err2 != nil || timeout <= 0 {
 		return nil
 	}
 
@@ -191,6 +239,11 @@ func LoadWebDataFormCache(w http.ResponseWriter, r *http.Request, hostSafe *wafe
 		zlog.Error(fmt.Sprintf("解析缓存响应失败 URL: %s, 缓存键: %s, 错误: %v", r.RequestURI, key, err))
 		return nil
 	}
+	if resp.StatusCode != http.StatusOK {
+		zlog.Debug(fmt.Sprintf("缓存响应状态码 %d 非200 URL: %s, 缓存键: %s", resp.StatusCode, r.RequestURI, key))
+		resp.Body.Close()
+		return nil
+	}
 	if responseDisallowsCache(resp.Header) {
 		resp.Body.Close()
 		return nil
@@ -206,32 +259,37 @@ func StoreWebDataCache(resp *http.Response, hostSafe *wafenginmodel.HostSafe, ca
 	if resp == nil || resp.Request == nil || hostSafe == nil || weblog == nil {
 		return
 	}
-	// 检查HTTP响应状态码，只缓存2xx的响应
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		zlog.Debug(fmt.Sprintf("响应状态码 %d 不符合缓存条件 (2xx)，不进行缓存 URL: %s",
+	if weblog.CacheBodyIncomplete {
+		return
+	}
+	// 只缓存完整的 200 OK（206/Content-Range 与 Range 请求不参与共享缓存）
+	if resp.StatusCode != http.StatusOK {
+		zlog.Debug(fmt.Sprintf("响应状态码 %d 不符合缓存条件 (200)，不进行缓存 URL: %s",
 			resp.StatusCode, resp.Request.RequestURI))
 		return
 	}
+	// 客户端凭据看 weblog.HEADER/COOKIES（进入 WAF 时的客户端快照；Access 会话另行用上下文标记），
+	// 不看 resp.Request.Header：WAF 可能向回源请求追加 Cookie/Authorization，不应因此破坏缓存。
 	if accessgate.IsAccessAuthenticated(resp.Request) || weblogHasCacheCredentials(weblog) ||
-		hasAccessIdentityHeader(resp.Request.Header) || responseDisallowsCache(resp.Header) {
+		hasAccessIdentityHeader(resp.Request.Header) || requestHasRangeHeader(resp.Request.Header) ||
+		weblogHasRangeHeader(weblog) || responseDisallowsCache(resp.Header) {
 		return
 	}
 
 	requestMethod := strings.ToLower(resp.Request.Method)
 	requestURI := resp.Request.RequestURI
+	bodyHash := cacheBodyHash(weblog)
 	zlog.Debug(fmt.Sprintf("缓存键组成部分 - 方法: %s, URI: %s", requestMethod, requestURI))
-	key := utils.Md5String(requestMethod + requestURI)
+	key := webCacheKey(resp.Request.Method, requestURI, bodyHash)
 	if requestMethod == "post" || requestMethod == "put" {
-		zlog.Debug(fmt.Sprintf("缓存键组成部分 - BodyHash: %s (用于POST/PUT请求)", weblog.BodyHash))
-		key = utils.Md5String(requestMethod + requestURI + weblog.BodyHash)
+		zlog.Debug(fmt.Sprintf("缓存键组成部分 - BodyHash: %s (用于POST/PUT请求)", bodyHash))
 	}
-	key = webCacheKeyVersion + key
 	zlog.Debug(fmt.Sprintf("尝试存储响应到缓存 URL: %s, 缓存键: %s, 主机代码: %s, 缓存位置: %s",
 		requestURI, key, hostSafe.Host.Code, cacheConfig.CacheLocation))
 
 	//规则匹配查询 获取缓存时间
 	timeout, err2 := checkCacheRule(hostSafe, cacheConfig, resp.Request)
-	if err2 != nil {
+	if err2 != nil || timeout <= 0 {
 		return
 	}
 
@@ -454,6 +512,10 @@ func checkCacheRule(hostSafe *wafenginmodel.HostSafe, cacheConfig model.CacheCon
 	}
 
 	if bestFound {
+		if bestTimeout <= 0 {
+			zlog.Debug(fmt.Sprintf("缓存规则匹配成功但缓存时间无效: %s, 缓存时间: %d秒", bestRuleName, bestTimeout))
+			return 0, fmt.Errorf("缓存规则缓存时间无效: %s (%d秒)", bestRuleName, bestTimeout)
+		}
 		zlog.Debug(fmt.Sprintf("缓存规则匹配成功: %s, 缓存时间: %d秒", bestRuleName, bestTimeout))
 		return bestTimeout, nil
 	}

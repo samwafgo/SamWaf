@@ -183,6 +183,47 @@ func inferAttackType(ruleTitle string) string {
 	// 默认返回通用拦截类型
 	return ""
 }
+
+// applyCacheResponseHeaders copies cached response headers to dst without duplicates
+// and without hop-by-hop headers (including those named by Connection).
+func applyCacheResponseHeaders(dst, src http.Header) {
+	hopByHop := map[string]struct{}{
+		"Connection":          {},
+		"Keep-Alive":          {},
+		"Proxy-Authenticate":  {},
+		"Proxy-Authorization": {},
+		"Proxy-Connection":    {},
+		"Te":                  {},
+		"Trailer":             {},
+		"Transfer-Encoding":   {},
+		"Upgrade":             {},
+	}
+	for _, hn := range []string{"Connection", "Proxy-Connection"} {
+		for _, conn := range src.Values(hn) {
+			for _, token := range strings.Split(conn, ",") {
+				if name := strings.TrimSpace(token); name != "" {
+					hopByHop[http.CanonicalHeaderKey(name)] = struct{}{}
+				}
+			}
+		}
+	}
+	for ck := range hopByHop {
+		dst.Del(ck)
+	}
+	for k, vals := range src {
+		ck := http.CanonicalHeaderKey(k)
+		if _, skip := hopByHop[ck]; skip {
+			continue
+		}
+		if len(dst.Values(ck)) > 0 {
+			continue
+		}
+		for _, v := range vals {
+			dst.Add(ck, v)
+		}
+	}
+}
+
 func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	innerLogName := "WafEngine ServeHTTP"
 	global.IncrementQPS() // 使用统一的QPS增量函数
@@ -758,17 +799,39 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		//基本验证是否开关是否开启（必须早于 web 缓存/静态站点：未认证不能拿到缓存正文）
+		if hostTarget.Host.IsEnableHttpAuthBase == 1 {
+			authRes := waf.DoHttpAuthBase(hostTarget, w, r, model.GetClientIPByMode(hostTarget.Host.IPMode, weblogbean.NetSrcIp, weblogbean.SRC_IP))
+			if authRes.Blocked {
+				// 记录日志
+				weblogbean.RES_BODY = authRes.Tip
+				weblogbean.RULE = httpAuthRuleName(hostTarget.Host)
+				weblogbean.STATUS = fmt.Sprintf("%d %s", authRes.Status, http.StatusText(authRes.Status))
+				weblogbean.STATUS_CODE = authRes.Status
+				weblogbean.TASK_FLAG = 1
+				if authRes.SelfServe {
+					// 认证网关自己的端点（登录页/登录校验）：请求由这道门应答，没有被拦，
+					// 动作记「放行」。记成「禁止」会让一次登录成功在访问日志里显示成被拦截。
+					weblogbean.ACTION = "放行"
+					weblogbean.RULE = ""
+				} else {
+					weblogbean.ACTION = "禁止"
+				}
+				if global.GCONFIG_RECORD_ALL_SRC_BYTE_INFO == 0 {
+					weblogbean.SrcByteBody = nil
+				}
+				truncateWebLogBodyForQueue(&weblogbean)
+				global.GQEQUE_LOG_DB.Enqueue(&weblogbean)
+				return
+			}
+		}
+
 		if cacheConfig.IsEnableCache == 1 && !strings.HasPrefix(weblogbean.URL, global.GSSL_HTTP_CHANGLE_PATH) {
 			cacheResp := wafwebcache.LoadWebDataFormCache(w, r, hostTarget, cacheConfig, &weblogbean)
 			if cacheResp != nil {
 				// 将缓存的响应写回给客户端
-				for k, v := range cacheResp.Header {
-					for _, val := range v {
-						w.Header().Add(k, val)
-					}
-				}
-
-				w.Header().Add("X-Cache", "HIT")
+				applyCacheResponseHeaders(w.Header(), cacheResp.Header)
+				w.Header().Set("X-Cache", "HIT")
 				w.WriteHeader(cacheResp.StatusCode)
 				// 读取并写入响应体
 				if cacheResp.Body != nil {
@@ -813,29 +876,6 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		//如果正常的流量不记录请求原始包
 		if global.GCONFIG_RECORD_ALL_SRC_BYTE_INFO == 0 {
 			weblogbean.SrcByteBody = nil
-		}
-		//基本验证是否开关是否开启
-		if hostTarget.Host.IsEnableHttpAuthBase == 1 {
-			authRes := waf.DoHttpAuthBase(hostTarget, w, r, model.GetClientIPByMode(hostTarget.Host.IPMode, weblogbean.NetSrcIp, weblogbean.SRC_IP))
-			if authRes.Blocked {
-				// 记录日志
-				weblogbean.RES_BODY = authRes.Tip
-				weblogbean.RULE = httpAuthRuleName(hostTarget.Host)
-				weblogbean.STATUS = fmt.Sprintf("%d %s", authRes.Status, http.StatusText(authRes.Status))
-				weblogbean.STATUS_CODE = authRes.Status
-				weblogbean.TASK_FLAG = 1
-				if authRes.SelfServe {
-					// 认证网关自己的端点（登录页/登录校验）：请求由这道门应答，没有被拦，
-					// 动作记「放行」。记成「禁止」会让一次登录成功在访问日志里显示成被拦截。
-					weblogbean.ACTION = "放行"
-					weblogbean.RULE = ""
-				} else {
-					weblogbean.ACTION = "禁止"
-				}
-				truncateWebLogBodyForQueue(&weblogbean)
-				global.GQEQUE_LOG_DB.Enqueue(&weblogbean)
-				return
-			}
 		}
 
 		// 日志保存时候也是脱敏保存防止，数据库密码被破解，遭到敏感信息遭到泄露（确认二进制流不做文本脱敏）

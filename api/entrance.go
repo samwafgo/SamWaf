@@ -162,8 +162,6 @@ var (
 	wafTamperRuleService   = waf_service.WafTamperRuleServiceApp
 	wafTunnelService       = waf_service.WafTunnelServiceApp
 
-	wafMonitorService = waf_service.WafSystemMonitorServiceApp
-
 	wafCaServerInfoService = waf_service.WafCaServerInfoServiceApp
 
 	wafSqlQueryService = waf_service.WafSqlQueryServiceApp

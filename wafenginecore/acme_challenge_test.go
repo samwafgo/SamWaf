@@ -38,6 +38,9 @@ func TestMain(m *testing.M) {
 	if global.GQEQUE_LOG_DB == nil {
 		global.GQEQUE_LOG_DB = queue.NewQueue()
 	}
+	if global.GQEQUE_MESSAGE_DB == nil {
+		global.GQEQUE_MESSAGE_DB = queue.NewQueue()
+	}
 	os.Exit(m.Run())
 }
 

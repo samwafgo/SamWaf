@@ -183,6 +183,47 @@ func inferAttackType(ruleTitle string) string {
 	// 默认返回通用拦截类型
 	return ""
 }
+
+// applyCacheResponseHeaders copies cached response headers to dst without duplicates
+// and without hop-by-hop headers (including those named by Connection).
+func applyCacheResponseHeaders(dst, src http.Header) {
+	hopByHop := map[string]struct{}{
+		"Connection":          {},
+		"Keep-Alive":          {},
+		"Proxy-Authenticate":  {},
+		"Proxy-Authorization": {},
+		"Proxy-Connection":    {},
+		"Te":                  {},
+		"Trailer":             {},
+		"Transfer-Encoding":   {},
+		"Upgrade":             {},
+	}
+	for _, hn := range []string{"Connection", "Proxy-Connection"} {
+		for _, conn := range src.Values(hn) {
+			for _, token := range strings.Split(conn, ",") {
+				if name := strings.TrimSpace(token); name != "" {
+					hopByHop[http.CanonicalHeaderKey(name)] = struct{}{}
+				}
+			}
+		}
+	}
+	for ck := range hopByHop {
+		dst.Del(ck)
+	}
+	for k, vals := range src {
+		ck := http.CanonicalHeaderKey(k)
+		if _, skip := hopByHop[ck]; skip {
+			continue
+		}
+		if len(dst.Values(ck)) > 0 {
+			continue
+		}
+		for _, v := range vals {
+			dst.Add(ck, v)
+		}
+	}
+}
+
 func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	innerLogName := "WafEngine ServeHTTP"
 	global.IncrementQPS() // 使用统一的QPS增量函数
@@ -300,16 +341,20 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// 命中 gRPC 流式透传门禁时跳过读体，避免阻塞双向流请求。
 		var bodyByte []byte
 		bodyLogText := ""
+		cacheBodyIncomplete := false
 		if grpcPassthrough {
 			bodyLogText = grpcBodyLogPlaceholder
+			cacheBodyIncomplete = true
 		} else {
 			var bodyReadErr error
-			bodyByte, bodyReadErr = waf.readRequestBodyForDetectWithErr(r, cacheConfig.IsEnableCache == 1)
+			var bodyComplete bool
+			bodyByte, bodyComplete, bodyReadErr = waf.readRequestBodyForDetectState(r, cacheConfig.IsEnableCache == 1)
 			if bodyReadErr != nil {
 				zlog.Warn(fmt.Sprintf("%s malformed request body host=%s uri=%s err=%v", innerLogName, host, r.URL.RequestURI(), bodyReadErr))
 				http.Error(w, "Bad Request", http.StatusBadRequest)
 				return
 			}
+			cacheBodyIncomplete = !bodyComplete
 			bodyLogText = string(bodyByte)
 		}
 		cookies, _ := json.Marshal(r.Cookies())
@@ -360,9 +405,15 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			NetSrcIp:             utils.GetSourceClientIP(r.RemoteAddr),
 			GeoUnresolved:        !geoResolved,
 			SrcByteBody:          bodyByte,
+			CacheBodyIncomplete:  cacheBodyIncomplete,
 			WebLogVersion:        global.GWEBLOG_VERSION,
 			Scheme:               r.Proto,
 			SrcURL:               []byte(r.RequestURI),
+		}
+		// 缓存键的 body 哈希必须在记录日志清空 SrcByteBody 之前固定下来，Load 与 Store 共用 BodyHash。
+		if cacheConfig.IsEnableCache == 1 && !cacheBodyIncomplete &&
+			(strings.EqualFold(r.Method, http.MethodPost) || strings.EqualFold(r.Method, http.MethodPut)) {
+			wafwebcache.CacheBodyHash(&weblogbean)
 		}
 		// 检查是否为WebSocket升级请求
 		if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
@@ -758,17 +809,39 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		//基本验证是否开关是否开启（必须早于 web 缓存/静态站点：未认证不能拿到缓存正文）
+		if hostTarget.Host.IsEnableHttpAuthBase == 1 {
+			authRes := waf.DoHttpAuthBase(hostTarget, w, r, model.GetClientIPByMode(hostTarget.Host.IPMode, weblogbean.NetSrcIp, weblogbean.SRC_IP))
+			if authRes.Blocked {
+				// 记录日志
+				weblogbean.RES_BODY = authRes.Tip
+				weblogbean.RULE = httpAuthRuleName(hostTarget.Host)
+				weblogbean.STATUS = fmt.Sprintf("%d %s", authRes.Status, http.StatusText(authRes.Status))
+				weblogbean.STATUS_CODE = authRes.Status
+				weblogbean.TASK_FLAG = 1
+				if authRes.SelfServe {
+					// 认证网关自己的端点（登录页/登录校验）：请求由这道门应答，没有被拦，
+					// 动作记「放行」。记成「禁止」会让一次登录成功在访问日志里显示成被拦截。
+					weblogbean.ACTION = "放行"
+					weblogbean.RULE = ""
+				} else {
+					weblogbean.ACTION = "禁止"
+				}
+				if global.GCONFIG_RECORD_ALL_SRC_BYTE_INFO == 0 {
+					weblogbean.SrcByteBody = nil
+				}
+				truncateWebLogBodyForQueue(&weblogbean)
+				global.GQEQUE_LOG_DB.Enqueue(&weblogbean)
+				return
+			}
+		}
+
 		if cacheConfig.IsEnableCache == 1 && !strings.HasPrefix(weblogbean.URL, global.GSSL_HTTP_CHANGLE_PATH) {
 			cacheResp := wafwebcache.LoadWebDataFormCache(w, r, hostTarget, cacheConfig, &weblogbean)
 			if cacheResp != nil {
 				// 将缓存的响应写回给客户端
-				for k, v := range cacheResp.Header {
-					for _, val := range v {
-						w.Header().Add(k, val)
-					}
-				}
-
-				w.Header().Add("X-Cache", "HIT")
+				applyCacheResponseHeaders(w.Header(), cacheResp.Header)
+				w.Header().Set("X-Cache", "HIT")
 				w.WriteHeader(cacheResp.StatusCode)
 				// 读取并写入响应体
 				if cacheResp.Body != nil {
@@ -813,29 +886,6 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		//如果正常的流量不记录请求原始包
 		if global.GCONFIG_RECORD_ALL_SRC_BYTE_INFO == 0 {
 			weblogbean.SrcByteBody = nil
-		}
-		//基本验证是否开关是否开启
-		if hostTarget.Host.IsEnableHttpAuthBase == 1 {
-			authRes := waf.DoHttpAuthBase(hostTarget, w, r, model.GetClientIPByMode(hostTarget.Host.IPMode, weblogbean.NetSrcIp, weblogbean.SRC_IP))
-			if authRes.Blocked {
-				// 记录日志
-				weblogbean.RES_BODY = authRes.Tip
-				weblogbean.RULE = httpAuthRuleName(hostTarget.Host)
-				weblogbean.STATUS = fmt.Sprintf("%d %s", authRes.Status, http.StatusText(authRes.Status))
-				weblogbean.STATUS_CODE = authRes.Status
-				weblogbean.TASK_FLAG = 1
-				if authRes.SelfServe {
-					// 认证网关自己的端点（登录页/登录校验）：请求由这道门应答，没有被拦，
-					// 动作记「放行」。记成「禁止」会让一次登录成功在访问日志里显示成被拦截。
-					weblogbean.ACTION = "放行"
-					weblogbean.RULE = ""
-				} else {
-					weblogbean.ACTION = "禁止"
-				}
-				truncateWebLogBodyForQueue(&weblogbean)
-				global.GQEQUE_LOG_DB.Enqueue(&weblogbean)
-				return
-			}
 		}
 
 		// 日志保存时候也是脱敏保存防止，数据库密码被破解，遭到敏感信息遭到泄露（确认二进制流不做文本脱敏）
@@ -1505,15 +1555,22 @@ const detectDecompressLimit = 10 << 20 // 10 MB
 // 常规分支只读检测预算内的前缀，未读完的原始流拼回 r.Body，代理转发一字节不丢；
 // 缓存分支需要完整请求体计算缓存键与内容，保持全量读取。
 func (waf *WafEngine) readRequestBodyForDetect(r *http.Request, cacheEnabled bool) []byte {
-	bodyByte, _ := waf.readRequestBodyForDetectWithErr(r, cacheEnabled)
+	bodyByte, _, _ := waf.readRequestBodyForDetectState(r, cacheEnabled)
 	return bodyByte
 }
 
 // readRequestBodyForDetectWithErr 与 readRequestBodyForDetect 相同，额外返回底层请求体读取错误
 // （如畸形 chunked 编码、意外 EOF 等），以便入口直接返回 400 并阻止不完整请求转发到上游。
 func (waf *WafEngine) readRequestBodyForDetectWithErr(r *http.Request, cacheEnabled bool) ([]byte, error) {
+	bodyByte, _, err := waf.readRequestBodyForDetectState(r, cacheEnabled)
+	return bodyByte, err
+}
+
+// readRequestBodyForDetectState 返回检测输入、缓存所需请求体是否完整读取，以及底层读取错误。
+// cacheEnabled 时只有完整读取的请求体才能参与 POST/PUT 缓存键哈希；解压/读取回退到前缀时完整标记为 false。
+func (waf *WafEngine) readRequestBodyForDetectState(r *http.Request, cacheEnabled bool) ([]byte, bool, error) {
 	if r.Body == nil || r.Body == http.NoBody {
-		return nil, nil
+		return nil, true, nil
 	}
 
 	// 压缩请求体：解压结果作为检测输入，原始流已在解压函数内还原。
@@ -1529,24 +1586,27 @@ func (waf *WafEngine) readRequestBodyForDetectWithErr(r *http.Request, cacheEnab
 			// 解压失败退回原始内容：与常规分支同构，只读检测预算内的前缀，
 			// 剩余原始流拼回 r.Body，保证转发不丢字节
 			prefix, err := httpbody.ReadPrefix(r, detectBodyReadLimit)
-			return prefix, err
+			return prefix, false, err
+		}
+		if cacheEnabled {
+			return decompressedBytes, true, nil
 		}
 		if len(decompressedBytes) > detectBodyReadLimit {
-			return decompressedBytes[:detectBodyReadLimit], nil
+			return decompressedBytes[:detectBodyReadLimit], false, nil
 		}
-		return decompressedBytes, nil
+		return decompressedBytes, true, nil
 	}
 
 	if cacheEnabled {
 		// 缓存分支：完整请求体参与缓存键与内容，保持全量读取
 		bodyByte, err := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewBuffer(bodyByte))
-		return bodyByte, err
+		return bodyByte, err == nil, err
 	}
 
 	// 常规分支：只读检测预算内的前缀，剩余原始流原样拼回
 	prefix, err := httpbody.ReadPrefix(r, detectBodyReadLimit)
-	return prefix, err
+	return prefix, err == nil && len(prefix) < detectBodyReadLimit, err
 }
 
 func joinHeader(h http.Header) string {

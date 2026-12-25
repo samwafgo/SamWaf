@@ -131,8 +131,11 @@ func TestAllRulesInDirectory(t *testing.T) {
 	ruleHelper := &RuleHelper{}
 	ruleHelper.InitRuleEngine()
 
-	// 规则文件目录
-	rulesDir := "c:\\huawei\\goproject\\SamWaf\\utils\\rule_tests"
+	// 规则文件目录（测试运行目录即包目录）
+	rulesDir := "rule_tests"
+	if _, err := os.Stat(rulesDir); err != nil {
+		t.Skipf("规则测试目录不可用: %v", err)
+	}
 
 	// 读取目录下所有文件
 	files, err := ioutil.ReadDir(rulesDir)

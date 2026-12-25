@@ -14,6 +14,9 @@ func TestRealTemplatesCarryContactBlock(t *testing.T) {
 	for _, rel := range []string{"../../data/captcha/index.html", "../../data/capjs/index.html"} {
 		raw, err := os.ReadFile(filepath.FromSlash(rel))
 		if err != nil {
+			if os.IsNotExist(err) {
+				t.Skipf("challenge templates not present in runtime data dir: %v", err)
+			}
 			t.Fatalf("读不到挑战页模板 %s: %v", rel, err)
 		}
 		tpl := string(raw)

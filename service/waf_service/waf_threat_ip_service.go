@@ -524,12 +524,6 @@ func (r *WafThreatIPService) GetLandedIPs(code, keyword string, onlyExcluded boo
 	return ips[start:end], total
 }
 
-// snapshotCount 取某渠道快照的收录条数(不解压 payload)。无快照返回 -1。
-func (r *WafThreatIPService) snapshotCount(code string) int {
-	c, _ := r.snapshotMeta(code)
-	return c
-}
-
 // snapshotMeta 取某渠道快照的条数与 sha(都在表头，不解压 payload)。无快照返回 (-1, "")。
 func (r *WafThreatIPService) snapshotMeta(code string) (int, string) {
 	var snap model.ThreatIPSnapshot

@@ -134,7 +134,7 @@ func TestAllRulesInDirectory(t *testing.T) {
 	// 规则文件目录（测试运行目录即包目录）
 	rulesDir := "rule_tests"
 	if _, err := os.Stat(rulesDir); err != nil {
-		t.Skipf("规则测试目录不可用: %v", err)
+		t.Fatalf("规则测试目录不可用: %v", err)
 	}
 
 	// 读取目录下所有文件

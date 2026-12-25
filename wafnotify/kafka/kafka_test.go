@@ -6,6 +6,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // enable=0 时不创建客户端、不连接 broker，仅验证构造与 Close 不 panic。
@@ -35,6 +37,7 @@ func kafkaTestAddr(tb testing.TB) string {
 	return addr
 }
 
+// 无真实 broker 时仅验证构造函数/Ping 链路（skip）；投递错误由 TestKafkaSendMessagePropagatesProduceError 覆盖。
 func TestKafkaNotify(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping kafka broker integration test in short mode")
@@ -48,6 +51,24 @@ func TestKafkaNotify(t *testing.T) {
 	log := innerbean.WebLog{ACTION: "通过", BODY: "测试", SRC_IP: "127.0.0.3"}
 	if err := n.NotifySingle(&log); err != nil {
 		t.Fatalf("发送单条日志到 Kafka 失败: %v", err)
+	}
+}
+
+func TestKafkaSendMessagePropagatesProduceError(t *testing.T) {
+	client, err := kgo.NewClient(kgo.SeedBrokers("127.0.0.1:1"))
+	if err != nil {
+		t.Fatalf("kgo.NewClient failed: %v", err)
+	}
+	defer client.Close()
+
+	kn := &KafkaNotifier{
+		client:  client,
+		topic:   "samwaf-test-produce-error",
+		brokers: []string{"127.0.0.1:1"},
+	}
+	err = kn.sendMessage(&innerbean.WebLog{REQ_UUID: "kafka-produce-err"})
+	if err == nil {
+		t.Fatal("expected produce error for unreachable broker, got nil")
 	}
 }
 

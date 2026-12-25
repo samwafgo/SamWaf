@@ -344,6 +344,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cacheBodyIncomplete := false
 		if grpcPassthrough {
 			bodyLogText = grpcBodyLogPlaceholder
+			cacheBodyIncomplete = true
 		} else {
 			var bodyReadErr error
 			var bodyComplete bool
@@ -353,9 +354,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Bad Request", http.StatusBadRequest)
 				return
 			}
-			if cacheConfig.IsEnableCache == 1 && !bodyComplete {
-				cacheBodyIncomplete = true
-			}
+			cacheBodyIncomplete = !bodyComplete
 			bodyLogText = string(bodyByte)
 		}
 		cookies, _ := json.Marshal(r.Cookies())
@@ -410,6 +409,11 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			WebLogVersion:        global.GWEBLOG_VERSION,
 			Scheme:               r.Proto,
 			SrcURL:               []byte(r.RequestURI),
+		}
+		// 缓存键的 body 哈希必须在记录日志清空 SrcByteBody 之前固定下来，Load 与 Store 共用 BodyHash。
+		if cacheConfig.IsEnableCache == 1 && !cacheBodyIncomplete &&
+			(strings.EqualFold(r.Method, http.MethodPost) || strings.EqualFold(r.Method, http.MethodPut)) {
+			wafwebcache.CacheBodyHash(&weblogbean)
 		}
 		// 检查是否为WebSocket升级请求
 		if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
@@ -1588,7 +1592,7 @@ func (waf *WafEngine) readRequestBodyForDetectState(r *http.Request, cacheEnable
 			return decompressedBytes, true, nil
 		}
 		if len(decompressedBytes) > detectBodyReadLimit {
-			return decompressedBytes[:detectBodyReadLimit], true, nil
+			return decompressedBytes[:detectBodyReadLimit], false, nil
 		}
 		return decompressedBytes, true, nil
 	}
@@ -1602,7 +1606,7 @@ func (waf *WafEngine) readRequestBodyForDetectState(r *http.Request, cacheEnable
 
 	// 常规分支：只读检测预算内的前缀，剩余原始流原样拼回
 	prefix, err := httpbody.ReadPrefix(r, detectBodyReadLimit)
-	return prefix, true, err
+	return prefix, err == nil && len(prefix) < detectBodyReadLimit, err
 }
 
 func joinHeader(h http.Header) string {

@@ -189,3 +189,79 @@ func TestCacheBodyIncompleteDisablesCache(t *testing.T) {
 		t.Fatalf("cached body after incomplete-body attempt = %q, want normal-cached", string(gotBody))
 	}
 }
+
+func TestCacheStoreUsesBodyHashAfterSrcByteBodyCleared(t *testing.T) {
+	oldCache := global.GCACHE_WAFCACHE
+	global.GCACHE_WAFCACHE = cache.InitWafCache()
+	t.Cleanup(func() { global.GCACHE_WAFCACHE = oldCache })
+
+	const uri = "/cache-body-cleared.bin"
+	site := &wafenginmodel.HostSafe{
+		Host: model.Hosts{Code: "cache-body-cleared"},
+		CacheRule: []model.CacheRule{{
+			RuleName:      "post-bin",
+			RuleType:      1,
+			RuleContent:   ".bin",
+			ParamType:     1,
+			CacheTime:     3600,
+			Priority:      10,
+			RequestMethod: "POST",
+		}},
+	}
+	cfg := model.CacheConfig{IsEnableCache: 1, CacheLocation: "memory"}
+
+	weblog := &innerbean.WebLog{SrcByteBody: []byte("body-A")}
+	if got := wafwebcache.LoadWebDataFormCache(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, uri, nil), site, cfg, weblog); got != nil {
+		got.Body.Close()
+		t.Fatalf("initial Load returned status %d, want nil", got.StatusCode)
+	}
+	if weblog.BodyHash == "" {
+		t.Fatal("Load did not populate weblog.BodyHash")
+	}
+	// Simulate ServeHTTP clearing SrcByteBody when GCONFIG_RECORD_ALL_SRC_BYTE_INFO == 0 before Store.
+	weblog.SrcByteBody = nil
+
+	wafwebcache.StoreWebDataCache(cacheBodyResponse(httptest.NewRequest(http.MethodPost, uri, nil), "cached-A"), site, cfg, weblog)
+
+	got := wafwebcache.LoadWebDataFormCache(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, uri, nil), site, cfg,
+		&innerbean.WebLog{SrcByteBody: []byte("body-A")})
+	if got == nil {
+		t.Fatal("Load after Store with cleared SrcByteBody returned nil, want cached-A under same key")
+	}
+	gotBody, _ := io.ReadAll(got.Body)
+	got.Body.Close()
+	if string(gotBody) != "cached-A" {
+		t.Fatalf("cached body = %q, want cached-A", string(gotBody))
+	}
+
+	if empty := wafwebcache.LoadWebDataFormCache(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, uri, nil), site, cfg, &innerbean.WebLog{}); empty != nil {
+		body, _ := io.ReadAll(empty.Body)
+		empty.Body.Close()
+		t.Fatalf("empty-body Load got HIT status %d body %q, want nil (must not collide with non-empty body)", empty.StatusCode, string(body))
+	}
+}
+
+func TestReadRequestBodyCompleteSemantics(t *testing.T) {
+	waf := &WafEngine{}
+
+	prefixReq := httptest.NewRequest(http.MethodPost, "http://example.com/", strings.NewReader("small"))
+	if _, complete, err := waf.readRequestBodyForDetectState(prefixReq, false); err != nil || !complete {
+		t.Fatalf("small body cacheEnabled=false: complete=%v err=%v, want true/nil", complete, err)
+	}
+
+	largeReq := httptest.NewRequest(http.MethodPost, "http://example.com/", bytes.NewReader(bytes.Repeat([]byte("L"), detectBodyReadLimit+1)))
+	if _, complete, err := waf.readRequestBodyForDetectState(largeReq, false); err != nil || complete {
+		t.Fatalf("large body cacheEnabled=false: complete=%v err=%v, want false/nil", complete, err)
+	}
+
+	exactReq := httptest.NewRequest(http.MethodPost, "http://example.com/", bytes.NewReader(bytes.Repeat([]byte("E"), detectBodyReadLimit)))
+	if _, complete, err := waf.readRequestBodyForDetectState(exactReq, false); err != nil || complete {
+		t.Fatalf("exactly %d body cacheEnabled=false: complete=%v err=%v, want false/nil (ReadPrefix has no EOF evidence)", detectBodyReadLimit, complete, err)
+	}
+
+	largeGzipReq := httptest.NewRequest(http.MethodPost, "http://example.com/", bytes.NewReader(gzipCacheBodyTestPayload(t, bytes.Repeat([]byte("G"), detectBodyReadLimit+1))))
+	largeGzipReq.Header.Set("Content-Encoding", "gzip")
+	if _, complete, err := waf.readRequestBodyForDetectState(largeGzipReq, false); err != nil || complete {
+		t.Fatalf("truncated decompressed body cacheEnabled=false: complete=%v err=%v, want false/nil", complete, err)
+	}
+}

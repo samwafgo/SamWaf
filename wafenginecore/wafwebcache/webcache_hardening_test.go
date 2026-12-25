@@ -344,3 +344,24 @@ func TestCacheRuleRejectsNonPositiveCacheTime(t *testing.T) {
 		}
 	})
 }
+
+func TestWeblogHasRangeHeaderAllLines(t *testing.T) {
+	cases := []struct {
+		name   string
+		header string
+		want   bool
+	}{
+		{"empty-first-then-range", "Range: \r\nRange: bytes=0-0\r\n", true},
+		{"empty-first-then-if-range", "If-Range: \r\nIf-Range: \"etag-1\"\r\n", true},
+		{"only-empty-range", "Range:   \r\nX-Other: 1\r\n", false},
+		{"absent", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			weblog := &innerbean.WebLog{HEADER: tc.header}
+			if got := weblogHasRangeHeader(weblog); got != tc.want {
+				t.Errorf("weblogHasRangeHeader(%q) = %v, want %v", tc.header, got, tc.want)
+			}
+		})
+	}
+}

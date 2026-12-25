@@ -28,12 +28,22 @@ import (
 // legacy pre-fix 缓存条目可能含 credentialed 响应且键格式相同，升级前缀让它们全部不可读。
 const webCacheKeyVersion = "v2-"
 
-func cacheBodyHash(weblog *innerbean.WebLog) string {
-	if weblog == nil || len(weblog.SrcByteBody) == 0 {
+// CacheBodyHash returns the POST/PUT cache-key body hash and records it in weblog.BodyHash once.
+// BodyHash is the source of truth so clearing SrcByteBody for logging before StoreWebDataCache
+// does not change the key; direct callers that only set SrcByteBody still get it filled here.
+func CacheBodyHash(weblog *innerbean.WebLog) string {
+	if weblog == nil {
+		return ""
+	}
+	if weblog.BodyHash != "" {
+		return weblog.BodyHash
+	}
+	if len(weblog.SrcByteBody) == 0 {
 		return ""
 	}
 	sum := sha256.Sum256(weblog.SrcByteBody)
-	return hex.EncodeToString(sum[:])
+	weblog.BodyHash = hex.EncodeToString(sum[:])
+	return weblog.BodyHash
 }
 
 func webCacheKey(method, requestURI, bodyHash string) string {
@@ -70,8 +80,17 @@ func weblogHasRangeHeader(weblog *innerbean.WebLog) bool {
 	if weblog == nil {
 		return false
 	}
-	return strings.TrimSpace(weblog.GetHeaderValue("Range")) != "" ||
-		strings.TrimSpace(weblog.GetHeaderValue("If-Range")) != ""
+	for _, line := range strings.Split(weblog.HEADER, "\r\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(value) == "" {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "range", "if-range":
+			return true
+		}
+	}
+	return false
 }
 
 // isCacheCredentialHeader reports whether name is a header that carries
@@ -175,11 +194,7 @@ func LoadWebDataFormCache(w http.ResponseWriter, r *http.Request, hostSafe *wafe
 	if weblog.CacheBodyIncomplete {
 		return nil
 	}
-	bodyHashKey := cacheBodyHash(weblog)
-	if bodyHashKey != "" {
-		//重新赋值给weblog
-		weblog.BodyHash = bodyHashKey
-	}
+	bodyHashKey := CacheBodyHash(weblog)
 	if accessgate.IsAccessAuthenticated(r) || weblogHasCacheCredentials(weblog) || headerHasCacheCredentials(r.Header) ||
 		requestHasRangeHeader(r.Header) {
 		return nil
@@ -278,7 +293,7 @@ func StoreWebDataCache(resp *http.Response, hostSafe *wafenginmodel.HostSafe, ca
 
 	requestMethod := strings.ToLower(resp.Request.Method)
 	requestURI := resp.Request.RequestURI
-	bodyHash := cacheBodyHash(weblog)
+	bodyHash := CacheBodyHash(weblog)
 	zlog.Debug(fmt.Sprintf("缓存键组成部分 - 方法: %s, URI: %s", requestMethod, requestURI))
 	key := webCacheKey(resp.Request.Method, requestURI, bodyHash)
 	if requestMethod == "post" || requestMethod == "put" {

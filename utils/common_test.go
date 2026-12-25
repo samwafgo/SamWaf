@@ -2,8 +2,8 @@ package utils
 
 import (
 	"fmt"
-	"log"
 	"net"
+	"os"
 	"strings"
 	"testing"
 
@@ -13,17 +13,20 @@ import (
 func TestIPv6(t *testing.T) {
 	db, err := geoip2.Open("../data/ipv6/GeoLite2-Country.mmdb")
 	if err != nil {
-		log.Fatal(err)
+		if os.IsNotExist(err) {
+			t.Skipf("GeoLite2 database not present: %v", err)
+		}
+		t.Fatalf("打开 GeoLite2 数据库失败: %v", err)
 	}
 	defer db.Close()
 	// If you are using strings that may be invalid, check that ip is not nil
 	ip := net.ParseIP("2409:8087:3c02:21:0:1:0:100a")
 	record, err := db.City(ip)
 	if err != nil {
-		log.Fatal(err)
+		t.Fatalf("查询 GeoLite2 City 失败: %v", err)
 	}
 	fmt.Printf("国家: %v\n", record.Country.Names["zh-CN"])
-	fmt.Sprintf("%v", record)
+	t.Logf("record: %v", record)
 	fmt.Printf("Portuguese (BR) city name: %v\n", record.City.Names["pt-BR"])
 	if len(record.Subdivisions) > 0 {
 		fmt.Printf("English subdivision name: %v\n", record.Subdivisions[0].Names["en"])

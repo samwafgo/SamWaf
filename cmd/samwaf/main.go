@@ -88,9 +88,6 @@ var publicKey string //公钥key
 //go:embed exedata/owasp
 var owaspAssets embed.FS
 
-//go:embed exedata/spiderbot
-var spiderBotAssets embed.FS
-
 //go:embed exedata/captcha
 var captchaAssets embed.FS
 

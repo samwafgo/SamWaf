@@ -734,17 +734,6 @@ func (receiver *WafLogService) GetListApiWithMetaContext(parentCtx context.Conte
 	return rows, total, meta, nil
 }
 
-// lookupByUuid 按访问识别码直查：忽略时间与分区，从新到旧逐个分区做主键点查，命中即停。
-//
-// 识别码是三张日志表的主键，一次点查就是一次索引命中；最常见的来路是访客把拦截页上的
-// 识别码报给管理员——他手里只有这串码，不知道是哪天，更不知道在哪个分区。
-// 查不到不是错误：所有分区都查询成功但没有行时，调用方按空结果处理，界面负责解释可能的原因
-// （已过保留期 / 抄错 / 本就没记录）。有分区查询失败则返回首个错误——明明可能是扫描失败，
-// 不能伪装成「未找到」。
-func (receiver *WafLogService) lookupByUuid(req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
-	return receiver.lookupByUuidWithContext(context.Background(), req)
-}
-
 func (receiver *WafLogService) lookupByUuidWithContext(parentCtx context.Context, req request.WafAttackLogSearch) ([]innerbean.WebLog, int64, LogQueryMeta, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()

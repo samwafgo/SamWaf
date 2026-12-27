@@ -44,24 +44,6 @@ func skipDetectHeader(name string) bool {
 	return strings.HasPrefix(n, "sec-") || strings.HasPrefix(n, "waf_")
 }
 
-// detectableHeaderValues 返回需做注入检测的头的(多轮 URL 解码后)值。UA 已由 D2 扫描器覆盖、
-// Cookie 由各 check 单独走 COOKIES，故不在此重复。
-func detectableHeaderValues(r *http.Request) []string {
-	if r == nil {
-		return nil
-	}
-	var out []string
-	for name, vals := range r.Header {
-		if skipDetectHeader(name) {
-			continue
-		}
-		for _, v := range vals {
-			out = append(out, wafhttpcore.NormalizeForDetection(v))
-		}
-	}
-	return out
-}
-
 // headerXSSHit 头值逐个判 XSS(结构化跳过 C + 多信号 D，同请求体口径)
 func headerXSSHit(r *http.Request) bool {
 	return headerXSSInspect(r) != nil

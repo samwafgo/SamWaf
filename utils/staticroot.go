@@ -122,20 +122,6 @@ func samePath(a, b string) bool {
 	return a == b
 }
 
-// atOrUnder 判断 p 等于 root 或位于 root 之下（均为已 Clean 的路径）。
-func atOrUnder(root, p string) bool {
-	return samePath(root, p) || pathUnder(root, p)
-}
-
-func atOrUnderAny(roots []string, p string) bool {
-	for _, root := range roots {
-		if atOrUnder(root, p) {
-			return true
-		}
-	}
-	return false
-}
-
 // ---------------- 路径规范化 ----------------
 
 // stripWindowsDevicePrefix 去掉 \\?\ 与 \\.\ 设备命名空间前缀。

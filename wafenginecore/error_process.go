@@ -80,7 +80,7 @@ func enqueueBlockNotify(weblog *innerbean.WebLog, ruleName string, messageType .
 // EchoErrorInfo  ruleName 对内记录  blockInfo 对外展示  attackType 攻击类型
 // 返回值：实际下发的 HTTP 状态码（供调用方记录 weblog）
 func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean.WebLog, ruleName string, blockInfo string, hostsafe *wafenginmodel.HostSafe, globalHostSafe *wafenginmodel.HostSafe, isLog bool, attackType string, messageType ...string) int {
-	resBytes := []byte("")
+	var resBytes []byte
 	var responseCode int = 403
 	// 反向代理环路：未配置专属拦截页时，默认按标准 508 Loop Detected 返回（仿 444 的按类型特判）；
 	// 用户若给 proxy_loop 配了拦截页则以页面配置的响应码为准（见下方 blockingPage.ResponseCode 覆盖）
@@ -235,7 +235,7 @@ func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean
 
 // EchoResponseErrorInfo  ruleName 对内记录  blockInfo 对外展示  attackType 攻击类型
 func EchoResponseErrorInfo(resp *http.Response, weblogbean *innerbean.WebLog, ruleName string, blockInfo string, hostsafe *wafenginmodel.HostSafe, globalHostSafe *wafenginmodel.HostSafe, isLog bool, attackType string, messageType ...string) {
-	resBytes := []byte("")
+	var resBytes []byte
 	var responseCode int = 403
 
 	renderData := map[string]interface{}{

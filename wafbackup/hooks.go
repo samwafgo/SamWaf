@@ -338,13 +338,3 @@ func getIntCI(row map[string]any, lowerCol string) (int64, bool) {
 	}
 	return 0, false
 }
-
-func setValCI(row map[string]any, lowerCol string, newVal any) bool {
-	for k := range row {
-		if strings.ToLower(k) == lowerCol {
-			row[k] = newVal
-			return true
-		}
-	}
-	return false
-}

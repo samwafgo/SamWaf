@@ -210,6 +210,9 @@ func (waf *WafEngine) DoAccessGate(w http.ResponseWriter, r *http.Request,
 		fingerprint := utils.GenerateFingerprint(r)
 		if st := accessSessionService.ValidateToken(tokenCookie, nhost, hostTarget.Host.Code,
 			clientIP, fingerprint, cfg); st != nil {
+			// 必须早于 PassIdentityHeader 的条件分支且无条件打标：
+			// 之后缓存看得到的是已经剥掉 Cookie/身份头的 r，只有 context 标记能说明它属于已认证用户。
+			accessgate.MarkAccessAuthenticated(r)
 			if cfg.PassIdentityHeader {
 				// 顺序要紧：⓪ 已经删过客户端可能伪造的同名头，这里才是可信写入。
 				// 反过来先 Set 再 Del 等于把身份头的控制权交给客户端。

@@ -46,10 +46,12 @@ func connect(brokers []string) (*kgo.Client, error) {
 		return nil, fmt.Errorf("failed to create Kafka client: %v", err)
 	}
 
-	ctx, _ := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	err = client.Ping(ctx)
 	if err != nil {
 		zlog.Error("failed to ping Kafka server: %v", err)
+		client.Close()
 		return nil, err
 	}
 	return client, nil
@@ -135,6 +137,7 @@ func (kn *KafkaNotifier) sendMessage(log *innerbean.WebLog) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) // 为每次操作创建子 context
 	defer cancel()
+	var produceErr error
 	var wg sync.WaitGroup
 	wg.Add(1)
 
@@ -143,10 +146,11 @@ func (kn *KafkaNotifier) sendMessage(log *innerbean.WebLog) error {
 
 		if err != nil {
 			zlog.Error("failed to produce message: %v\n", err.Error())
+			produceErr = err
 		} else {
 			zlog.Debug("message produced successfully")
 		}
 	})
 	wg.Wait()
-	return nil
+	return produceErr
 }

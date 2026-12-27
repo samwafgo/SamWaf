@@ -32,9 +32,9 @@ func (w *WafIPGroupApi) AddApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	// 新组还没有条目，但要先把空匹配集登记进快照，
+	// 新组还没有条目，直接登记空匹配集（零 DB 扫描），
 	// 否则规则里 RF.IPInGroup 引用它时会走「组不存在」分支，语义上不如「组为空」清晰
-	wafIPGroupService.RebuildGroupMatcher(bean.GroupCode)
+	wafIPGroupService.RegisterEmptyGroupMatcher(bean.GroupCode, bean.GroupName)
 	response.OkWithDetailed(bean, "添加成功", c)
 }
 
@@ -113,8 +113,8 @@ func (w *WafIPGroupApi) ModifyApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	// 改名要刷新快照里的名称索引，否则规则里按新名字引用查不到、按旧名字还能查到
-	wafIPGroupService.RebuildGroupMatcher(bean.GroupCode)
+	// 改名直接刷新快照里的名称索引（零 DB 扫描），仅快照缺失时才回退全量重建
+	wafIPGroupService.RenameGroupMatcher(bean.GroupCode, bean.GroupName)
 	response.OkWithMessage("编辑成功", c)
 }
 

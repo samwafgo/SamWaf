@@ -34,33 +34,81 @@ type Stats struct {
 	Dropped  int // 解析失败被丢弃
 }
 
-// MatchSet 是一个只读的 IP 匹配集合。构建（BuildMatchSet）完成后不再修改，
+// MatchSet 是一个只读的 IP 匹配集合。构建（BuildMatchSet / NewMatchSet+Add）完成后不再修改，
 // 配合引擎 RCU 语义在请求热路径无锁读；热更新通过整体替换指针完成。
+//
+// 高频单条新增场景下，可通过 WithAdded 在不拷贝主集合的前提下挂载轻量不可变 overlay，
+// 使新条目微秒级生效；后台合并重建完成后再以无 overlay 的整洁快照替换。
 type MatchSet struct {
-	exact4 map[uint32]struct{}   // 单 IPv4 精确集合
-	exact6 map[[16]byte]struct{} // 单 IPv6 精确集合
-	cidr4  *cidrTrie             // IPv4 CIDR 前缀树（含连续掩码通配符、区间分解结果）
-	cidr6  *cidrTrie             // IPv6 CIDR 前缀树
-	wild4  []maskPattern         // IPv4 不连续掩码通配符
-	wild6  []maskPattern         // IPv6 不连续掩码通配符
-	count  int                   // 成功收录的条目数
-	stats  Stats
+	exact4       map[uint32]struct{}   // 单 IPv4 精确集合
+	exact6       map[[16]byte]struct{} // 单 IPv6 精确集合
+	cidr4        *cidrTrie             // IPv4 CIDR 前缀树（含连续掩码通配符、区间分解结果）
+	cidr6        *cidrTrie             // IPv6 CIDR 前缀树
+	wild4        []maskPattern         // IPv4 不连续掩码通配符
+	wild6        []maskPattern         // IPv6 不连续掩码通配符
+	count        int                   // 主集合成功收录的条目数
+	stats        Stats
+	overlay      *MatchSet // 可选轻量只读增量叠加层，不修改主集合
+	overlayItems []string  // 增量层原始条目，供再次 WithAdded 时低成本重建小 overlay
+}
+
+// NewMatchSet 创建一个空的 MatchSet，供流式调用 Add 构建，或作为空组只读快照使用。
+func NewMatchSet() *MatchSet {
+	return &MatchSet{
+		exact4: make(map[uint32]struct{}),
+		exact6: make(map[[16]byte]struct{}),
+		cidr4:  newCIDRTrie(),
+		cidr6:  newCIDRTrie(),
+	}
 }
 
 // BuildMatchSet 由字符串列表构建 MatchSet，元素可为单 IP / CIDR / 通配符 / 区间，v4/v6 混合。
 // 非法条目自动跳过（计入 Stats().Dropped）。十万级构建在后台任务完成，
 // 不应在请求热路径调用。
 func BuildMatchSet(items []string) *MatchSet {
-	m := &MatchSet{
-		exact4: make(map[uint32]struct{}),
-		exact6: make(map[[16]byte]struct{}),
-		cidr4:  newCIDRTrie(),
-		cidr6:  newCIDRTrie(),
-	}
+	m := NewMatchSet()
 	for _, raw := range items {
 		m.Add(raw)
 	}
 	return m
+}
+
+// WithAdded 返回一份新只读 MatchSet：共享当前主集合（零大表拷贝），仅在轻量 overlay 上追加 raws。
+// 原始 MatchSet 保持完全不可变，并发读安全。
+func (m *MatchSet) WithAdded(raws ...string) *MatchSet {
+	if len(raws) == 0 {
+		if m == nil {
+			return NewMatchSet()
+		}
+		return m
+	}
+	if m == nil {
+		return BuildMatchSet(raws)
+	}
+	nextItems := make([]string, len(m.overlayItems)+len(raws))
+	copy(nextItems, m.overlayItems)
+	copy(nextItems[len(m.overlayItems):], raws)
+
+	return &MatchSet{
+		exact4:       m.exact4,
+		exact6:       m.exact6,
+		cidr4:        m.cidr4,
+		cidr6:        m.cidr6,
+		wild4:        m.wild4,
+		wild6:        m.wild6,
+		count:        m.count,
+		stats:        m.stats,
+		overlay:      BuildMatchSet(nextItems),
+		overlayItems: nextItems,
+	}
+}
+
+// OverlayLen 返回轻量增量叠加层当前累积的条目数。nil 安全。
+func (m *MatchSet) OverlayLen() int {
+	if m == nil || m.overlay == nil {
+		return 0
+	}
+	return m.overlay.count
 }
 
 // Add 向集合加入一个 IP 模式（单 IP / CIDR / 通配符 / 区间），成功返回 true，非法格式返回 false。
@@ -146,7 +194,10 @@ func (m *MatchSet) Contains(ip net.IP) bool {
 		if m.cidr4.contains(v4, 32) {
 			return true
 		}
-		return matchWildcards(m.wild4, v4)
+		if matchWildcards(m.wild4, v4) {
+			return true
+		}
+		return m.overlay != nil && m.overlay.Contains(ip)
 	}
 	v6 := ip.To16()
 	if v6 == nil {
@@ -162,7 +213,10 @@ func (m *MatchSet) Contains(ip net.IP) bool {
 	if m.cidr6.contains(v6, 128) {
 		return true
 	}
-	return matchWildcards(m.wild6, v6)
+	if matchWildcards(m.wild6, v6) {
+		return true
+	}
+	return m.overlay != nil && m.overlay.Contains(ip)
 }
 
 func matchWildcards(list []maskPattern, b []byte) bool {
@@ -190,20 +244,32 @@ func (m *MatchSet) ContainsStr(ipStr string) bool {
 	return m.Contains(net.ParseIP(strings.TrimSpace(ipStr)))
 }
 
-// Len 返回成功收录的条目数。nil 安全。
+// Len 返回成功收录的条目数（含轻量增量层）。nil 安全。
 func (m *MatchSet) Len() int {
 	if m == nil {
 		return 0
 	}
+	if m.overlay != nil {
+		return m.count + m.overlay.Len()
+	}
 	return m.count
 }
 
-// Stats 返回集合构成统计（各类型条数与丢弃数）。nil 安全。
+// Stats 返回集合构成统计（各类型条数与丢弃数，含轻量增量层）。nil 安全。
 func (m *MatchSet) Stats() Stats {
 	if m == nil {
 		return Stats{}
 	}
-	return m.stats
+	st := m.stats
+	if m.overlay != nil {
+		ost := m.overlay.Stats()
+		st.Exact += ost.Exact
+		st.CIDR += ost.CIDR
+		st.Wildcard += ost.Wildcard
+		st.Range += ost.Range
+		st.Dropped += ost.Dropped
+	}
+	return st
 }
 
 // WildcardLen 返回走线性匹配的通配符条数。上层可据此告警：
@@ -212,7 +278,11 @@ func (m *MatchSet) WildcardLen() int {
 	if m == nil {
 		return 0
 	}
-	return len(m.wild4) + len(m.wild6)
+	n := len(m.wild4) + len(m.wild6)
+	if m.overlay != nil {
+		n += m.overlay.WildcardLen()
+	}
+	return n
 }
 
 // HasWildcard 集合内是否含通配符或区间。系统防火墙(iptables/netsh)不认这些语法，
@@ -221,5 +291,8 @@ func (m *MatchSet) HasWildcard() bool {
 	if m == nil {
 		return false
 	}
-	return m.stats.Wildcard > 0 || m.stats.Range > 0
+	if m.stats.Wildcard > 0 || m.stats.Range > 0 {
+		return true
+	}
+	return m.overlay != nil && m.overlay.HasWildcard()
 }

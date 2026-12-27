@@ -297,32 +297,118 @@ func (receiver *WafIPGroupService) DelApi(req request.WafIPGroupDelReq) ([]strin
 	if err := global.GWAF_LOCAL_DB.Where("id = ?", req.Id).Delete(&model.IPGroup{}).Error; err != nil {
 		return nil, err
 	}
+	defaultIPGroupRebuilder.Cancel(bean.GroupCode)
 	ipset.RemoveGroupMatcher(bean.GroupCode)
 	return affected, nil
 }
 
 // ---------- 匹配集构建与发布 ----------
 
-// RebuildGroupMatcher 重建单个组的匹配集并原子发布（COW）。
+// RebuildGroupMatcher 同步重建单个组的匹配集并原子发布（COW）。
 //
 // 这是 IP 组「改一次、所有引用站点立即同步」的落点：无论多少站点引用该组，
 // 这里只做一次原子指针替换，不给任何站点下发通道消息、不重建路由表。
-// 组内条目增删改、组改名之后调用它即可。
+// 同步调用会取消该组已挂起的延迟重建，避免重复查库。
 func (receiver *WafIPGroupService) RebuildGroupMatcher(groupCode string) {
 	if groupCode == "" {
 		return
 	}
+	startGen := defaultIPGroupRebuilder.Cancel(groupCode)
+	receiver.rebuildGroupMatcherInternal(groupCode, func() bool {
+		return defaultIPGroupRebuilder.IsStale(groupCode, startGen)
+	})
+}
+
+func (receiver *WafIPGroupService) rebuildGroupMatcherInternal(groupCode string, isStale func() bool) {
+	if groupCode == "" || global.GWAF_LOCAL_DB == nil {
+		return
+	}
 	var group model.IPGroup
 	if err := global.GWAF_LOCAL_DB.Where("group_code = ?", groupCode).First(&group).Error; err != nil {
+		if isStale != nil && isStale() {
+			return
+		}
 		// 组已不存在（可能刚被删），摘掉快照即可
 		ipset.RemoveGroupMatcher(groupCode)
 		return
 	}
-	matcher, dropped := receiver.buildMatcher(groupCode)
+	matcher, dropped, err := receiver.buildMatcher(groupCode)
+	if err != nil {
+		zlog.Warn("构建IP组匹配集失败，保留当前生效快照", "group", group.GroupName, "code", groupCode, "error", err.Error())
+		return
+	}
+	if isStale != nil && isStale() {
+		return
+	}
 	ipset.UpsertGroupMatcher(groupCode, group.GroupName, matcher)
 	if dropped > 0 {
 		zlog.Warn("IP组存在无法解析的条目已跳过", "group", group.GroupName, "code", groupCode, "dropped", dropped)
 	}
+}
+
+// RegisterEmptyGroupMatcher 新建空组时直接登记空匹配集，零 DB 扫描。
+func (receiver *WafIPGroupService) RegisterEmptyGroupMatcher(groupCode, groupName string) {
+	if groupCode == "" {
+		return
+	}
+	defaultIPGroupRebuilder.Cancel(groupCode)
+	ipset.UpsertGroupMatcher(groupCode, groupName, ipset.NewMatchSet())
+}
+
+// RenameGroupMatcher 修改组名时优先直接更新快照中的名称索引（零 DB 扫描）；
+// 若组尚不在快照中则回退到全量重建。
+func (receiver *WafIPGroupService) RenameGroupMatcher(groupCode, newName string) {
+	if groupCode == "" {
+		return
+	}
+	if ipset.RenameGroupMatcher(groupCode, newName) {
+		return
+	}
+	receiver.RebuildGroupMatcher(groupCode)
+}
+
+// ClearGroupMatcher 清空组内条目后直接以空匹配集替换快照，并取消该组挂起的重建任务，
+// 零 ip_group_item 扫描。
+func (receiver *WafIPGroupService) ClearGroupMatcher(groupCode string) {
+	if groupCode == "" {
+		return
+	}
+	defaultIPGroupRebuilder.Cancel(groupCode)
+	var group model.IPGroup
+	if err := global.GWAF_LOCAL_DB.Where("group_code = ?", groupCode).First(&group).Error; err != nil {
+		ipset.RemoveGroupMatcher(groupCode)
+		return
+	}
+	ipset.UpsertGroupMatcher(groupCode, group.GroupName, ipset.NewMatchSet())
+}
+
+// AppendGroupMatcherItems 向快照中已有组增量追加条目（微秒级即时生效，零 DB 扫描），
+// 同时向按组防抖调度器投递后台合并信号；若 overlay 达到上限则立即触发合并。
+// 若该组尚不在快照中，回退到防抖合并重建。
+func (receiver *WafIPGroupService) AppendGroupMatcherItems(groupCode string, ips ...string) {
+	if groupCode == "" || len(ips) == 0 {
+		return
+	}
+	overlayLen, ok := ipset.AppendToGroupMatcher(groupCode, ips...)
+	if !ok {
+		defaultIPGroupRebuilder.Schedule(groupCode)
+		return
+	}
+	if overlayLen >= defaultIPGroupOverlayLimit {
+		defaultIPGroupRebuilder.ScheduleNow(groupCode)
+		return
+	}
+	defaultIPGroupRebuilder.Schedule(groupCode)
+}
+
+// ScheduleRebuildGroupMatcher 提交一次按组防抖合并重建请求（适用于修改、删除、大批写入等变更）。
+func (receiver *WafIPGroupService) ScheduleRebuildGroupMatcher(groupCode string) {
+	defaultIPGroupRebuilder.Schedule(groupCode)
+}
+
+// FlushGroupRebuild 立即执行并等待指定组所有挂起的异步重建完成。
+func (receiver *WafIPGroupService) FlushGroupRebuild(groupCode string) {
+	defaultIPGroupRebuilder.Flush(groupCode)
 }
 
 // RebuildAllGroupMatchers 全量重建所有组的匹配集并整体发布。
@@ -342,7 +428,12 @@ func (receiver *WafIPGroupService) RebuildAllGroupMatchers() {
 		if g.GroupCode == "" {
 			continue
 		}
-		matcher, dropped := receiver.buildMatcher(g.GroupCode)
+		defaultIPGroupRebuilder.Cancel(g.GroupCode)
+		matcher, dropped, err := receiver.buildMatcher(g.GroupCode)
+		if err != nil {
+			zlog.Warn("启动构建IP组匹配集失败，跳过该组", "group", g.GroupName, "code", g.GroupCode, "error", err.Error())
+			continue
+		}
 		snapshot.ByCode[g.GroupCode] = matcher
 		if g.GroupName != "" {
 			// 名称重复时以先建的为准（Find 默认按插入顺序），并告警提示用户改名
@@ -360,20 +451,34 @@ func (receiver *WafIPGroupService) RebuildAllGroupMatchers() {
 		"跳过的非法条目", totalDropped, "耗时", time.Since(start).String())
 }
 
-// buildMatcher 读取组内全部条目并编译成匹配集，返回 (匹配集, 被丢弃的非法条目数)。
-func (receiver *WafIPGroupService) buildMatcher(groupCode string) (*ipset.MatchSet, int) {
-	var items []model.IPGroupItem
-	global.GWAF_LOCAL_DB.Where("group_code = ?", groupCode).Find(&items)
-	ips := make([]string, 0, len(items))
-	for i := range items {
-		ips = append(ips, items[i].Ip)
+// buildMatcher 仅查询 ip 单列（命中联合唯一索引 uni_ip_group_item 覆盖索引，不回表），
+// 通过 sql.Rows 流式直接构建匹配集，避免 SELECT * 传输放大与 GORM 结构体反射分配。
+func (receiver *WafIPGroupService) buildMatcher(groupCode string) (*ipset.MatchSet, int, error) {
+	rows, err := global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+		Select("ip").
+		Where("group_code = ?", groupCode).
+		Rows()
+	if err != nil {
+		return nil, 0, err
 	}
-	m := ipset.BuildMatchSet(ips)
+	defer rows.Close()
+
+	m := ipset.NewMatchSet()
+	var ip string
+	for rows.Next() {
+		if err := rows.Scan(&ip); err != nil {
+			return nil, 0, err
+		}
+		m.Add(ip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	if m.WildcardLen() > 512 {
 		zlog.Warn("IP组内不连续掩码的通配符过多，每次未命中都要线性扫完，建议改用CIDR表达",
 			"code", groupCode, "通配符条数", m.WildcardLen())
 	}
-	return m, m.Stats().Dropped
+	return m, m.Stats().Dropped, nil
 }
 
 // GetHostCodesByGroup 返回引用了该组的所有站点编码（黑白名单合并去重），用于变更后刷新内存名单

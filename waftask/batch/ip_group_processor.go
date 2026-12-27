@@ -96,16 +96,18 @@ func (p *IPGroupProcessor) ProcessBatch(items []string, task model.BatchTask, pr
 	return true
 }
 
-// GetExistingItems 获取组内已存在的条目
+// GetExistingItems 获取组内已存在的条目（仅查 ip 列命中覆盖索引）
 func (p *IPGroupProcessor) GetExistingItems(items []string, task model.BatchTask, config interface{}) map[string]interface{} {
 	existMap := make(map[string]interface{})
-	if p.groupCode == "" {
+	if p.groupCode == "" || len(items) == 0 {
 		return existMap
 	}
-	var existItems []model.IPGroupItem
-	global.GWAF_LOCAL_DB.Where("group_code = ? AND ip IN (?)", p.groupCode, items).Find(&existItems)
-	for _, item := range existItems {
-		existMap[item.Ip] = item
+	var existIPs []string
+	global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+		Where("group_code = ? AND ip IN ?", p.groupCode, items).
+		Pluck("ip", &existIPs)
+	for _, ip := range existIPs {
+		existMap[ip] = struct{}{}
 	}
 	return existMap
 }
@@ -135,14 +137,32 @@ func (p *IPGroupProcessor) Finalize(task model.BatchTask, progress *BatchProgres
 		return false
 	}
 
-	var existItems []model.IPGroupItem
-	global.GWAF_LOCAL_DB.Where("group_code = ?", p.groupCode).Find(&existItems)
+	rows, err := global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+		Select("id, ip").
+		Where("group_code = ?", p.groupCode).
+		Rows()
+	if err != nil {
+		zlog.Error(logName, "覆盖模式扫描IP组现有条目失败: "+err.Error())
+		return false
+	}
 
 	staleIds := make([]string, 0, 64)
-	for i := range existItems {
-		if _, ok := p.seen[existItems[i].Ip]; !ok {
-			staleIds = append(staleIds, existItems[i].Id)
+	var rowID, rowIP string
+	for rows.Next() {
+		if scanErr := rows.Scan(&rowID, &rowIP); scanErr != nil {
+			_ = rows.Close()
+			zlog.Error(logName, "覆盖模式读取IP组现有条目失败: "+scanErr.Error())
+			return false
 		}
+		if _, ok := p.seen[rowIP]; !ok {
+			staleIds = append(staleIds, rowID)
+		}
+	}
+	rowsErr := rows.Err()
+	_ = rows.Close()
+	if rowsErr != nil {
+		zlog.Error(logName, "覆盖模式遍历IP组现有条目异常: "+rowsErr.Error())
+		return false
 	}
 	if len(staleIds) == 0 {
 		return false

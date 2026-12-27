@@ -312,48 +312,95 @@ func (r *WafIPLookupService) matchIPGroup(ip string, resp *response2.IPLookupRes
 		return
 	}
 
-	// 一次把所有组条目捞出来按组分桶，避免每组一次查询
-	var items []model.IPGroupItem
-	if err := global.GWAF_LOCAL_DB.Find(&items).Error; err != nil {
-		resp.Degraded = append(resp.Degraded, srcIPGroup)
-		return
+	var refs map[string]groupRef
+	var logRefs map[string]string
+	refsLoaded := false
+	degraded := false
+
+	for _, g := range groups {
+		// 优先用内存快照剪枝：未命中的大组直接跳过，零 DB 扫描
+		if matcher := ipset.GetGroupMatcher(g.GroupCode); matcher != nil && !matcher.ContainsStr(ip) {
+			continue
+		}
+
+		matched, err := r.findMatchedItemInGroup(g.GroupCode, ip)
+		if err != nil {
+			degraded = true
+			continue
+		}
+		if matched == "" {
+			continue
+		}
+
+		if !refsLoaded {
+			refs = r.groupRefs()
+			logRefs = r.logExcludeGroupRefs()
+			refsLoaded = true
+		}
+
+		effect := "none"
+		detail := "该组未被任何黑/白名单引用"
+		if ref, ok := refs[g.GroupCode]; ok {
+			effect = ref.effect
+			detail = ref.text
+		} else if text, ok := logRefs[g.GroupCode]; ok {
+			// 组没被黑白名单引用、却被日志排除清单引用时，原来的文案会让人以为这组没任何作用
+			effect = "log_skip"
+			detail = text
+		}
+		if text, ok := logRefs[g.GroupCode]; ok && effect != "log_skip" {
+			detail = detail + "；同时" + text
+		}
+		resp.Hits = append(resp.Hits, response2.IPLookupHit{
+			Source:     srcIPGroup,
+			SourceName: "IP组",
+			Scope:      g.GroupName,
+			Matched:    matched,
+			Effect:     effect,
+			Detail:     detail,
+		})
 	}
-	byGroup := map[string][]model.IPGroupItem{}
-	for _, it := range items {
-		byGroup[it.GroupCode] = append(byGroup[it.GroupCode], it)
+	if degraded {
+		resp.Degraded = append(resp.Degraded, srcIPGroup)
+	}
+}
+
+// findMatchedItemInGroup 在单个 IP 组内查找首个匹配 ip 的条目写法：
+// 先走覆盖索引精确点查，未命中时再仅对该组流式扫描 ip 单列以匹配 CIDR/通配符/区间。
+func (r *WafIPLookupService) findMatchedItemInGroup(groupCode, ip string) (string, error) {
+	var exact []string
+	if err := global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+		Where("group_code = ? AND ip = ?", groupCode, ip).
+		Limit(1).
+		Pluck("ip", &exact).Error; err != nil {
+		return "", err
+	}
+	if len(exact) > 0 {
+		return exact[0], nil
 	}
 
-	refs := r.groupRefs()
-	logRefs := r.logExcludeGroupRefs()
-	for _, g := range groups {
-		for _, it := range byGroup[g.GroupCode] {
-			if it.Ip == "" || !utils.MatchIPPattern(ip, it.Ip) {
-				continue
-			}
-			effect := "none"
-			detail := "该组未被任何黑/白名单引用"
-			if ref, ok := refs[g.GroupCode]; ok {
-				effect = ref.effect
-				detail = ref.text
-			} else if text, ok := logRefs[g.GroupCode]; ok {
-				// 组没被黑白名单引用、却被日志排除清单引用时，原来的文案会让人以为这组没任何作用
-				effect = "log_skip"
-				detail = text
-			}
-			if text, ok := logRefs[g.GroupCode]; ok && effect != "log_skip" {
-				detail = detail + "；同时" + text
-			}
-			resp.Hits = append(resp.Hits, response2.IPLookupHit{
-				Source:     srcIPGroup,
-				SourceName: "IP组",
-				Scope:      g.GroupName,
-				Matched:    it.Ip,
-				Effect:     effect,
-				Detail:     detail,
-			})
-			break // 同一组命中一条即可，不必把组内所有匹配行都列出来
+	rows, err := global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+		Select("ip").
+		Where("group_code = ?", groupCode).
+		Rows()
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+
+	var pattern string
+	for rows.Next() {
+		if err := rows.Scan(&pattern); err != nil {
+			return "", err
+		}
+		if pattern != "" && utils.MatchIPPattern(ip, pattern) {
+			return pattern, nil
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return "", nil
 }
 
 type groupRef struct {

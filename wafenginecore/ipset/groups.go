@@ -75,6 +75,65 @@ func UpsertGroupMatcher(code, name string, m *MatchSet) {
 	groupSnapshot.Store(next)
 }
 
+// RenameGroupMatcher 在不重建匹配集的前提下更新指定组的名称索引（COW，零 DB 扫描）。
+// 若该组当前不在快照中则返回 false，调用方可按需回退到全量重建。
+func RenameGroupMatcher(code, newName string) bool {
+	if code == "" {
+		return false
+	}
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+
+	cur := groupSnapshot.Load()
+	if cur == nil {
+		return false
+	}
+	old, ok := cur.ByCode[code]
+	if !ok {
+		return false
+	}
+	next := cloneSnapshotLocked()
+	for n, mm := range next.ByName {
+		if mm == old {
+			delete(next.ByName, n)
+		}
+	}
+	if newName != "" {
+		next.ByName[newName] = old
+	}
+	groupSnapshot.Store(next)
+	return true
+}
+
+// AppendToGroupMatcher 向快照中已有组增量追加若干 IP 模式（COW 挂载轻量 overlay，零大表拷贝、零 DB 扫描）。
+// 返回 (追加后的 overlay 长度, 是否成功)。若组尚未在快照中，返回 (0, false) 由调用方走全量重建。
+func AppendToGroupMatcher(code string, ips ...string) (int, bool) {
+	if code == "" || len(ips) == 0 {
+		return 0, false
+	}
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+
+	cur := groupSnapshot.Load()
+	if cur == nil {
+		return 0, false
+	}
+	old, ok := cur.ByCode[code]
+	if !ok {
+		return 0, false
+	}
+	updated := old.WithAdded(ips...)
+	next := cloneSnapshotLocked()
+	next.ByCode[code] = updated
+	for n, mm := range next.ByName {
+		if mm == old {
+			next.ByName[n] = updated
+		}
+	}
+	groupSnapshot.Store(next)
+	return updated.OverlayLen(), true
+}
+
 // RemoveGroupMatcher 从快照中摘除一个组（COW）。
 //
 // 调用时机很重要：删除 IP 组时必须先删库里的引用行、再摘快照。

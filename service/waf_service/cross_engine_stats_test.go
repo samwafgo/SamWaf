@@ -14,6 +14,7 @@ import (
 	"SamWaf/model"
 	req "SamWaf/model/request"
 	response2 "SamWaf/model/response"
+	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -124,7 +125,7 @@ func runStatsCases(t *testing.T, statsdb *gorm.DB) {
 		must(t, statsdb.Create(newIPAt("7.7.7.7", prevInt, prevStart.Add(2*time.Hour))).Error)
 		must(t, statsdb.Create(newIPAt("8.8.8.8", prevInt, prevStart.Add(5*time.Hour))).Error)
 
-		attack, visit, illegalIP, hours := WafStatServiceApp.buildDayCompare(dayStart.Add(12 * time.Hour))
+		attack, visit, illegalIP, hours := WafStatServiceApp.buildDayCompare(context.Background(), dayStart.Add(12*time.Hour))
 		if hours != 12 {
 			t.Fatalf("对比窗口期望 12 小时，实际 %d", hours)
 		}
@@ -145,7 +146,7 @@ func runStatsCases(t *testing.T, statsdb *gorm.DB) {
 		}
 
 		// 零点整不足一个整点小时，直接判定"无对比"
-		if _, _, _, h0 := WafStatServiceApp.buildDayCompare(dayStart); h0 != 0 {
+		if _, _, _, h0 := WafStatServiceApp.buildDayCompare(context.Background(), dayStart); h0 != 0 {
 			t.Fatalf("零点整期望 0 小时窗口，实际 %d", h0)
 		}
 	})

@@ -411,6 +411,26 @@ func (receiver *WafHostService) DelHostApi(req request.WafHostDelReq) (model.Hos
 		if err := tx.Where("Host_Code = ?", req.CODE).Delete(model.HttpAuthBase{}).Error; err != nil {
 			return err
 		}
+		//删除负载均衡后端
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.LoadBalance{}).Error; err != nil {
+			return err
+		}
+		//删除缓存规则
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.CacheRule{}).Error; err != nil {
+			return err
+		}
+		//删除路径规则
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.HostPathRule{}).Error; err != nil {
+			return err
+		}
+		//删除防篡改规则
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.TamperRule{}).Error; err != nil {
+			return err
+		}
+		//删除站点自定义拦截页
+		if err := tx.Where("host_code = ?", req.CODE).Delete(model.BlockingPage{}).Error; err != nil {
+			return err
+		}
 		return nil
 	})
 	if txErr != nil {

@@ -65,20 +65,6 @@ func RunTaskInitMigrations(db *gorm.DB) error {
 							CREATE_TIME: customtype.JsonTime(time.Now()),
 							UPDATE_TIME: customtype.JsonTime(time.Now()),
 						},
-						TaskName:   "每天10s进行一次统计",
-						TaskUnit:   enums.TASK_SECOND,
-						TaskValue:  10,
-						TaskAt:     "",
-						TaskMethod: enums.TASK_COUNTER,
-					},
-					{
-						BaseOrm: baseorm.BaseOrm{
-							Id:          uuid.GenUUID(),
-							USER_CODE:   global.GWAF_USER_CODE,
-							Tenant_ID:   global.GWAF_TENANT_ID,
-							CREATE_TIME: customtype.JsonTime(time.Now()),
-							UPDATE_TIME: customtype.JsonTime(time.Now()),
-						},
 						TaskName:   "每10s推送系统统计数据",
 						TaskUnit:   enums.TASK_SECOND,
 						TaskValue:  10,
@@ -701,6 +687,16 @@ func RunTaskInitMigrations(db *gorm.DB) error {
 			Rollback: func(tx *gorm.DB) error {
 				zlog.Info("回滚 202608250001: 删除管理端证书检测任务")
 				return tx.Where("task_method = ?", enums.TASK_MANAGER_CERT_CHECK).Delete(&model.Task{}).Error
+			},
+		},
+		{
+			ID: "202612270001_remove_deprecated_task_counter",
+			Migrate: func(tx *gorm.DB) error {
+				zlog.Info("迁移 202612270001: 清理已废弃的 task_counter 定时任务记录")
+				return tx.Where("task_method = ?", enums.TASK_COUNTER).Delete(&model.Task{}).Error
+			},
+			Rollback: func(tx *gorm.DB) error {
+				return nil
 			},
 		},
 	})

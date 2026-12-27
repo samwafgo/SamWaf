@@ -22,7 +22,7 @@ func TestCacheRejectsAnyNonEmptyVary(t *testing.T) {
 		shouldStore bool
 	}{
 		{"api-key", "X-Api-Key", false},
-		{"accept-encoding", "Accept-Encoding", false},
+		{"accept-encoding", "Accept-Encoding", true},
 		{"multi-value", "Accept-Encoding, Origin", false},
 		{"empty", "   ", true},
 		{"absent", "", true},
@@ -82,7 +82,8 @@ func TestCacheLoadRejectsNonEmptyVaryEntries(t *testing.T) {
 		vary string
 	}{
 		{"api-key", "X-Api-Key"},
-		{"accept-encoding", "Accept-Encoding"},
+		{"accept-encoding-and-origin", "Accept-Encoding, Origin"},
+		{"star", "*"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -363,5 +364,70 @@ func TestWeblogHasRangeHeaderAllLines(t *testing.T) {
 				t.Errorf("weblogHasRangeHeader(%q) = %v, want %v", tc.header, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestCacheVaryAcceptEncodingIsolation(t *testing.T) {
+	secSetupEnv(t)
+
+	hostCode := "sec-vary-ae-isolation"
+	uri := "/app.html"
+	site := secHostSafe(hostCode)
+	cfg := model.CacheConfig{IsEnableCache: 1, CacheLocation: "memory"}
+
+	// 1. 存入 gzip 变体（带 Vary: Accept-Encoding）
+	gzipResp := secResponse("GET", uri, 200, "gzip-payload", http.Header{
+		"Content-Type":     {"application/javascript"},
+		"Content-Encoding": {"gzip"},
+		"Vary":             {"Accept-Encoding"},
+	})
+	gzipResp.Request.Header.Set("Accept-Encoding", "gzip, br")
+	StoreWebDataCache(gzipResp, site, cfg, &innerbean.WebLog{HEADER: "Accept-Encoding: gzip, br\r\n"})
+
+	// 2. 存入无压缩变体（identity）
+	plainResp := secResponse("GET", uri, 200, "plain-payload", http.Header{
+		"Content-Type": {"application/javascript"},
+		"Vary":         {"Accept-Encoding"},
+	})
+	StoreWebDataCache(plainResp, site, cfg, &innerbean.WebLog{})
+
+	// 3. 顺序颠倒的 "br, gzip" 应命中同一份压缩缓存
+	reqBrGzip := httptest.NewRequest("GET", uri, nil)
+	reqBrGzip.Header.Set("Accept-Encoding", "br, gzip")
+	gotGzip := LoadWebDataFormCache(httptest.NewRecorder(), reqBrGzip, site, cfg, &innerbean.WebLog{HEADER: "Accept-Encoding: br, gzip\r\n"})
+	if gotGzip == nil {
+		t.Fatalf("expected HIT for normalized br, gzip")
+	}
+	bodyGzip, _ := io.ReadAll(gotGzip.Body)
+	gotGzip.Body.Close()
+	if string(bodyGzip) != "gzip-payload" {
+		t.Fatalf("normalized br, gzip body = %q, want gzip-payload", string(bodyGzip))
+	}
+
+	// 4. 无 Accept-Encoding 与 gzip;q=0 都应命中 identity 变体，绝不拿到 gzip 内容
+	for _, ae := range []string{"", "gzip;q=0"} {
+		req := httptest.NewRequest("GET", uri, nil)
+		wl := &innerbean.WebLog{}
+		if ae != "" {
+			req.Header.Set("Accept-Encoding", ae)
+			wl.HEADER = "Accept-Encoding: " + ae + "\r\n"
+		}
+		got := LoadWebDataFormCache(httptest.NewRecorder(), req, site, cfg, wl)
+		if got == nil {
+			t.Fatalf("Accept-Encoding=%q: expected HIT for plain variant", ae)
+		}
+		b, _ := io.ReadAll(got.Body)
+		got.Body.Close()
+		if string(b) != "plain-payload" {
+			t.Fatalf("Accept-Encoding=%q: body = %q, want plain-payload", ae, string(b))
+		}
+	}
+
+	// 5. 只支持 deflate 的客户端既不该命中 br,gzip 也不该命中 identity
+	reqDeflate := httptest.NewRequest("GET", uri, nil)
+	reqDeflate.Header.Set("Accept-Encoding", "deflate")
+	if got := LoadWebDataFormCache(httptest.NewRecorder(), reqDeflate, site, cfg, &innerbean.WebLog{HEADER: "Accept-Encoding: deflate\r\n"}); got != nil {
+		got.Body.Close()
+		t.Fatalf("Accept-Encoding=deflate: expected MISS, got status %d", got.StatusCode)
 	}
 }

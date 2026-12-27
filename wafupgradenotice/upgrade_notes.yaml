@@ -2109,3 +2109,37 @@ notes:
       effect_on: Active by default after upgrade with zero manual CIDR maintenance; you can check for signed pack updates, append extra CIDRs, or define custom bots on the Bot Pack page.
       effect_off: Turning off the Threat IP exclusion link restores the previous exclusion scope (loopback, LAN, management, and manual entries only).
       revert: Toggle off the switch in Search Engine Bot Pack or Threat IP Exclusions, or set threat_exclude_verified_bots to 0 in System Settings.
+
+  - id: v1_3_26_url_list_normalized_path_match
+    version: v1.3.26-beta.2
+    kind: notice
+    level: high
+    page: /waf-host/wafurlwhitelist
+    doc: https://doc.samwaf.com/guide/UrlWhite.html
+    apply:
+      type: navigate
+    zh:
+      title: URL 白名单与黑名单改为按解码后的路径匹配，规则含 ? 时才比对查询串
+      detail: >-
+        URL 白名单与 URL 黑名单现按解码后的请求路径进行匹配，仍不区分大小写，「等于 / 前缀匹配 / 后缀匹配 / 包含匹配」含义不变。
+        URL 白名单：请求路径的字面形式与规范化形式（消解 . 与 .. 路径段、重复斜杠、反斜杠、路径段参数 ;xxx）都满足规则时才放行；
+        规则不含 ? 时只比对路径，查询串中的内容不参与白名单匹配；规则含 ? 时比对「路径?查询串」。
+        按转义形式书写的白名单规则（如 /files/%E4%B8%AD/）继续有效。
+        URL 黑名单在原有的原始请求地址比对之外，同时比对解码后的请求地址与规范化路径，「等于」规则也命中带结尾 / 的同一路径，
+        存量黑名单规则的命中范围只增不减。
+        如果您的白名单规则依赖查询串，请在规则里写上 ?（例如「等于 /callback?token=xxx」）。
+      revert: 无配置开关。升级后若发现原本放行的请求被检测，请按上述说明在 URL 白名单页调整对应规则。
+    en:
+      title: URL allow and block lists now match the decoded path; the query string is compared only when the rule contains ?
+      detail: >-
+        URL Allow List and URL Block List entries now match against the decoded request path. Matching remains
+        case-insensitive and Equals / Prefix / Suffix / Contains keep their meaning.
+        URL Allow List: a rule applies only when both the literal path and its normalized form (with . / .. segments,
+        repeated slashes, backslashes and ;xxx path parameters resolved) satisfy it. Rules without ? compare the path only,
+        so text in the query string no longer satisfies an allow-list rule; rules with ? are compared against "path?query".
+        Allow-list rules written in percent-encoded form (for example /files/%E4%B8%AD/) keep working.
+        The URL Block List keeps comparing the original request target and additionally compares the decoded request target
+        and the normalized path, and Equals rules also match the same path with a trailing /, so existing block rules match
+        at least as much as before.
+        If an allow-list rule relies on the query string, include ? in the rule (for example "Equals /callback?token=xxx").
+      revert: No switch is provided. If a request that used to be allowed is now inspected after upgrading, adjust the matching rule on the URL Allow List page as described above.

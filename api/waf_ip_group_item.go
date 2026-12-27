@@ -3,6 +3,7 @@ package api
 import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,7 +35,7 @@ func (w *WafIPGroupItemApi) AddApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	wafIPGroupService.RebuildGroupMatcher(req.GroupCode)
+	wafIPGroupService.AppendGroupMatcherItems(req.GroupCode, strings.TrimSpace(req.Ip))
 	response.OkWithMessage("添加成功", c)
 }
 
@@ -59,9 +60,13 @@ func (w *WafIPGroupItemApi) BatchAddApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	// 整批入库完成后只重建一次，不要逐行重建
+	// 整批入库完成后优先增量生效并合并重建，大批量写入走按组防抖合并
 	if result.Success > 0 {
-		wafIPGroupService.RebuildGroupMatcher(req.GroupCode)
+		if len(result.InsertedIPs) > 0 && len(result.InsertedIPs) <= 500 {
+			wafIPGroupService.AppendGroupMatcherItems(req.GroupCode, result.InsertedIPs...)
+		} else {
+			wafIPGroupService.ScheduleRebuildGroupMatcher(req.GroupCode)
+		}
 	}
 	response.OkWithDetailed(result, "添加完成", c)
 }
@@ -127,7 +132,7 @@ func (w *WafIPGroupItemApi) ModifyApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	wafIPGroupService.RebuildGroupMatcher(groupCode)
+	wafIPGroupService.ScheduleRebuildGroupMatcher(groupCode)
 	response.OkWithMessage("编辑成功", c)
 }
 
@@ -150,7 +155,7 @@ func (w *WafIPGroupItemApi) DelApi(c *gin.Context) {
 		response.FailWithMessage("删除失败", c)
 		return
 	}
-	wafIPGroupService.RebuildGroupMatcher(groupCode)
+	wafIPGroupService.ScheduleRebuildGroupMatcher(groupCode)
 	response.OkWithMessage("删除成功", c)
 }
 
@@ -175,7 +180,7 @@ func (w *WafIPGroupItemApi) BatchDelApi(c *gin.Context) {
 		return
 	}
 	for _, code := range groupCodes {
-		wafIPGroupService.RebuildGroupMatcher(code)
+		wafIPGroupService.ScheduleRebuildGroupMatcher(code)
 	}
 	response.OkWithMessage("删除成功", c)
 }
@@ -200,6 +205,6 @@ func (w *WafIPGroupItemApi) DelAllApi(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	wafIPGroupService.RebuildGroupMatcher(req.GroupCode)
+	wafIPGroupService.ClearGroupMatcher(req.GroupCode)
 	response.OkWithMessage("清空成功", c)
 }

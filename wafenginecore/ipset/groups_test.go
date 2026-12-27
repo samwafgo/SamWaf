@@ -148,3 +148,89 @@ func TestGroupSnapshotConcurrent(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameGroupMatcher(t *testing.T) {
+	resetGroups()
+	m := BuildMatchSet([]string{"1.2.3.4", "10.0.0.0/8"})
+	UpsertGroupMatcher("g1", "旧组名", m)
+
+	if ok := RenameGroupMatcher("g1", "新组名"); !ok {
+		t.Fatal("已存在组改名应返回 true")
+	}
+	if LookupGroupMatcher("旧组名") != nil {
+		t.Error("旧组名应已摘除")
+	}
+	if LookupGroupMatcher("新组名") != m {
+		t.Error("新组名应复用原 *MatchSet 指针，不触发重建")
+	}
+	if GetGroupMatcher("g1") != m {
+		t.Error("短码索引应保持原 *MatchSet 指针")
+	}
+	if RenameGroupMatcher("not-exist", "任意") {
+		t.Error("不存在的组应返回 false 以便上层回退重建")
+	}
+}
+
+func TestAppendToGroupMatcher_ImmediateAndImmutable(t *testing.T) {
+	resetGroups()
+	base := BuildMatchSet([]string{"1.1.1.1", "10.0.0.0/24"})
+	UpsertGroupMatcher("g1", "黑名单", base)
+
+	overlayLen, ok := AppendToGroupMatcher("g1", "2.2.2.2", "192.168.9.0/24", "2001:db8::1")
+	if !ok || overlayLen != 3 {
+		t.Fatalf("AppendToGroupMatcher = (%d, %v), want (3, true)", overlayLen, ok)
+	}
+	// 原 base 保持不可变
+	if base.ContainsStr("2.2.2.2") {
+		t.Error("原 MatchSet 不得被原地修改")
+	}
+	// 新快照按短码与组名均立即命中
+	got := GetGroupMatcher("g1")
+	for _, ip := range []string{"1.1.1.1", "10.0.0.9", "2.2.2.2", "192.168.9.88", "2001:db8::1"} {
+		if !got.ContainsStr(ip) {
+			t.Errorf("追加后按短码应命中 %s", ip)
+		}
+		if !LookupGroupMatcher("黑名单").ContainsStr(ip) {
+			t.Errorf("追加后按组名应命中 %s", ip)
+		}
+	}
+	if got.Len() != 5 {
+		t.Errorf("Len() = %d, want 5", got.Len())
+	}
+}
+
+func TestAppendToGroupMatcher_Concurrent(t *testing.T) {
+	resetGroups()
+	UpsertGroupMatcher("g1", "并发组", BuildMatchSet([]string{"10.0.0.1"}))
+
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			ip := "10.1.0." + strconv.Itoa(i+1)
+			if _, ok := AppendToGroupMatcher("g1", ip); !ok {
+				t.Errorf("并发追加 %s 失败", ip)
+			}
+		}(i)
+	}
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				_ = GetGroupMatcher("g1").ContainsStr("10.0.0.1")
+				_ = LookupGroupMatcher("并发组").ContainsStr("10.1.0.10")
+			}
+		}()
+	}
+	wg.Wait()
+
+	m := GetGroupMatcher("g1")
+	for i := 0; i < 32; i++ {
+		ip := "10.1.0." + strconv.Itoa(i+1)
+		if !m.ContainsStr(ip) {
+			t.Fatalf("并发追加后丢失条目 %s", ip)
+		}
+	}
+}

@@ -19,11 +19,12 @@ var WafIPGroupItemServiceApp = new(WafIPGroupItemService)
 
 // BatchAddResult 批量录入结果
 type BatchAddResult struct {
-	Success   int        `json:"success"`    //成功入库条数
-	Skipped   int        `json:"skipped"`    //组内已存在被跳过
-	Fail      int        `json:"fail"`       //格式非法条数
-	FailLines []FailLine `json:"fail_lines"` //非法明细，最多返回前 50 条
-	Total     int        `json:"total"`      //有效行总数（不含空行与注释行）
+	Success     int        `json:"success"`    //成功入库条数
+	Skipped     int        `json:"skipped"`    //组内已存在被跳过
+	Fail        int        `json:"fail"`       //格式非法条数
+	FailLines   []FailLine `json:"fail_lines"` //非法明细，最多返回前 50 条
+	Total       int        `json:"total"`      //有效行总数（不含空行与注释行）
+	InsertedIPs []string   `json:"-"`          //内部使用：本次实际入库的 IP 列表，供调用方做增量匹配集更新
 }
 
 type FailLine struct {
@@ -82,20 +83,14 @@ func (receiver *WafIPGroupItemService) BatchAddApi(req request.WafIPGroupItemBat
 		return result, err
 	}
 
-	// 组内已有条目，用于去重（同时挡住同一批文本里的重复行）
-	var existRows []model.IPGroupItem
-	global.GWAF_LOCAL_DB.Where("group_code = ?", req.GroupCode).Find(&existRows)
-	exist := make(map[string]struct{}, len(existRows))
-	for i := range existRows {
-		exist[existRows[i].Ip] = struct{}{}
-	}
-
 	remark := req.Remarks
 	if remark == "" {
 		remark = time.Now().Format("20060102") + "批量添加"
 	}
 
-	pending := make([]*model.IPGroupItem, 0, 64)
+	// 先完成格式校验与批内去重，再按候选集分块走覆盖索引查重，避免大组全表拉取
+	batchSeen := make(map[string]struct{}, 64)
+	candidates := make([]string, 0, 64)
 	for idx, raw := range strings.Split(strings.ReplaceAll(req.Content, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -109,12 +104,41 @@ func (receiver *WafIPGroupItemService) BatchAddApi(req request.WafIPGroupItemBat
 			}
 			continue
 		}
+		if _, dup := batchSeen[line]; dup {
+			result.Skipped++
+			continue
+		}
+		batchSeen[line] = struct{}{}
+		candidates = append(candidates, line)
+	}
+
+	exist := make(map[string]struct{}, len(candidates))
+	const queryChunk = 500
+	for start := 0; start < len(candidates); start += queryChunk {
+		end := start + queryChunk
+		if end > len(candidates) {
+			end = len(candidates)
+		}
+		var existIPs []string
+		if err := global.GWAF_LOCAL_DB.Model(&model.IPGroupItem{}).
+			Where("group_code = ? AND ip IN ?", req.GroupCode, candidates[start:end]).
+			Pluck("ip", &existIPs).Error; err != nil {
+			return result, err
+		}
+		for _, ip := range existIPs {
+			exist[ip] = struct{}{}
+		}
+	}
+
+	pending := make([]*model.IPGroupItem, 0, len(candidates))
+	insertedIPs := make([]string, 0, len(candidates))
+	for _, line := range candidates {
 		if _, dup := exist[line]; dup {
 			result.Skipped++
 			continue
 		}
-		exist[line] = struct{}{}
 		pending = append(pending, newGroupItem(req.GroupCode, line, remark))
+		insertedIPs = append(insertedIPs, line)
 	}
 
 	if len(pending) > 0 {
@@ -122,6 +146,7 @@ func (receiver *WafIPGroupItemService) BatchAddApi(req request.WafIPGroupItemBat
 			return result, err
 		}
 		result.Success = len(pending)
+		result.InsertedIPs = insertedIPs
 	}
 	return result, nil
 }

@@ -237,7 +237,14 @@ func InitCoreDb(currentDir string) (bool, error) {
 		})
 		global.GWAF_LOCAL_DB = db
 		s, err := db.DB()
-		s.Ping()
+		if err != nil {
+			zlog.Error("获取数据库连接句柄失败", "error", err)
+			panic("failed to get database handle: " + err.Error())
+		}
+		if err := s.Ping(); err != nil {
+			zlog.Error("本地数据库连接Ping失败", "error", err)
+			panic("failed to ping database: " + err.Error())
+		}
 		//db.Use(crypto.NewCryptoPlugin())
 		// 注册默认的AES加解密策略
 		//crypto.RegisterCryptoStrategy(strategy.NewAesCryptoStrategy("3Y)(27EtO^tK8Bj~"))

@@ -116,9 +116,12 @@ func (receiver *WafSystemConfigService) CheckIsExistApi(wafSystemConfigAddReq re
 	return global.GWAF_LOCAL_DB.First(&model.SystemConfig{}, "item = ? ", wafSystemConfigAddReq.Item).Error
 }
 func (receiver *WafSystemConfigService) ModifyApi(req request.WafSystemConfigEditReq) error {
-	var sysConfig model.SystemConfig
-	global.GWAF_LOCAL_DB.Where("id = ?", req.Id).Find(&sysConfig)
-	if req.Id != "" && req.Item != req.Item {
+	var count int64
+	if err := global.GWAF_LOCAL_DB.Model(&model.SystemConfig{}).
+		Where("item = ? and id <> ?", req.Item, req.Id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
 		return errors.New("当前配置已经存在")
 	}
 	editMap := map[string]interface{}{

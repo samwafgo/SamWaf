@@ -232,7 +232,6 @@ var (
 	GWAF_SNOWFLAKE_GEN *wafsnowflake.Snowflake //雪花算法
 
 	//任务开关信息
-	GWAF_SWITCH_TASK_COUNTER bool
 
 	//数据密码
 	GWAF_PWD_COREDB = "3Y)(27EtO^tK8Bj~CORE" //加密

@@ -30,6 +30,8 @@ func setupDelHostTxTestDB(t *testing.T) *gorm.DB {
 		&model.Hosts{}, &model.Rules{}, &model.AntiCC{}, &model.AntiCCRule{},
 		&model.IPBlockList{}, &model.URLBlockList{}, &model.LDPUrl{},
 		&model.IPAllowList{}, &model.URLAllowList{}, &model.HttpAuthBase{},
+		&model.LoadBalance{}, &model.CacheRule{}, &model.HostPathRule{},
+		&model.TamperRule{}, &model.BlockingPage{},
 		&model.HttpAuthSession{}, &model.AccessConfig{}, &model.AccessSession{},
 		&model.AccessToken{}, &model.AccessAccount{},
 	); err != nil {
@@ -74,6 +76,11 @@ func seedDelHostCascade(t *testing.T, db *gorm.DB, code string, prefix string) {
 		&model.IPAllowList{BaseOrm: delHostTxBase(prefix + "-ipa"), HostCode: code, Ip: "10.0.0.2"},
 		&model.URLAllowList{BaseOrm: delHostTxBase(prefix + "-urla"), HostCode: code, Url: "/allowed"},
 		&model.HttpAuthBase{BaseOrm: delHostTxBase(prefix + "-hab"), HostCode: code, UserName: "u_" + prefix, Password: "p"},
+		&model.LoadBalance{BaseOrm: delHostTxBase(prefix + "-lb"), HostCode: code, Remote_ip: "127.0.0.1", Remote_port: 8080},
+		&model.CacheRule{BaseOrm: delHostTxBase(prefix + "-cr"), HostCode: code, RuleName: "cr", RuleContent: "/static"},
+		&model.HostPathRule{BaseOrm: delHostTxBase(prefix + "-hpr"), HostCode: code, RuleName: "hpr", Path: "/api"},
+		&model.TamperRule{BaseOrm: delHostTxBase(prefix + "-tr"), HostCode: code, RuleName: "tr", Url: "/index.html"},
+		&model.BlockingPage{BaseOrm: delHostTxBase(prefix + "-bp"), HostCode: code, BlockingPageName: "bp"},
 		&model.HttpAuthSession{
 			BaseOrm: delHostTxBase(prefix + "-has"), HostCode: code, TokenCode: prefix + "-htok",
 			AuthType: model.HttpAuthTypeCustom, Status: model.HttpAuthStatusValid, ExpireTime: now,
@@ -143,6 +150,11 @@ func delHostChildTables() []delHostChildTable {
 		{"IPAllowList", &model.IPAllowList{}},
 		{"URLAllowList", &model.URLAllowList{}},
 		{"HttpAuthBase", &model.HttpAuthBase{}},
+		{"LoadBalance", &model.LoadBalance{}},
+		{"CacheRule", &model.CacheRule{}},
+		{"HostPathRule", &model.HostPathRule{}},
+		{"TamperRule", &model.TamperRule{}},
+		{"BlockingPage", &model.BlockingPage{}},
 	}
 }
 

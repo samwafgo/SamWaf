@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_webcache_isolation_and_host_del_tx
+    version: v1.3.26-beta.2
+    kind: notice
+    level: high
+    page: /waf/host
+    doc: https://doc.samwaf.com/guide/Host.html
+    apply:
+      type: navigate
+    zh:
+      title: Web 缓存隔离策略收紧并支持按编码分键，删站清理升级为事务原子执行
+      detail: >-
+        本次更新加固了站点 Web 缓存的隔离边界与站点删除一致性：
+        1. HTTP 基础认证（Basic Auth）与统一访问认证（Access Gate）统一在 Web 缓存与静态站点之前执行；携带 Cookie、Authorization、Access 会话或 Range/If-Range 的请求，以及带 Set-Cookie、Cache-Control（private/no-store/no-cache）、Content-Range、非 200 状态码或含其他字段 Vary 头的响应不再参与共享缓存；
+        2. 响应仅含 Vary: Accept-Encoding 时仍允许缓存，并按客户端归一化后的压缩编码（br/gzip/deflate/zstd/无压缩）分键隔离；POST/PUT 请求体哈希在清空缓存前固定计算，缓存键升级为 v2- 前缀，升级后旧缓存条目将自然过期并按需重新回源生成；
+        3. 删除站点时所有站点专属子表（含负载均衡、缓存规则、路径规则、防篡改规则与自定义拦截页）统一纳入数据库事务原子执行，任一步失败即完整回滚，避免残留孤儿配置。
+      revert: 本次改动零破坏性配置变更，旧缓存键按 TTL 自动过期即可，无需手工回退。
+    en:
+      title: Stricter Web cache isolation with Accept-Encoding keying, plus atomic transactional host deletion
+      detail: >-
+        This update hardens host Web cache isolation and host deletion atomicity:
+        1. HTTP Basic Auth and Access Gate now consistently run before Web cache and static-site serving; requests carrying Cookie, Authorization, Access sessions, or Range/If-Range, as well as responses with Set-Cookie, Cache-Control (private/no-store/no-cache), Content-Range, non-200 status, or Vary headers containing fields other than Accept-Encoding are excluded from shared caching;
+        2. Responses with Vary: Accept-Encoding only remain cacheable using normalized client encoding buckets (br/gzip/deflate/zstd/identity); POST/PUT body hashes are frozen prior to body cleanup and cache keys move to the v2- namespace so legacy entries expire naturally;
+        3. Host deletion now cascades all host-scoped child tables (including load balancing, cache rules, path rules, tamper rules, and custom blocking pages) inside a single database transaction with full rollback on error.
+      revert: No breaking config changes; legacy cache entries expire naturally by TTL and require no manual rollback.
   - id: v1_3_26_rule_regex_and_owasp_custom_ext
     version: v1.3.26-beta.2
     kind: notice

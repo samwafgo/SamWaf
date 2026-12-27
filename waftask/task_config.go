@@ -26,6 +26,13 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+var (
+	wafSysLogService       = waf_service.WafSysLogServiceApp
+	wafSystemConfigService = waf_service.WafSystemConfigServiceApp
+	wafLogService          = waf_service.WafLogServiceApp
+	wafUpgradeNoticeSvc    = waf_service.WafUpgradeNoticeServiceApp
+)
+
 // syncLogFileWriterConfig 将最新的全局配置同步到 LogFileWriter 实例
 func applySpecialRuleGlobalPolicyFromConfig() {
 	var policy map[string]string

@@ -24,8 +24,7 @@ import (
 	"time"
 )
 
-// webCacheKeyVersion 是缓存键格式版本。
-// legacy pre-fix 缓存条目可能含 credentialed 响应且键格式相同，升级前缀让它们全部不可读。
+// webCacheKeyVersion 是缓存键格式版本前缀，用于与旧格式缓存键隔离。
 const webCacheKeyVersion = "v2-"
 
 // CacheBodyHash returns the POST/PUT cache-key body hash and records it in weblog.BodyHash once.
@@ -46,13 +45,118 @@ func CacheBodyHash(weblog *innerbean.WebLog) string {
 	return weblog.BodyHash
 }
 
-func webCacheKey(method, requestURI, bodyHash string) string {
+func webCacheKey(method, requestURI, bodyHash, encodingKey string) string {
 	requestMethod := strings.ToLower(method)
-	key := utils.Md5String(requestMethod + requestURI)
+	base := requestMethod + requestURI
 	if requestMethod == "post" || requestMethod == "put" {
-		key = utils.Md5String(requestMethod + requestURI + bodyHash)
+		base += bodyHash
 	}
-	return webCacheKeyVersion + key
+	if encodingKey != "" {
+		base += "|ae=" + encodingKey
+	}
+	return webCacheKeyVersion + utils.Md5String(base)
+}
+
+// normalizeAcceptEncoding 将客户端 Accept-Encoding 归一化为固定顺序的标准编码集合，
+// 避免请求头顺序/空白差异造成缓存键碎片化，同时跳过 q=0（明确拒绝）的编码。
+func normalizeAcceptEncoding(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	var hasBr, hasDeflate, hasGzip, hasZstd bool
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		parts := strings.Split(item, ";")
+		enc := strings.ToLower(strings.TrimSpace(parts[0]))
+		rejected := false
+		for _, param := range parts[1:] {
+			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(k), "q") {
+				continue
+			}
+			if q, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && q <= 0 {
+				rejected = true
+			}
+		}
+		if rejected {
+			continue
+		}
+		switch enc {
+		case "br":
+			hasBr = true
+		case "deflate":
+			hasDeflate = true
+		case "gzip", "x-gzip":
+			hasGzip = true
+		case "zstd":
+			hasZstd = true
+		}
+	}
+	var out []string
+	if hasBr {
+		out = append(out, "br")
+	}
+	if hasDeflate {
+		out = append(out, "deflate")
+	}
+	if hasGzip {
+		out = append(out, "gzip")
+	}
+	if hasZstd {
+		out = append(out, "zstd")
+	}
+	return strings.Join(out, ",")
+}
+
+// clientAcceptEncodingKey 提取客户端原始 Accept-Encoding 的归一化键。
+// 优先从进入 WAF 时的 weblog.HEADER 快照读取，避免 http.Transport 改写影响 Load/Store 一致性。
+func clientAcceptEncodingKey(r *http.Request, weblog *innerbean.WebLog) string {
+	if weblog != nil && weblog.HEADER != "" {
+		var vals []string
+		for _, line := range strings.Split(weblog.HEADER, "\r\n") {
+			key, value, ok := strings.Cut(line, ":")
+			if !ok {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(key), "accept-encoding") && strings.TrimSpace(value) != "" {
+				vals = append(vals, strings.TrimSpace(value))
+			}
+		}
+		if len(vals) > 0 {
+			return normalizeAcceptEncoding(strings.Join(vals, ", "))
+		}
+	}
+	if r != nil && r.Header != nil {
+		if vals := r.Header.Values("Accept-Encoding"); len(vals) > 0 {
+			return normalizeAcceptEncoding(strings.Join(vals, ", "))
+		}
+	}
+	return ""
+}
+
+// varyDisallowsCache 判断响应的 Vary 头是否包含缓存键未覆盖的维度。
+// 仅含 Accept-Encoding 时允许缓存（缓存键已按归一化编码隔离）；含 * 或其他请求头时拒绝共享缓存。
+func varyDisallowsCache(h http.Header) bool {
+	for k, vals := range h {
+		if !strings.EqualFold(strings.TrimSpace(k), "vary") {
+			continue
+		}
+		for _, v := range vals {
+			for _, part := range strings.Split(v, ",") {
+				token := strings.ToLower(strings.TrimSpace(part))
+				if token == "" {
+					continue
+				}
+				if token != "accept-encoding" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func hasNonEmptyHeader(h http.Header, lowerNames ...string) bool {
@@ -176,8 +280,8 @@ func responseDisallowsCache(h http.Header) bool {
 			}
 		}
 	}
-	// 缓存键不包含请求头，任何非空 Vary 都可能在客户端间区分响应（如自定义鉴权头或 Accept-Encoding）。
-	if hasNonEmptyHeader(h, "vary") {
+	// 缓存键已按归一化 Accept-Encoding 隔离，仅含 Vary: Accept-Encoding 允许缓存；其他 Vary 头仍拒绝共享缓存。
+	if varyDisallowsCache(h) {
 		return true
 	}
 	if hasNonEmptyHeader(h, "content-range") {
@@ -204,7 +308,8 @@ func LoadWebDataFormCache(w http.ResponseWriter, r *http.Request, hostSafe *wafe
 
 	zlog.Debug(fmt.Sprintf("缓存键组成部分 (加载) - 方法: %s, URI: %s", requestMethod, requestURI))
 
-	key := webCacheKey(r.Method, requestURI, bodyHashKey)
+	encodingKey := clientAcceptEncodingKey(r, weblog)
+	key := webCacheKey(r.Method, requestURI, bodyHashKey, encodingKey)
 	if requestMethod == "post" || requestMethod == "put" {
 		zlog.Debug(fmt.Sprintf("缓存键组成部分 (加载) - BodyHash: %s (用于POST/PUT请求)", bodyHashKey))
 	}
@@ -295,7 +400,8 @@ func StoreWebDataCache(resp *http.Response, hostSafe *wafenginmodel.HostSafe, ca
 	requestURI := resp.Request.RequestURI
 	bodyHash := CacheBodyHash(weblog)
 	zlog.Debug(fmt.Sprintf("缓存键组成部分 - 方法: %s, URI: %s", requestMethod, requestURI))
-	key := webCacheKey(resp.Request.Method, requestURI, bodyHash)
+	encodingKey := clientAcceptEncodingKey(resp.Request, weblog)
+	key := webCacheKey(resp.Request.Method, requestURI, bodyHash, encodingKey)
 	if requestMethod == "post" || requestMethod == "put" {
 		zlog.Debug(fmt.Sprintf("缓存键组成部分 - BodyHash: %s (用于POST/PUT请求)", bodyHash))
 	}

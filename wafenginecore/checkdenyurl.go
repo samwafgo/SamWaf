@@ -7,7 +7,6 @@ import (
 	"SamWaf/model/wafenginmodel"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 /*
@@ -23,19 +22,13 @@ func (waf *WafEngine) CheckDenyURL(r *http.Request, weblogbean *innerbean.WebLog
 		Content:         "",
 	}
 
-	// 将请求URL转为小写，用于不区分大小写的比较
-	lowerURL := strings.ToLower(weblogbean.URL)
+	// 原始请求目标与规范化后的路径都参与比对（不区分大小写），规则含 ? 时路径候选带上查询串
+	cand := buildURLMatchCandidates(r, weblogbean.URL)
 
 	//url黑名单策略-(局部)
 	if hostTarget.UrlBlockLists != nil {
 		for i := 0; i < len(hostTarget.UrlBlockLists); i++ {
-			// 将规则URL也转为小写
-			lowerRuleURL := strings.ToLower(hostTarget.UrlBlockLists[i].Url)
-
-			if (hostTarget.UrlBlockLists[i].CompareType == "等于" && lowerRuleURL == lowerURL) ||
-				(hostTarget.UrlBlockLists[i].CompareType == "前缀匹配" && strings.HasPrefix(lowerURL, lowerRuleURL)) ||
-				(hostTarget.UrlBlockLists[i].CompareType == "后缀匹配" && strings.HasSuffix(lowerURL, lowerRuleURL)) ||
-				(hostTarget.UrlBlockLists[i].CompareType == "包含匹配" && strings.Contains(lowerURL, lowerRuleURL)) {
+			if cand.denyHit(hostTarget.UrlBlockLists[i].CompareType, hostTarget.UrlBlockLists[i].Url) {
 				weblogbean.RISK_LEVEL = 1
 				result.IsBlock = true
 				result.Title = "URL黑名单"
@@ -50,13 +43,7 @@ func (waf *WafEngine) CheckDenyURL(r *http.Request, weblogbean *innerbean.WebLog
 	globalHost := waf.rt().HostTarget[global.GWAF_GLOBAL_HOST_NAME]
 	if globalHost != nil && globalHost.Host.GUARD_STATUS == 1 && globalHost.UrlBlockLists != nil {
 		for i := 0; i < len(globalHost.UrlBlockLists); i++ {
-			// 将全局规则URL也转为小写
-			lowerGlobalRuleURL := strings.ToLower(globalHost.UrlBlockLists[i].Url)
-
-			if (globalHost.UrlBlockLists[i].CompareType == "等于" && lowerGlobalRuleURL == lowerURL) ||
-				(globalHost.UrlBlockLists[i].CompareType == "前缀匹配" && strings.HasPrefix(lowerURL, lowerGlobalRuleURL)) ||
-				(globalHost.UrlBlockLists[i].CompareType == "后缀匹配" && strings.HasSuffix(lowerURL, lowerGlobalRuleURL)) ||
-				(globalHost.UrlBlockLists[i].CompareType == "包含匹配" && strings.Contains(lowerURL, lowerGlobalRuleURL)) {
+			if cand.denyHit(globalHost.UrlBlockLists[i].CompareType, globalHost.UrlBlockLists[i].Url) {
 				weblogbean.RISK_LEVEL = 1
 				result.IsBlock = true
 				result.Title = "【全局】URL黑名单"

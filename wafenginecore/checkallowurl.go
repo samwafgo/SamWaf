@@ -7,7 +7,6 @@ import (
 	"SamWaf/model/wafenginmodel"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 /*
@@ -23,19 +22,13 @@ func (waf *WafEngine) CheckAllowURL(r *http.Request, weblogbean *innerbean.WebLo
 		Content:         "",
 	}
 
-	// 将请求URL转为小写，用于不区分大小写的比较
-	lowerURL := strings.ToLower(weblogbean.URL)
+	// 按规范化后的路径比对（不区分大小写），规则含 ? 时才比对查询串
+	cand := buildURLMatchCandidates(r, weblogbean.URL)
 
 	//url白名单策略（局部）
 	if hostTarget.UrlWhiteLists != nil {
 		for i := 0; i < len(hostTarget.UrlWhiteLists); i++ {
-			// 将规则URL也转为小写
-			lowerRuleURL := strings.ToLower(hostTarget.UrlWhiteLists[i].Url)
-
-			if (hostTarget.UrlWhiteLists[i].CompareType == "等于" && lowerRuleURL == lowerURL) ||
-				(hostTarget.UrlWhiteLists[i].CompareType == "前缀匹配" && strings.HasPrefix(lowerURL, lowerRuleURL)) ||
-				(hostTarget.UrlWhiteLists[i].CompareType == "后缀匹配" && strings.HasSuffix(lowerURL, lowerRuleURL)) ||
-				(hostTarget.UrlWhiteLists[i].CompareType == "包含匹配" && strings.Contains(lowerURL, lowerRuleURL)) {
+			if cand.allowHit(hostTarget.UrlWhiteLists[i].CompareType, hostTarget.UrlWhiteLists[i].Url) {
 				result.JumpGuardResult = true
 				break
 			}
@@ -47,13 +40,7 @@ func (waf *WafEngine) CheckAllowURL(r *http.Request, weblogbean *innerbean.WebLo
 	globalHost := waf.rt().HostTarget[global.GWAF_GLOBAL_HOST_NAME]
 	if globalHost != nil && globalHost.Host.GUARD_STATUS == 1 && globalHost.UrlWhiteLists != nil {
 		for i := 0; i < len(globalHost.UrlWhiteLists); i++ {
-			// 将全局规则URL也转为小写
-			lowerGlobalRuleURL := strings.ToLower(globalHost.UrlWhiteLists[i].Url)
-
-			if (globalHost.UrlWhiteLists[i].CompareType == "等于" && lowerGlobalRuleURL == lowerURL) ||
-				(globalHost.UrlWhiteLists[i].CompareType == "前缀匹配" && strings.HasPrefix(lowerURL, lowerGlobalRuleURL)) ||
-				(globalHost.UrlWhiteLists[i].CompareType == "后缀匹配" && strings.HasSuffix(lowerURL, lowerGlobalRuleURL)) ||
-				(globalHost.UrlWhiteLists[i].CompareType == "包含匹配" && strings.Contains(lowerURL, lowerGlobalRuleURL)) {
+			if cand.allowHit(globalHost.UrlWhiteLists[i].CompareType, globalHost.UrlWhiteLists[i].Url) {
 				result.JumpGuardResult = true
 				break
 			}

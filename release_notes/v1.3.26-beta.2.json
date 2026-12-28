@@ -1,0 +1,124 @@
+{
+  "version": "v1.3.26-beta.2",
+  "include_upgrade_notes": false,
+  "summary": {
+    "zh": "本次测试版新增 gRPC 双向流透传、实时异常事件监控（Live Incident）、搜索引擎爬虫库、原生规则 RE2 正则与 OWASP 扩展可视化管理、地域防护独立内网 IP 策略，并重点优化了加密 SQLite 并发与大 IP 组写入性能，同时加固 Web 缓存隔离、URL 黑白名单路径归一化匹配与删站事务一致性。",
+    "en": "This beta release adds gRPC bidirectional streaming passthrough, Live Incident monitoring, a signed Search Engine Bot Pack, Go RE2 regex matching for native rules with Web UI management for OWASP custom extensions, and an independent private-IP policy for region protection, while improving encrypted SQLite concurrency and large IP group rebuild performance, and hardening Web cache isolation, normalized URL allow/block matching, and transactional host deletion."
+  },
+  "highlights": [
+    {
+      "zh": "新增 gRPC 双向流代理与透传支持（支持明文 h2c 与 TLS HTTP/2 回源）",
+      "en": "Added gRPC bidirectional streaming passthrough (h2c and TLS HTTP/2 upstreams)"
+    },
+    {
+      "zh": "新增「搜索引擎爬虫库」，并与威胁情报误报排除联动防止误杀必应/谷歌等正规爬虫",
+      "en": "New Search Engine Bot Pack with automatic Threat IP exclusion to prevent false blocks on Bing/Google"
+    },
+    {
+      "zh": "原生防御规则新增 RE2 正则匹配，OWASP 新增自定义扩展文件可视化管理",
+      "en": "Native defense rules now support Go RE2 regex matching, plus Web UI management for OWASP custom extensions"
+    },
+    {
+      "zh": "URL 白名单与黑名单改为按解码后的路径匹配，规则含 ? 时才比对查询串",
+      "en": "URL allow and block lists now match the decoded path; the query string is compared only when the rule contains ?"
+    },
+    {
+      "zh": "Web 缓存隔离策略收紧并支持按 Accept-Encoding 分键，删站清理升级为事务原子执行",
+      "en": "Stricter Web cache isolation with Accept-Encoding keying, plus atomic transactional host deletion"
+    },
+    {
+      "zh": "OWASP 大文件上传默认改为前 1 MB 截断检测，并优化扫描工具短指纹防误报",
+      "en": "OWASP large uploads now default to 1 MB prefix inspection, with scan-tool false-positive hardening"
+    },
+    {
+      "zh": "「数据保留策略」升级双 Tab 统一管理日志库与统计库，并修复同月短保留期分片撞号",
+      "en": "Unified Data Retention console for Log & Stats DBs, plus same-month shard sequence collision fix"
+    },
+    {
+      "zh": "优化加密 SQLite 并发性能、定时轻量 WAL 回收与管理端查询取消联动",
+      "en": "Improved encrypted SQLite concurrency, periodic lightweight WAL checkpointing, and admin query cancellation"
+    }
+  ],
+  "features": [
+    {
+      "zh": "**gRPC 双向流透传**：网站与路径路由新增 gRPC 双向流代理透传，支持明文 h2c 与 TLS HTTP/2 回源及 gRPC 健康检查",
+      "en": "**gRPC Bidirectional Streaming Passthrough**: Added gRPC bidirectional streaming proxy support for sites and path rules with both cleartext h2c and TLS HTTP/2 upstreams plus gRPC health checks",
+      "pr": 1146
+    },
+    {
+      "zh": "**实时异常事件监控（Live Incident）**：新增站点实时异常事件检测、策略配置与告警通知联动",
+      "en": "**Live Incident Monitoring**: Added real-time site anomaly incident detection, configurable policies, and notification alerting",
+      "pr": 1158
+    },
+    {
+      "zh": "**搜索引擎爬虫库**：新增支持签名在线更新的搜索引擎爬虫库，并与威胁情报自动豁免联动，避免误拦正规搜索引擎爬虫",
+      "en": "**Search Engine Bot Pack**: Added a signed online-updatable Search Engine Bot Pack integrated with Threat IP automatic exclusions to avoid blocking verified crawlers"
+    },
+    {
+      "zh": "**原生规则 RE2 正则与 OWASP 扩展管理**：自定义规则新增 Go RE2 正则匹配；OWASP 模块新增自定义扩展文件的管理端可视化编辑",
+      "en": "**Native Rule RE2 Regex & OWASP Extensions UI**: Added Go RE2 regex matching for custom rules and Web UI management for OWASP custom extension files",
+      "issues": [1161]
+    },
+    {
+      "zh": "**地域防护独立内网 IP 策略**：地域防护新增独立的内网 IP 处理策略，内网访问与公网地域规则解耦配置",
+      "en": "**Independent Private-IP Policy for Region Protection**: Added a dedicated private-IP policy in region protection, decoupled from public geo rules",
+      "issues": [1159]
+    },
+    {
+      "zh": "**一键修改多面板目录适配**：支持标准 Nginx、宝塔与小皮面板虚拟主机目录识别，提示文案面板中性化",
+      "en": "**Multi-Panel Nginx Vhost Support**: Added standard Nginx, Baota, and Xiao Pi Panel vhost directory presets with panel-neutral guidance",
+      "pr": 1150
+    },
+    {
+      "zh": "**国际化与规则地域匹配增强**：统一 `X-Lang` 语言头、新增 `MF.COUNTRY_CODE` 地域代码匹配函数，并支持 YAML 多语言映射",
+      "en": "**i18n & Geo Matcher Enhancements**: Standardized the `X-Lang` header, added `MF.COUNTRY_CODE` geo matchers, and added YAML i18n map support"
+    }
+  ],
+  "fixes": [
+    {
+      "zh": "**URL 黑白名单路径归一化匹配**：URL 白名单与黑名单统一按解码并归一化后的请求路径匹配，仅当规则包含 `?` 时才比对查询串",
+      "en": "**Normalized URL Allow/Block Matching**: URL allowlists and blocklists now match against the decoded and normalized request path, comparing query strings only when the rule includes `?`",
+      "pr": 1181
+    },
+    {
+      "zh": "**Web 缓存策略加固与按编码分键**：收紧带认证/Vary/Range/分段响应与非正 TTL 的缓存条件，POST 缓存键使用完整请求体哈希，并支持按 `Accept-Encoding` 分键缓存",
+      "en": "**Web Cache Hardening & Accept-Encoding Keying**: Hardened caching for authenticated, `Vary`, `Range`, partial, and non-positive TTL responses, computed POST cache keys from the complete request body, and added `Accept-Encoding` cache keying",
+      "pr": 1175
+    },
+    {
+      "zh": "**删站原子事务与唯一性校验**：网站删除及相关配置级联清理改为单事务原子执行，并加强站点编辑唯一性校验",
+      "en": "**Transactional Host Deletion & Uniqueness**: Made host deletion and cascading cleanup atomic within a single database transaction and enforced uniqueness checks on host edits",
+      "pr": 1180
+    },
+    {
+      "zh": "**OWASP 大上传、扫描指纹与请求体检测**：OWASP 请求体默认前 1 MB 截断检测，加固扫描工具短指纹匹配防误报，提前拒绝畸形请求体并扩充 RCE 命令检测模式",
+      "en": "**OWASP Upload Inspection & Detector Hardening**: Defaulted OWASP body inspection to a 1 MB prefix, hardened scan-tool header matching against false positives, rejected malformed request bodies early, and expanded RCE command patterns"
+    },
+    {
+      "zh": "**日志分片与数据保留修复**：修复同月短保留期日志分片序号冲突，新增日志保留状态查询与清理接口",
+      "en": "**Log Sharding & Retention Fixes**: Prevented same-month log shard sequence collisions and added log retention status and cleanup APIs"
+    },
+    {
+      "zh": "**兼容性、编码与脱敏修复**：升级 `gopsutil` 至 `v4.26.11` 修复 Apple M6 启动崩溃；邮件主题与发件人显示名采用 RFC 2047 UTF-8 编码修复中文乱码；ip2region 下载/上传/重载自动对齐开源格式；499 异常转储与落库报文补充敏感凭据脱敏",
+      "en": "**Platform, Encoding & Secret Masking Fixes**: Upgraded `gopsutil` to `v4.26.11` to fix Apple M6 startup SIGSEGV; applied RFC 2047 UTF-8 encoding to email Subject and From display names; auto-aligned ip2region open-source format on download/upload/reload; masked secrets in 499 dumps and persisted bodies",
+      "pr": 1156
+    }
+  ],
+  "improvements": [
+    {
+      "zh": "**大 IP 组流式重建与高频写入合并**：IP 组匹配器改为流式重建并对高频写入做合并防抖，显著降低大规模 IP 组更新时的内存与锁开销",
+      "en": "**Streaming IP Group Rebuild & Write Coalescing**: Switched IP-only matcher rebuilds to streaming and coalesced high-frequency writes to reduce memory and lock overhead on large IP groups",
+      "pr": 1182
+    },
+    {
+      "zh": "**加密 SQLite 并发与自适应日志折叠**：优化加密 SQLite 并发与轻量 WAL 回收，支持管理端统计查询取消联动，并新增高负载下的自适应日志折叠建议",
+      "en": "**Encrypted SQLite Concurrency & Adaptive Folding**: Improved encrypted SQLite concurrency and periodic lightweight WAL checkpointing, wired admin query cancellation, and added adaptive log folding advice under load",
+      "pr": 1148
+    },
+    {
+      "zh": "**工具链升级与代码瘦身**：Go 工具链升级至 1.26，清理废弃代码包、无引用旧任务与静态资源，提升 CI 跨平台构建与单测稳定性",
+      "en": "**Go 1.26 Toolchain & Codebase Cleanup**: Upgraded Go toolchain to 1.26, removed dead packages, legacy tasks, and unused embedded assets, and improved clean-clone test stability",
+      "pr": 1178
+    }
+  ]
+}

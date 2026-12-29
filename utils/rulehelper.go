@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 
 	"github.com/hyperjumptech/grule-rule-engine/ast"
 	"github.com/hyperjumptech/grule-rule-engine/builder"
@@ -23,6 +24,11 @@ type RuleHelper struct {
 	// 规则动作表 key为规则名(含R前缀，与 ast.RuleEntry.RuleName 一致)
 	// 只在规则加载阶段写入，加载完成后只读；规则变更走 copy-on-write 整体换掉 RuleHelper，因此无需加锁
 	ruleActions map[string]RuleActionInfo
+	// grule 的 KnowledgeBase 含可变 WorkingMemory，并发复用会产生求值串值与竞态；
+	// kbPool 为在途请求按需提供独立克隆实例，cloneMu 仅在池未命中时保护蓝图克隆。
+	kbPool    *sync.Pool
+	cloneMu   sync.Mutex
+	ruleCount int
 }
 
 func (rulehelper *RuleHelper) InitRuleEngine() {
@@ -30,6 +36,59 @@ func (rulehelper *RuleHelper) InitRuleEngine() {
 	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.engine = engine.NewGruleEngine()
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
+	rulehelper.KnowledgeBase = nil
+	rulehelper.kbPool = nil
+	rulehelper.ruleCount = 0
+}
+
+// resetKnowledgePool 重建并发复用的 KnowledgeBase 池，并同步有效规则计数。
+func (rulehelper *RuleHelper) resetKnowledgePool(kb *ast.KnowledgeBase) {
+	rulehelper.KnowledgeBase = kb
+	count := 0
+	if kb != nil {
+		for _, entry := range kb.RuleEntries {
+			if entry != nil && !entry.Deleted {
+				count++
+			}
+		}
+	}
+	rulehelper.ruleCount = count
+	if kb == nil || count == 0 {
+		rulehelper.kbPool = nil
+		return
+	}
+
+	lib := rulehelper.knowledgeLibrary
+	pool := &sync.Pool{
+		New: func() interface{} {
+			rulehelper.cloneMu.Lock()
+			cloned, err := lib.NewKnowledgeBaseInstance("Region", "0.0.1")
+			rulehelper.cloneMu.Unlock()
+			if err != nil {
+				zlog.Error("RuleHelper 克隆规则实例失败", err)
+				return nil
+			}
+			return cloned
+		},
+	}
+	pool.Put(kb)
+	rulehelper.kbPool = pool
+}
+
+func (rulehelper *RuleHelper) acquireKnowledgeBase() (*ast.KnowledgeBase, *sync.Pool) {
+	pool := rulehelper.kbPool
+	if pool == nil {
+		return nil, nil
+	}
+	raw := pool.Get()
+	if raw == nil {
+		return nil, pool
+	}
+	kb, ok := raw.(*ast.KnowledgeBase)
+	if !ok || kb == nil {
+		return nil, pool
+	}
+	return kb, pool
 }
 
 // GetRuleAction 获取规则的动作，没有声明动作的规则默认为拦截
@@ -53,7 +112,8 @@ func (rulehelper *RuleHelper) mergeRuleActions(ruleContent string) {
 }
 
 func (rulehelper *RuleHelper) LoadRuleString(ruleContent string) error {
-
+	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
+	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
 	byteArr := pkg.NewBytesResource([]byte(ruleContent))
 	err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr)
@@ -61,11 +121,13 @@ func (rulehelper *RuleHelper) LoadRuleString(ruleContent string) error {
 		zlog.Error("LoadRule", err)
 	}
 	rulehelper.mergeRuleActions(ruleContent)
-	rulehelper.KnowledgeBase, err = rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
+	kb, err := rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
+	rulehelper.resetKnowledgePool(kb)
 	return err
 }
 func (rulehelper *RuleHelper) LoadRule(ruleconfig model.Rules) error {
-
+	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
+	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
 	byteArr := pkg.NewBytesResource([]byte(ruleconfig.RuleContent))
 	err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr)
@@ -73,7 +135,8 @@ func (rulehelper *RuleHelper) LoadRule(ruleconfig model.Rules) error {
 		zlog.Error("LoadRule", err)
 	}
 	rulehelper.mergeRuleActions(ruleconfig.RuleContent)
-	rulehelper.KnowledgeBase, err = rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
+	kb, err := rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
+	rulehelper.resetKnowledgePool(kb)
 	return err
 }
 
@@ -85,12 +148,9 @@ func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error
 			zlog.Error("LoadRules error ", e)
 		}
 	}()
-	//清除之前的规则
-	for _, value := range rulehelper.knowledgeLibrary.Library {
-		for ruleKey, _ := range value.RuleEntries {
-			rulehelper.knowledgeLibrary.RemoveRuleEntry(ruleKey, value.Name, value.Version)
-		}
-	}
+	// 重建规则库，避免重复加载残留 Deleted 规则项
+	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
+	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
 
 	//先建一个空的资源，保证即使一条规则都没有(或全部编译失败)，KnowledgeBase 依然存在
@@ -118,22 +178,33 @@ func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error
 	if err != nil {
 		zlog.Error("LoadRules", err)
 	}
-	rulehelper.KnowledgeBase = knowledgeBase
+	rulehelper.resetKnowledgePool(knowledgeBase)
 
 	return rulestr, err
 }
 func (rulehelper *RuleHelper) Exec(key string, ruleinfo *innerbean.WAF_REQUEST_FULL) error {
+	if rulehelper.KnowledgeBase == nil {
+		return errors.New("没有规则数据")
+	}
+	if rulehelper.ruleCount == 0 {
+		return nil
+	}
+	kb, pool := rulehelper.acquireKnowledgeBase()
+	if kb == nil {
+		return errors.New("没有规则数据")
+	}
 	dataCtx := ast.NewDataContext()
 	dataCtx.Add(key, ruleinfo)
 	dataCtx.Add("RF", innerbean.NewRuleFunc()) // 注册规则函数助手
-	err := rulehelper.engine.Execute(dataCtx, rulehelper.KnowledgeBase)
+	err := rulehelper.engine.Execute(dataCtx, kb)
 	if err != nil {
 		zlog.Error("Exec", err)
 	}
+	pool.Put(kb)
 	return err
 }
 
-func (rulehelper *RuleHelper) Match(key string, ruleinfo *innerbean.WebLog) ([]*ast.RuleEntry, error) {
+func (rulehelper *RuleHelper) Match(key string, ruleinfo *innerbean.WebLog) (matches []*ast.RuleEntry, err error) {
 
 	defer func() {
 		e := recover()
@@ -141,13 +212,35 @@ func (rulehelper *RuleHelper) Match(key string, ruleinfo *innerbean.WebLog) ([]*
 			zlog.Warn("RuleMatch", e)
 		}
 	}()
-	dataCtx := ast.NewDataContext()
-	dataCtx.Add(key, ruleinfo)
-	dataCtx.Add("RF", innerbean.NewRuleFunc()) // 注册规则函数助手
 	if rulehelper.KnowledgeBase == nil {
 		return nil, errors.New("没有规则数据")
 	}
-	return rulehelper.engine.FetchMatchingRules(dataCtx, rulehelper.KnowledgeBase)
+	if rulehelper.ruleCount == 0 {
+		return nil, nil
+	}
+	kb, pool := rulehelper.acquireKnowledgeBase()
+	if kb == nil {
+		return nil, errors.New("没有规则数据")
+	}
+
+	dataCtx := ast.NewDataContext()
+	dataCtx.Add(key, ruleinfo)
+	dataCtx.Add("RF", innerbean.NewRuleFunc()) // 注册规则函数助手
+	rawMatches, matchErr := rulehelper.engine.FetchMatchingRules(dataCtx, kb)
+	if len(rawMatches) > 0 {
+		// 拷贝只读元数据后立即归还 kb，避免调用方持有指向池内 KnowledgeBase 的引用
+		matches = make([]*ast.RuleEntry, len(rawMatches))
+		for i, entry := range rawMatches {
+			matches[i] = &ast.RuleEntry{
+				RuleName:        entry.RuleName,
+				RuleDescription: entry.RuleDescription,
+				Salience:        entry.Salience,
+				GrlText:         entry.GrlText,
+			}
+		}
+	}
+	pool.Put(kb)
+	return matches, matchErr
 }
 func (rulehelper *RuleHelper) CheckRuleAvailable(ruleText string) error {
 	myFact := &innerbean.WebLog{

@@ -12,6 +12,26 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_health_probe_no_redirect
+    version: v1.3.26-beta.3
+    kind: notice
+    level: normal
+    page: /waf/host
+    doc: https://doc.samwaf.com/guide/Host.html
+    apply:
+      type: navigate
+    zh:
+      title: 源站健康检测不再自动跟随重定向，直接按首跳状态码判定
+      detail: >-
+        源站健康检测（定时探测与编辑页手动测试）已改为不自动跟随 3xx 重定向，直接以源站首跳响应状态码与「预期状态码」比对，修复源站返回 HTTP→HTTPS 跨协议重定向（如登录/OAuth 跳转）时报错 `http: server gave HTTP response to HTTPS client` 的问题。
+        如存量站点的健康检测路径会返回 301/302 并依赖跳转后页面返回 200，请在站点健康检测配置中将 `301`/`302` 加入「预期状态码」，或将「检测路径」改为不跳转的健康检查接口。
+      revert: 如需恢复原判活行为，无需降级，直接在对应站点健康检测中补充 `301,302` 到预期状态码或调整检测路径即可。
+    en:
+      title: Backend health checks no longer follow redirects and evaluate the initial status code directly
+      detail: >-
+        Backend health probes (scheduled checks and manual tests in the host editor) now stop at the first response instead of following 3xx redirects, fixing `http: server gave HTTP response to HTTPS client` errors when an HTTP backend redirects to an HTTPS URL (such as OAuth/login redirects).
+        If an existing site's check path returns 301/302 and previously relied on following the redirect to a 200 page, add `301`/`302` to Expected Status Codes or point Check Path to a non-redirecting health endpoint.
+      revert: No downgrade needed; add `301,302` to Expected Status Codes or update the site's Check Path.
   - id: v1_3_26_webcache_isolation_and_host_del_tx
     version: v1.3.26-beta.2
     kind: notice

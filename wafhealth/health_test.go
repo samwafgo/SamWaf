@@ -205,38 +205,83 @@ func TestHealthProbeTLS(t *testing.T) {
 	}
 }
 
-func TestHealthProbeRedirectFixedDial(t *testing.T) {
-	seen := make(chan string, 2)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen <- r.Host + r.RequestURI
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, "http://redirect.example:54322/final?x=1", http.StatusFound)
-			return
+func TestHealthProbeDoesNotFollowRedirect(t *testing.T) {
+	t.Run("cross-scheme external redirect", func(t *testing.T) {
+		var hits atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			http.Redirect(w, r, "https://oauth.example.com/authorize?client_id=test", http.StatusFound)
+		}))
+		defer server.Close()
+		host := serverHost(t, server)
+		host.Remote_host = "http://exam.xxxx.com"
+
+		config := probeConfig()
+		config.ExpectedCodes = "200,"
+		got := Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
+		if got.Outcome != Failed || got.StatusCode != http.StatusFound || !strings.Contains(got.ErrorReason, "302") {
+			t.Fatalf("unexpected result for expected 200: %+v", got)
 		}
-		w.WriteHeader(201)
-	}))
-	defer server.Close()
-	host := serverHost(t, server)
-	host.Remote_host = "http://initial.example"
-	config := probeConfig()
-	config.ExpectedCodes = "201"
-	got := Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
-	if got.Outcome != Passed || got.StatusCode != 201 {
-		t.Fatalf("redirect: %+v", got)
-	}
-	if first := <-seen; first != "initial.example:"+strconv.Itoa(host.Remote_port)+"/" {
-		t.Fatalf("first request %q", first)
-	}
-	if second := <-seen; second != "redirect.example:54322/final?x=1" {
-		t.Fatalf("redirect request %q", second)
-	}
-	config.ExpectedCodes = "302"
-	got = Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
-	if got.Outcome != Failed || got.StatusCode != 201 || !strings.Contains(got.ErrorReason, "201") {
-		t.Fatalf("final status: %+v", got)
-	}
-	<-seen
-	<-seen
+		if strings.Contains(got.ErrorReason, "HTTPS client") {
+			t.Fatalf("should not follow cross-scheme redirect: %+v", got)
+		}
+
+		config.ExpectedCodes = "200,302"
+		got = Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
+		if got.Outcome != Passed || got.StatusCode != http.StatusFound {
+			t.Fatalf("expected 302 to pass when listed: %+v", got)
+		}
+
+		config.ExpectedCodes = ""
+		got = Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
+		if got.Outcome != Passed || got.StatusCode != http.StatusFound {
+			t.Fatalf("expected 302 to pass with default codes: %+v", got)
+		}
+
+		if hits.Load() != 3 {
+			t.Fatalf("expected 3 single-hop requests, got %d", hits.Load())
+		}
+	})
+
+	t.Run("same-scheme redirect", func(t *testing.T) {
+		seen := make(chan string, 4)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seen <- r.Host + r.RequestURI
+			if r.URL.Path == "/" {
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+		host := serverHost(t, server)
+		host.Remote_host = "http://initial.example"
+
+		config := probeConfig()
+		config.ExpectedCodes = "302"
+		got := Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
+		if got.Outcome != Passed || got.StatusCode != http.StatusFound {
+			t.Fatalf("expected 302 to pass directly: %+v", got)
+		}
+
+		config.ExpectedCodes = "200"
+		got = Probe(context.Background(), host, host.Remote_ip, host.Remote_port, config, "single", false)
+		if got.Outcome != Failed || got.StatusCode != http.StatusFound || !strings.Contains(got.ErrorReason, "302") {
+			t.Fatalf("expected 302 mismatch when only 200 allowed: %+v", got)
+		}
+
+		close(seen)
+		count := 0
+		for reqTarget := range seen {
+			count++
+			if reqTarget != "initial.example:"+strconv.Itoa(host.Remote_port)+"/" {
+				t.Fatalf("unexpected redirected request %q", reqTarget)
+			}
+		}
+		if count != 2 {
+			t.Fatalf("expected 2 requests without redirect follow, got %d", count)
+		}
+	})
 }
 
 func TestHealthProbeSkippedAndFailures(t *testing.T) {

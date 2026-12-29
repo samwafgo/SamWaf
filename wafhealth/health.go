@@ -160,7 +160,12 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 	result.Method = req.Method
 	result.RequestHost = req.Host
 	start := time.Now()
-	resp, err := (&http.Client{Transport: transport}).Do(req)
+	resp, err := (&http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}).Do(req)
 	result.ElapsedMS = time.Since(start).Milliseconds()
 	result.Outcome = Failed
 	if err != nil {

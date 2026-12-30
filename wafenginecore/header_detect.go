@@ -30,6 +30,8 @@ func init() {
 		"priority", "purpose", "x-purpose", "save-data", "device-memory",
 		"downlink", "ect", "rtt", "viewport-width", "width", "content-md5",
 		"max-forwards", "from", "warning", "cookie2", "x-csrf-token", "x-xsrf-token",
+		// RFC 9421 (HTTP Message Signatures / Web Bot Auth) 标准验签头
+		"signature", "signature-input", "signature-agent",
 	} {
 		headerDetectSkip[h] = struct{}{}
 	}

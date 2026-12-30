@@ -340,3 +340,24 @@ func TestExtractPayloadMasksEscapedFormFieldNames(t *testing.T) {
 		t.Fatalf("普通表单字段不应丢失: %q", p.BODY)
 	}
 }
+
+func TestMaskPersistedHeaderLines_RFC9421MetadataPreserved(t *testing.T) {
+	raw := "Signature-Agent: \"https://crawler.exa.ai\"\r\n" +
+		"Signature-Input: sig1=(\"@authority\" \"signature-agent\");created=1735021027;tag=\"web-bot-auth\"\r\n" +
+		"Signature: sig1=:dGVzdHNpZ25hdHVyZQ==:\r\n" +
+		"X-Hub-Signature-256: sha256=deadbeef\r\n"
+
+	got := maskPersistedHeaderLines(raw, false)
+	if !strings.Contains(got, `Signature-Agent: "https://crawler.exa.ai"`) {
+		t.Fatalf("Signature-Agent 应保留原值: %q", got)
+	}
+	if !strings.Contains(got, `Signature-Input: sig1=("@authority" "signature-agent");created=1735021027;tag="web-bot-auth"`) {
+		t.Fatalf("Signature-Input 应保留原值: %q", got)
+	}
+	if strings.Contains(got, "dGVzdHNpZ25hdHVyZQ==") || !strings.Contains(got, "Signature: [MASKED]") {
+		t.Fatalf("Signature 签名值本身仍应脱敏: %q", got)
+	}
+	if strings.Contains(got, "deadbeef") || !strings.Contains(got, "X-Hub-Signature-256: [MASKED]") {
+		t.Fatalf("自定义签名头仍应脱敏: %q", got)
+	}
+}

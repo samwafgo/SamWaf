@@ -78,12 +78,20 @@ func ComputeAllowFieldEligible(m *MatchDetail) bool {
 	return true
 }
 
+var nonSensitiveStandardHeaders = map[string]struct{}{
+	"signature-agent": {},
+	"signature-input": {},
+}
+
 // IsSensitiveFieldName 判断字段名是否属于敏感凭据类字段。
 func IsSensitiveFieldName(field string) bool {
 	if field == "" {
 		return false
 	}
-	low := strings.ToLower(field)
+	low := strings.ToLower(strings.TrimSpace(field))
+	if _, ok := nonSensitiveStandardHeaders[low]; ok {
+		return false
+	}
 	for _, kw := range sensitiveFieldSubstrings {
 		if strings.Contains(low, kw) {
 			return true

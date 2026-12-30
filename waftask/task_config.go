@@ -273,6 +273,13 @@ func setConfigIntValue(name string, value int64, change int) {
 			})
 		}
 		break
+	case "ws_guard_notice_enable":
+		if value != 0 {
+			value = 1
+		}
+		global.GCONFIG_WS_GUARD_NOTICE_ENABLE = value
+		global.SetWSGuardNoticeEnable(value)
+		break
 	case "ip_tag_db":
 		if value != 0 {
 			value = 1
@@ -433,6 +440,10 @@ func setConfigStringValue(name string, value string, change int) {
 		global.GCONFIG_EXCLUDE_IP_LOG = value
 		// 同步编译全局排除快照，保存即生效，无需重启
 		wafenginecore.SetGlobalIPLogExclude(value)
+		break
+	case "ws_guard_notice_exclude_rules":
+		global.GCONFIG_WS_GUARD_NOTICE_EXCLUDE_RULES = value
+		global.SetWSGuardNoticeExcludeRules(value)
 		break
 	case "gwaf_proxy_header":
 		global.GCONFIG_RECORD_PROXY_HEADER = value
@@ -926,6 +937,8 @@ func TaskLoadSetting(initLoad bool) {
 	updateConfigIntItem(initLoad, "system", "enable_proxy_protocol", global.GCONFIG_ENABLE_PROXY_PROTOCOL, "是否启用Proxy Protocol（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
 	updateConfigIntItem(initLoad, "system", "enable_system_stats_push", global.GCONFIG_ENABLE_SYSTEM_STATS_PUSH, "是否启用系统统计数据推送（1启用 0禁用）", "options", "0|禁用,1|启用", configMap)
 	updateConfigIntItem(initLoad, "system", "live_incident_dock_enable", global.GCONFIG_LIVE_INCIDENT_DOCK_ENABLE, "是否在管理端右侧边缘常驻显示「实时动态」悬浮入口（1显示 0关闭，默认显示；关闭后仍可通过仪表盘左侧菜单访问历史归档与策略）", "options", "0|关闭,1|显示", configMap)
+	updateConfigIntItem(initLoad, "system", "ws_guard_notice_enable", global.GCONFIG_WS_GUARD_NOTICE_ENABLE, "是否向管理端顶部小铃铛推送防护类通知（命中保护规则/攻击告警/IP封禁；1开启 0关闭，默认开启）。关闭后仅不弹顶部红点提醒，不影响WAF正常拦截、攻击日志、实时动态及外部告警渠道；系统/运维类消息仍照常提醒", "options", "0|关闭,1|开启", configMap)
+	updateConfigStringItem(initLoad, "system", "ws_guard_notice_exclude_rules", global.GCONFIG_WS_GUARD_NOTICE_EXCLUDE_RULES, "管理端小铃铛防护通知排除规则（逗号或换行分隔，不区分大小写，支持关键字匹配，如 IP黑名单,URL黑名单,CC）。命中后仅不推送到顶部小铃铛，不影响WAF拦截与攻击日志", "string", "", configMap)
 
 	// 指纹认证相关配置
 	updateConfigIntItem(initLoad, "system", "allow_container_selfupdate", global.GCONFIG_ALLOW_CONTAINER_SELFUPDATE, "容器(Docker等)环境是否允许应用内升级（0拦截 1允许，默认拦截）。容器里的程序文件在镜像可写层，应用内升级只在本次容器生命周期有效，容器重建后会回退成镜像自带的旧版本，而数据库已被新版本迁移且无法回退，会造成\"旧程序+新库\"的不一致。容器环境请改用更新镜像的方式升级；确实把程序文件挂到卷里的用户可置1自行放行", "options", "0|拦截,1|允许", configMap)

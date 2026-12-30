@@ -14,6 +14,10 @@ type Result struct {
 	*/
 	IsBlock bool
 	/**
+	强制 444 断连：拦截时直接关闭底层连接，不返回响应内容（不支持 Hijack 时降级为 403）
+	*/
+	ForceDrop bool
+	/**
 	检测名称
 	*/
 	Title string

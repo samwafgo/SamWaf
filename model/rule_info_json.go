@@ -21,7 +21,7 @@ func IfCompare(condition bool, trueVal, falseVal interface{}) interface{} {
 type RuleInfo struct {
 	IsManualRule     string             `json:"is_manual_rule"`
 	RuleContent      string             `json:"rule_content"`      //规则内容
-	RuleAction       string             `json:"rule_action"`       //命中之后的动作 deny(拦截,默认) allow(放行) log(仅记录)
+	RuleAction       string             `json:"rule_action"`       //命中之后的动作 deny(拦截,默认) drop(直接断连444) allow(放行) log(仅记录)
 	RuleActionSkips  []string           `json:"rule_action_skips"` //放行时要跳过的检测模块 如 ["CC","AI"]，["ALL"]表示全部
 	RuleBase         RuleBase           `json:"rule_base"`
 	RuleCondition    RuleCondition      `json:"rule_condition"`
@@ -79,6 +79,8 @@ func (receiver *RuleTool) GenRuleToFront(rule RuleInfo) {
 // 没有选择动作(老数据)时按拦截处理，与老规则行为一致
 func genRuleActionStmt(rule RuleInfo) string {
 	switch rule.RuleAction {
+	case "drop":
+		return "RF.Drop();"
 	case "log":
 		return "RF.Log();"
 	case "allow":

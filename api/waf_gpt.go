@@ -62,8 +62,9 @@ MF.HOST 请求域名 | MF.URL 请求地址 | MF.REFERER 来源页 | MF.USER_AGEN
 RF.IPMatch(MF.SRC_IP,"10.10.*.*")==true（单IP/CIDR/通配符/区间统一匹配，推荐优先用它；IPv4通配按八位组、*可在任意位置，IPv6通配须写满8段且不能用::，区间写"起-止"） | RF.IsPrivateIP(MF.SRC_IP)==true（判断是否为内网/回环/保留IP，写按地区拦截如 MF.COUNTRY_CODE != "CN" 时建议同时写 RF.IsPrivateIP(MF.SRC_IP)==false 以免误拦内网） | RF.MatchCountry(MF.COUNTRY_CODE,"CN")==true（按国家匹配，兼容 ISO 二位码及中/英/俄国家名） | RF.MatchProvince(MF.COUNTRY_CODE,MF.PROVINCE,"广东")==true（按省/州匹配，中国省份自动归一简称/全称/拼音） | RF.IPInGroup(MF.SRC_IP,"办公室出口")==true（IP组，可跨站点复用的IP集合，在 网站防护-IP组 维护，可传组名或组短码） | RF.IPInRange(MF.SRC_IP,"起","止")==true | RF.IPInRanges(MF.SRC_IP,"起-止","CIDR","10.10.*.*",...)==true | RF.IPInCIDR(MF.SRC_IP,"192.168.1.0/24")==true | RF.IPEquals(MF.SRC_IP,"1.2.3.4")==true | RF.In(MF.METHOD,"GET","POST")==true | RF.InIgnoreCase(值,列表...)==true | RF.ContainsAny(MF.URL,"a","b")==true | RF.ContainsAnyIgnoreCase(MF.USER_AGENT,...)==true | RF.ContainsAll(MF.URL,"a","b")==true | RF.StartsWithAny(MF.URL,"/admin")==true | RF.EndsWithAny(MF.URL,".php")==true | RF.RegexMatch(MF.URL,"\\.action(;[^/]*)?/")==true（Go RE2 正则匹配，区分大小写，防 ReDoS，不支持零宽断言 (?=...) 和反向引用 \1；如需排除可拆成 && RF.RegexMatchIgnoreCase(...)==false） | RF.RegexMatchIgnoreCase(MF.URL,"\\.(js|css)\\.map([;?#].*)?$")==true（Go RE2 正则匹配，忽略大小写） | RF.IntInRange(MF.PORT,8000,9000)==true | RF.IntIn(MF.PORT,80,443)==true | RF.Not(表达式)==true | RF.IsEmpty(值)==true | RF.IsNotEmpty(值)==true | RF.LengthBetween(MF.URL,0,512)==true
 条件之间用 &&(且) 或 ||(或) 连接。
 
-# 命中动作（then 里，五选一）
+# 命中动作（then 里，六选一）
 RF.Deny();            拦截（默认）
+RF.Drop();            直接断开连接（444，不返回响应内容；HTTP/2、HTTP/3 无法劫持时降级为 403）
 RF.Ban(10);           拦截并将该IP在当前站点临时封禁10分钟（参数为正整数分钟，已有封禁不续期）
 RF.Log();             仅记录不拦截（灰度观察）
 RF.Allow();           放行（后续检测照常）
@@ -124,6 +125,7 @@ Join conditions with && (and) or || (or).
 
 # Actions (in then, pick one)
 RF.Deny();            block (default)
+RF.Drop();            drop connection immediately (444, no response; falls back to 403 on HTTP/2 or HTTP/3)
 RF.Ban(10);           block and temporarily ban the IP on this host for 10 minutes (a positive integer in minutes; an existing ban is not extended)
 RF.Log();             log only, no block (canary observation)
 RF.Allow();           allow (later checks still run)

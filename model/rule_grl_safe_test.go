@@ -277,3 +277,21 @@ func TestGenRuleInfo_RegexMatch(t *testing.T) {
 		t.Fatalf("动作不应被改写，实际: %+v", actions["Rabc123"])
 	}
 }
+
+func TestGenRuleInfo_DropAction(t *testing.T) {
+	ruleText, err := buildRule(t, "drop", nil, "直接断连444", strCond("URL", "system.Contains", "/.env"))
+	if err != nil {
+		t.Fatalf("生成 drop 规则失败: %v", err)
+	}
+	ruleHelper := &utils.RuleHelper{}
+	if err := ruleHelper.CheckRuleAvailable(ruleText); err != nil {
+		t.Fatalf("生成的 RF.Drop() 规则无法编译: %v\n%s", err, ruleText)
+	}
+	info, err := utils.ExtractRuleActionForCheck(ruleText)
+	if err != nil {
+		t.Fatalf("RF.Drop() 动作校验失败: %v", err)
+	}
+	if info.Action != utils.RuleActionDrop {
+		t.Fatalf("期望动作 %s，实际 %s", utils.RuleActionDrop, info.Action)
+	}
+}

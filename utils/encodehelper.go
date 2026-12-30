@@ -7,7 +7,14 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	"io"
+	"sync"
 )
+
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		return gzip.NewWriter(io.Discard)
+	},
+}
 
 func BrotliEncode(input []byte) ([]byte, error) {
 	// 创建一个新的 byte 输出流
@@ -76,20 +83,22 @@ func DeflateDecode(input []byte) ([]byte, error) {
 }
 
 func GZipEncode(input []byte) ([]byte, error) {
-	// 创建一个新的 byte 输出流
 	var buf bytes.Buffer
-	// 创建一个新的 gzip 输出流
-	gzipWriter := gzip.NewWriter(&buf)
-	// 将 input byte 数组写入到此输出流中
-	_, err := gzipWriter.Write(input)
-	if err != nil {
+	gzipWriter := gzipWriterPool.Get().(*gzip.Writer)
+	gzipWriter.Reset(&buf)
+	if _, err := gzipWriter.Write(input); err != nil {
 		_ = gzipWriter.Close()
+		gzipWriter.Reset(io.Discard)
+		gzipWriterPool.Put(gzipWriter)
 		return nil, err
 	}
 	if err := gzipWriter.Close(); err != nil {
+		gzipWriter.Reset(io.Discard)
+		gzipWriterPool.Put(gzipWriter)
 		return nil, err
 	}
-	// 返回压缩后的 bytes 数组
+	gzipWriter.Reset(io.Discard)
+	gzipWriterPool.Put(gzipWriter)
 	return buf.Bytes(), nil
 }
 func GZipDecode(input []byte) ([]byte, error) {

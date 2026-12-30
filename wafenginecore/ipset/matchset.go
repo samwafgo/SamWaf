@@ -111,6 +111,24 @@ func (m *MatchSet) OverlayLen() int {
 	return m.overlay.count
 }
 
+// OverlayRawLen 返回轻量增量叠加层原始切片长度（与 OverlayTail 配套，用于重建期增量切片定位）。
+func (m *MatchSet) OverlayRawLen() int {
+	if m == nil {
+		return 0
+	}
+	return len(m.overlayItems)
+}
+
+// OverlayTail 返回从指定下标之后追加到 overlay 的原始条目副本。
+func (m *MatchSet) OverlayTail(from int) []string {
+	if m == nil || from < 0 || from >= len(m.overlayItems) {
+		return nil
+	}
+	tail := make([]string, len(m.overlayItems)-from)
+	copy(tail, m.overlayItems[from:])
+	return tail
+}
+
 // Add 向集合加入一个 IP 模式（单 IP / CIDR / 通配符 / 区间），成功返回 true，非法格式返回 false。
 // 仅用于构建阶段（BuildMatchSet 内部或后台任务），非并发安全。
 //

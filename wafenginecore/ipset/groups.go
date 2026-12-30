@@ -53,6 +53,25 @@ func SetGroupSnapshot(s *GroupSnapshot) {
 // name 为空时只登记 code 索引。改名场景下同一个 code 的旧 name 会被清理，
 // 避免旧名字继续可用。
 func UpsertGroupMatcher(code, name string, m *MatchSet) {
+	UpsertGroupMatcherPreservingOverlay(code, name, m, -1)
+}
+
+// GetGroupOverlayRawLen 返回指定组当前快照的 overlay 原始条目切片长度。
+// 用于全量重建前打点，重建完成后把飞行期间新追加的条目无损叠加到新快照上。
+func GetGroupOverlayRawLen(code string) int {
+	if code == "" {
+		return 0
+	}
+	s := groupSnapshot.Load()
+	if s == nil {
+		return 0
+	}
+	return s.ByCode[code].OverlayRawLen()
+}
+
+// UpsertGroupMatcherPreservingOverlay 替换单个组的匹配集，并在 preOverlayRawLen >= 0 时
+// 把构建期间并发追加到旧快照 overlayItems[preOverlayRawLen:] 的条目自动叠加到新快照上。
+func UpsertGroupMatcherPreservingOverlay(code, name string, m *MatchSet, preOverlayRawLen int) {
 	if code == "" {
 		return
 	}
@@ -62,6 +81,11 @@ func UpsertGroupMatcher(code, name string, m *MatchSet) {
 	next := cloneSnapshotLocked()
 	// 先摘掉该 code 之前占用的 name 索引（处理改名）
 	if old, ok := next.ByCode[code]; ok {
+		if preOverlayRawLen >= 0 && m != nil {
+			if delta := old.OverlayTail(preOverlayRawLen); len(delta) > 0 {
+				m = m.WithAdded(delta...)
+			}
+		}
 		for n, mm := range next.ByName {
 			if mm == old {
 				delete(next.ByName, n)

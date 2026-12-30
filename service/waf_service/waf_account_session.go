@@ -41,29 +41,52 @@ func (receiver *WafAccountService) GetLoginAccount(login string) (model.Account,
 	return account, err
 }
 
-// ValidateSession 在一次查询中核对持久会话与当前账号。
+// ValidateSession 在单次关联查询中核对持久会话与当前账号，兼顾实时一致性与低配库往返开销。
 func (receiver *WafTokenInfoService) ValidateSession(cached model.TokenInfo, accessToken string) (model.Account, error) {
 	var account model.Account
 	if cached.Id == "" || cached.LoginAccount == "" || cached.AccessToken != accessToken || cached.Tenant_ID != global.GWAF_TENANT_ID || cached.USER_CODE != global.GWAF_USER_CODE {
 		return account, ErrSessionInvalid
 	}
-	var session model.TokenInfo
-	err := accountSessionScope(global.GWAF_LOCAL_DB).Where("login_account = ? AND id = ?", cached.LoginAccount, cached.Id).First(&session).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return account, ErrSessionInvalid
+	type sessionAccountRow struct {
+		SessionAccessToken string
+		AccountID          string
+		LoginAccount       string
+		Role               string
+		Status             int
+		NeedChangePassword int
+		PwdUpdateTime      string
 	}
+	var rows []sessionAccountRow
+	// 通过子查询重命名 accounts 的租户列，既走标准 gorm:query 链路（保持租户插件与测试回调一致），
+	// 又避免租户插件注入的未限定 tenant_id/user_code 在 JOIN 中触发列歧义，同时保持单次往返。
+	err := global.GWAF_LOCAL_DB.Table("token_infos").
+		Select("token_infos.access_token AS session_access_token, a.id AS account_id, a.login_account AS login_account, a.role AS role, a.status AS status, a.need_change_password AS need_change_password, a.pwd_update_time AS pwd_update_time").
+		Joins("INNER JOIN (SELECT id, tenant_id AS a_tenant_id, user_code AS a_user_code, login_account, role, status, need_change_password, pwd_update_time FROM accounts) AS a ON a.a_tenant_id = token_infos.tenant_id AND a.a_user_code = token_infos.user_code AND a.login_account = token_infos.login_account").
+		Where("token_infos.tenant_id = ? AND token_infos.user_code = ? AND token_infos.login_account = ? AND token_infos.id = ?",
+			global.GWAF_TENANT_ID, global.GWAF_USER_CODE, cached.LoginAccount, cached.Id).
+		Limit(1).
+		Find(&rows).Error
 	if err != nil {
 		return account, sessionDBError(err)
 	}
-	if session.AccessToken == "" || subtle.ConstantTimeCompare([]byte(session.AccessToken), []byte(accessToken)) != 1 {
+	if len(rows) == 0 {
 		return account, ErrSessionInvalid
 	}
-	err = accountSessionScope(global.GWAF_LOCAL_DB).Where("login_account = ?", cached.LoginAccount).First(&account).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	row := rows[0]
+	if row.SessionAccessToken == "" || subtle.ConstantTimeCompare([]byte(row.SessionAccessToken), []byte(accessToken)) != 1 {
 		return account, ErrSessionInvalid
 	}
-	if err != nil {
-		return account, sessionDBError(err)
+	account = model.Account{
+		BaseOrm: baseorm.BaseOrm{
+			Id:        row.AccountID,
+			Tenant_ID: global.GWAF_TENANT_ID,
+			USER_CODE: global.GWAF_USER_CODE,
+		},
+		LoginAccount:       row.LoginAccount,
+		Role:               row.Role,
+		Status:             row.Status,
+		NeedChangePassword: row.NeedChangePassword,
+		PwdUpdateTime:      row.PwdUpdateTime,
 	}
 	// 角色按归一值判断：仅语义等价的写法变化不改变既有权限，保留会话。
 	if enums.NormalizeRole(account.Role) != enums.NormalizeRole(cached.Role) {

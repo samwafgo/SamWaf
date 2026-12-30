@@ -332,6 +332,7 @@ func (receiver *WafIPGroupService) rebuildGroupMatcherInternal(groupCode string,
 		ipset.RemoveGroupMatcher(groupCode)
 		return
 	}
+	preOverlayRawLen := ipset.GetGroupOverlayRawLen(groupCode)
 	matcher, dropped, err := receiver.buildMatcher(groupCode)
 	if err != nil {
 		zlog.Warn("构建IP组匹配集失败，保留当前生效快照", "group", group.GroupName, "code", groupCode, "error", err.Error())
@@ -340,7 +341,7 @@ func (receiver *WafIPGroupService) rebuildGroupMatcherInternal(groupCode string,
 	if isStale != nil && isStale() {
 		return
 	}
-	ipset.UpsertGroupMatcher(groupCode, group.GroupName, matcher)
+	ipset.UpsertGroupMatcherPreservingOverlay(groupCode, group.GroupName, matcher, preOverlayRawLen)
 	if dropped > 0 {
 		zlog.Warn("IP组存在无法解析的条目已跳过", "group", group.GroupName, "code", groupCode, "dropped", dropped)
 	}
@@ -398,7 +399,7 @@ func (receiver *WafIPGroupService) AppendGroupMatcherItems(groupCode string, ips
 		defaultIPGroupRebuilder.ScheduleNow(groupCode)
 		return
 	}
-	defaultIPGroupRebuilder.Schedule(groupCode)
+	defaultIPGroupRebuilder.ScheduleAppendCompact(groupCode)
 }
 
 // ScheduleRebuildGroupMatcher 提交一次按组防抖合并重建请求（适用于修改、删除、大批写入等变更）。

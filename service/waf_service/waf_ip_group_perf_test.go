@@ -329,6 +329,83 @@ func TestIPGroup_100k_BeforeAfterComparison(t *testing.T) {
 	t.Logf("=====================================================================")
 }
 
+// TestIPGroup_AppendCompactNoStaleLoop 验证纯追加不走短防抖全扫，且不会把飞行中的全量重建打成 stale。
+func TestIPGroup_AppendCompactNoStaleLoop(t *testing.T) {
+	var runs atomic.Int32
+	c := newGroupRebuildCoalescer(30*time.Millisecond, 80*time.Millisecond, func(groupCode string, isStale func() bool) {
+		runs.Add(1)
+	})
+	c.compactDelay = 5 * time.Second
+
+	for i := 0; i < 10; i++ {
+		c.ScheduleAppendCompact("g_compact")
+		time.Sleep(15 * time.Millisecond)
+	}
+	// 已超过 maxWait(80ms)，但未达 compactDelay(5s)，不应触发全量查库重建
+	if got := runs.Load(); got != 0 {
+		t.Fatalf("纯追加未达兜底周期不应触发全量重建，实际触发 %d 次", got)
+	}
+	c.Cancel("g_compact")
+
+	// 飞行中重建收到纯追加时不应被标为 stale，也不会立刻触发第二轮重扫
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var staleDuringAppend atomic.Bool
+	var runCount atomic.Int32
+	c2 := newGroupRebuildCoalescer(10*time.Millisecond, 50*time.Millisecond, func(groupCode string, isStale func() bool) {
+		n := runCount.Add(1)
+		if n == 1 {
+			close(started)
+			<-release
+			staleDuringAppend.Store(isStale())
+		}
+	})
+	c2.compactDelay = 5 * time.Second
+	c2.ScheduleNow("g_flight")
+	<-started
+	c2.ScheduleAppendCompact("g_flight")
+	close(release)
+	time.Sleep(80 * time.Millisecond)
+
+	if staleDuringAppend.Load() {
+		t.Fatal("飞行中收到纯追加不应将当前重建标为 stale")
+	}
+	if got := runCount.Load(); got != 1 {
+		t.Fatalf("飞行中纯追加不应立刻触发第二轮全扫，实际运行 %d 次", got)
+	}
+	c2.Cancel("g_flight")
+}
+
+// TestIPGroup_PreservesInFlightOverlayOnPublish 验证全量重建期间并发追加的 IP 在发布新快照时无损保留。
+func TestIPGroup_PreservesInFlightOverlayOnPublish(t *testing.T) {
+	ipset.SetGroupSnapshot(nil)
+	t.Cleanup(func() { ipset.SetGroupSnapshot(nil) })
+
+	base := ipset.BuildMatchSet([]string{"10.0.0.1"})
+	ipset.UpsertGroupMatcher("g_preserve", "保留组", base)
+	ipset.AppendToGroupMatcher("g_preserve", "10.0.0.2")
+
+	// 模拟重建前打点
+	preLen := ipset.GetGroupOverlayRawLen("g_preserve")
+	// 模拟重建扫描期间又有两条并发追加
+	ipset.AppendToGroupMatcher("g_preserve", "10.0.0.3")
+	ipset.AppendToGroupMatcher("g_preserve", "10.0.0.4")
+
+	// 模拟 DB 扫描结果（仅含扫描起点前的 10.0.0.1 / 10.0.0.2）
+	rebuilt := ipset.BuildMatchSet([]string{"10.0.0.1", "10.0.0.2"})
+	ipset.UpsertGroupMatcherPreservingOverlay("g_preserve", "保留组", rebuilt, preLen)
+
+	got := ipset.GetGroupMatcher("g_preserve")
+	for _, ip := range []string{"10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"} {
+		if !got.ContainsStr(ip) {
+			t.Fatalf("发布新快照后丢失 IP %s", ip)
+		}
+	}
+	if got.OverlayLen() != 2 {
+		t.Fatalf("新快照应仅保留飞行期新增的 2 条 overlay，实际 %d", got.OverlayLen())
+	}
+}
+
 func maxDur(d time.Duration) time.Duration {
 	if d <= 0 {
 		return time.Nanosecond

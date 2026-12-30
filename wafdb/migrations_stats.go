@@ -372,6 +372,24 @@ func RunStatsDBMigrations(db *gorm.DB) error {
 				return nil
 			},
 		},
+		// 迁移10: stats_ip_days 补充按租户+天+站点+IP覆盖索引（加速网站综合访问统计按站点聚合 UV）
+		{
+			ID: "202612300001_add_stats_ip_days_day_host_ip_index",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.StatsIPDay{}) {
+					return nil
+				}
+				ddlDB := tx.Session(&gorm.Session{
+					Logger: NewGormZLogger().LogMode(logger.Silent),
+				})
+				return safeCreateIndex(ddlDB, "stats_ip_days", "idx_stats_ip_days_day_host_ip",
+					"CREATE INDEX IF NOT EXISTS idx_stats_ip_days_day_host_ip ON stats_ip_days (tenant_id, user_code, day, host_code, ip)")
+			},
+			Rollback: func(tx *gorm.DB) error {
+				_ = tx.Exec("DROP INDEX IF EXISTS idx_stats_ip_days_day_host_ip").Error
+				return nil
+			},
+		},
 	})
 
 	// 执行迁移

@@ -2614,6 +2614,22 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 				return nil
 			},
 		},
+		// 统一 live_incident_policies.bw_min_abs_mbps 列名（兼容旧版 GORM 默认推导的 bw_min_abs_m_bps 并保留原数据）
+		{
+			ID: "202612300002_rename_live_incident_policy_bw_column",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateLiveIncidentPolicyBWColumn(tx)
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
+		// 统一 bot_provider_override.extra_cidrs 列名（兼容旧版 GORM 默认推导的 extra_c_id_rs 并保留原数据）
+		{
+			ID: "202612300003_rename_bot_provider_override_extra_cidrs",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateBotProviderOverrideExtraCIDRsColumn(tx)
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
 	})
 
 	// 执行迁移
@@ -2923,4 +2939,30 @@ func buildRuleFromLegacyAntiCC(old model.AntiCC) *model.AntiCCRule {
 		StopGlobal:    stopGlobal,
 		Remarks:       "由旧版CC防护配置自动转换，保持原有行为",
 	}
+}
+
+// migrateLiveIncidentPolicyBWColumn 将 live_incident_policies 旧列名 bw_min_abs_m_bps 安全迁移为 bw_min_abs_mbps（保留原数据）
+func migrateLiveIncidentPolicyBWColumn(tx *gorm.DB) error {
+	return migrateRenameColumn(
+		tx,
+		&model.LiveIncidentPolicy{},
+		model.LiveIncidentPolicy{}.TableName(),
+		"bw_min_abs_m_bps",
+		"bw_min_abs_mbps",
+		"BWMinAbsMBps",
+		false,
+	)
+}
+
+// migrateBotProviderOverrideExtraCIDRsColumn 将 bot_provider_override 旧列名 extra_c_id_rs 安全迁移为 extra_cidrs（保留原数据）
+func migrateBotProviderOverrideExtraCIDRsColumn(tx *gorm.DB) error {
+	return migrateRenameColumn(
+		tx,
+		&model.BotProviderOverride{},
+		model.BotProviderOverride{}.TableName(),
+		"extra_c_id_rs",
+		"extra_cidrs",
+		"ExtraCIDRs",
+		true,
+	)
 }

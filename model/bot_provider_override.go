@@ -15,7 +15,7 @@ type BotProviderOverride struct {
 	Enabled     int    `json:"enabled"`   // 1 启用 | 0 停用（不加 default 标签，显式赋值）
 	UAKeywords  string `gorm:"type:text" json:"ua_keywords"`
 	PTRSuffixes string `gorm:"type:text" json:"ptr_suffixes"`
-	ExtraCIDRs  string `gorm:"type:text" json:"extra_cidrs"`
+	ExtraCIDRs  string `gorm:"column:extra_cidrs;type:text" json:"extra_cidrs"`
 	Remarks     string `gorm:"size:500" json:"remarks"`
 }
 

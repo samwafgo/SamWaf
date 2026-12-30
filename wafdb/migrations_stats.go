@@ -390,6 +390,14 @@ func RunStatsDBMigrations(db *gorm.DB) error {
 				return nil
 			},
 		},
+		// 迁移11: 统一 live_incidents 带宽列名 bw_*_mbps（兼容旧版 GORM 默认推导的 bw_*_m_bps 并保留原数据）
+		{
+			ID: "202612300002_rename_live_incidents_bw_columns",
+			Migrate: func(tx *gorm.DB) error {
+				return migrateLiveIncidentBWColumns(tx)
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
 	})
 
 	// 执行迁移
@@ -587,5 +595,25 @@ func RollbackStatsDBMigration(db *gorm.DB, migrationID string) error {
 	}
 
 	zlog.Info("回滚成功完成", "version", migrationID)
+	return nil
+}
+
+// migrateLiveIncidentBWColumns 将 live_incidents 旧列名 bw_*_m_bps 安全迁移为 bw_*_mbps（保留原数据）
+func migrateLiveIncidentBWColumns(tx *gorm.DB) error {
+	tableName := model.LiveIncident{}.TableName()
+	cols := []struct {
+		oldCol    string
+		newCol    string
+		fieldName string
+	}{
+		{"bw_current_m_bps", "bw_current_mbps", "BWCurrentMBps"},
+		{"bw_baseline_m_bps", "bw_baseline_mbps", "BWBaselineMBps"},
+		{"bw_peak_m_bps", "bw_peak_mbps", "BWPeakMBps"},
+	}
+	for _, c := range cols {
+		if err := migrateRenameColumn(tx, &model.LiveIncident{}, tableName, c.oldCol, c.newCol, c.fieldName, false); err != nil {
+			return err
+		}
+	}
 	return nil
 }

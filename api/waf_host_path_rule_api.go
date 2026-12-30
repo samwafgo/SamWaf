@@ -42,6 +42,12 @@ func (w *WafHostPathRuleApi) AddApi(c *gin.Context) {
 		} else {
 			req.RemoteScheme = normScheme
 		}
+		if normTransport, verr := model.ValidatePathRuleTransportJSON(req.TransportJSON); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.TransportJSON = normTransport
+		}
 		if model.IsGRPCPathRuleScheme(req.RemoteScheme) && req.HostCode != "" {
 			hostBean := wafHostService.GetDetailByCodeApi(req.HostCode)
 			if hostBean.Code != "" && hostBean.DisableHTTP2 == 1 {
@@ -146,6 +152,12 @@ func (w *WafHostPathRuleApi) ModifyApi(c *gin.Context) {
 			return
 		} else {
 			req.RemoteScheme = normScheme
+		}
+		if normTransport, verr := model.ValidatePathRuleTransportJSON(req.TransportJSON); verr != nil {
+			response.FailWithMessage(verr.Error(), c)
+			return
+		} else {
+			req.TransportJSON = normTransport
 		}
 		if model.IsGRPCPathRuleScheme(req.RemoteScheme) && req.HostCode != "" {
 			hostBean := wafHostService.GetDetailByCodeApi(req.HostCode)

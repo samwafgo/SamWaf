@@ -16,6 +16,7 @@ type WafHostPathRuleAddReq struct {
 	RemoteScheme    string `json:"remote_scheme"`
 	RecordAccessLog int    `json:"record_access_log"`
 	ResponseTimeOut int    `json:"response_time_out"`
+	TransportJSON   string `json:"transport_json"`
 	StaticRoot      string `json:"static_root"`
 	SpaFallback     int    `json:"spa_fallback"`
 	RedirectURL     string `json:"redirect_url"`
@@ -38,6 +39,7 @@ type WafHostPathRuleEditReq struct {
 	RemoteScheme    string `json:"remote_scheme"`
 	RecordAccessLog int    `json:"record_access_log"`
 	ResponseTimeOut int    `json:"response_time_out"`
+	TransportJSON   string `json:"transport_json"`
 	StaticRoot      string `json:"static_root"`
 	SpaFallback     int    `json:"spa_fallback"`
 	RedirectURL     string `json:"redirect_url"`

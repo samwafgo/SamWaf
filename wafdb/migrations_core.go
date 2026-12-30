@@ -2593,6 +2593,27 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 				return tx.Migrator().DropTable(&model.BotProviderOverride{})
 			},
 		},
+		// 路径路由规则新增传输配置 JSON 字段
+		{
+			ID: "202612300001_add_host_path_rule_transport_json",
+			Migrate: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.HostPathRule{}) {
+					return nil
+				}
+				if !tx.Migrator().HasColumn(&model.HostPathRule{}, "transport_json") {
+					if err := tx.Migrator().AddColumn(&model.HostPathRule{}, "TransportJSON"); err != nil {
+						return fmt.Errorf("新增 host_path_rules.transport_json 列失败: %w", err)
+					}
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&model.HostPathRule{}) && tx.Migrator().HasColumn(&model.HostPathRule{}, "transport_json") {
+					return tx.Migrator().DropColumn(&model.HostPathRule{}, "TransportJSON")
+				}
+				return nil
+			},
+		},
 	})
 
 	// 执行迁移

@@ -1790,9 +1790,13 @@ func (waf *WafEngine) CloseWaf() {
 		Mux: sync.Mutex{},
 		Map: map[string]*tls.Certificate{},
 	}
-	// 清除Transport缓存池
-
+	// 清除Transport缓存池前先关闭各 Transport 的空闲连接，避免连接/goroutine 残留
 	waf.TransportMux.Lock()
+	for _, t := range waf.TransportPool {
+		if t != nil {
+			t.CloseIdleConnections()
+		}
+	}
 	waf.TransportPool = map[string]*http.Transport{}
 	defer waf.TransportMux.Unlock()
 

@@ -1044,40 +1044,81 @@ func (waf *WafEngine) purgeTransportForHost(host model.Hosts) {
 		}
 	}
 
-	// 扫描并删除匹配的 Transport 缓存
+	// 扫描并删除匹配的 Transport 缓存（覆盖普通/gRPC代理与路径规则代理）
 	waf.TransportMux.Lock()
 	defer waf.TransportMux.Unlock()
 	for key := range waf.TransportPool {
+		if strings.HasPrefix(key, pathRuleTransportKeyPrefix) {
+			prParts := strings.SplitN(key, "|", 4)
+			if len(prParts) < 3 {
+				if t, ok := waf.TransportPool[key]; ok && t != nil {
+					t.CloseIdleConnections()
+				}
+				delete(waf.TransportPool, key)
+				continue
+			}
+			keyHostCode := prParts[1]
+			keyHostFallback := prParts[2]
+			matchPathRule := false
+			if keyHostCode != "" {
+				matchPathRule = host.Code != "" && keyHostCode == host.Code
+			} else if keyHostFallback != "" {
+				matchPathRule = matchHostStrs(keyHostFallback, hostStrs)
+			}
+			if matchPathRule {
+				if t, ok := waf.TransportPool[key]; ok && t != nil {
+					t.CloseIdleConnections()
+				}
+				delete(waf.TransportPool, key)
+			}
+			continue
+		}
+
 		parts := strings.Split(key, "_")
-		if len(parts) != 6 {
+		// generateTransportKeyWithGRPC 产生 7 段（grpcMode="tls_h2" 时 8 段），兼容 6 段旧格式
+		if len(parts) < 6 {
 			if t, ok := waf.TransportPool[key]; ok && t != nil {
 				t.CloseIdleConnections()
 			}
 			delete(waf.TransportPool, key)
 			continue
 		}
-		hostPart := parts[0]
-
-		// 匹配 host：支持 hostPart 包含或不包含端口的情况
-		matchHost := false
-		// 1. 如果 hostPart 包含端口，直接匹配
-		if _, exists := hostStrs[hostPart]; exists {
-			matchHost = true
-		} else {
-			// 2. 如果 hostPart 不包含端口，检查 hostStrs 中是否有以 hostPart: 开头的项
-			// 例如：hostPart = "example.com"，检查 hostStrs 中是否有 "example.com:80" 等
-			for hostPortKey := range hostStrs {
-				if strings.HasPrefix(hostPortKey, hostPart+":") {
-					matchHost = true
-					break
-				}
-			}
-		}
-		if matchHost {
+		if matchHostStrs(parts[0], hostStrs) {
 			if t, ok := waf.TransportPool[key]; ok && t != nil {
 				t.CloseIdleConnections()
 			}
 			delete(waf.TransportPool, key)
 		}
 	}
+}
+
+// PurgePathRuleTransportForHost 仅清理指定站点的路径规则 Transport 缓存并关闭空闲连接，
+// 在路径规则增删改热更新时调用，不影响该站点主代理连接及其他站点连接池。
+func (waf *WafEngine) PurgePathRuleTransportForHost(hostCode string) {
+	if hostCode == "" {
+		return
+	}
+	prefix := pathRuleTransportKeyPrefix + hostCode + "|"
+	waf.TransportMux.Lock()
+	defer waf.TransportMux.Unlock()
+	for key, t := range waf.TransportPool {
+		if strings.HasPrefix(key, prefix) {
+			if t != nil {
+				t.CloseIdleConnections()
+			}
+			delete(waf.TransportPool, key)
+		}
+	}
+}
+
+func matchHostStrs(hostPart string, hostStrs map[string]bool) bool {
+	if _, exists := hostStrs[hostPart]; exists {
+		return true
+	}
+	for hostPortKey := range hostStrs {
+		if strings.HasPrefix(hostPortKey, hostPart+":") {
+			return true
+		}
+	}
+	return false
 }

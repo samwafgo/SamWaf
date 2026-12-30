@@ -51,15 +51,42 @@ func TestHeaderDetect_NoFP(t *testing.T) {
 }
 
 func TestSkipDetectHeader(t *testing.T) {
-	skip := []string{"Host", "User-Agent", "Referer", "Accept", "Cookie", "Sec-Fetch-Site", "waf_req_uuid"}
+	skip := []string{
+		"Host", "User-Agent", "Referer", "Accept", "Cookie", "Sec-Fetch-Site", "waf_req_uuid",
+		"Signature", "Signature-Input", "Signature-Agent",
+	}
 	for _, h := range skip {
 		if !skipDetectHeader(h) {
 			t.Errorf("应跳过标准头: %s", h)
 		}
 	}
-	for _, h := range []string{"X-Custom", "X-Forwarded-Host", "X-Cmd"} {
+	for _, h := range []string{"X-Custom", "X-Forwarded-Host", "X-Cmd", "X-Bot-Meta"} {
 		if skipDetectHeader(h) {
 			t.Errorf("自定义头不应跳过: %s", h)
 		}
+	}
+}
+
+func TestHeaderDetect_RFC9421SignatureHeadersNoFP(t *testing.T) {
+	sigInput := `sig1=("@authority" "signature-agent");created=1735021027;expires=1735021327;keyid="test-key-1";nonce="test-nonce-1";tag="web-bot-auth"`
+	r, _ := http.NewRequest("GET", "http://x/storeshow/8135", nil)
+	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)")
+	r.Header.Set("Signature-Agent", `"https://crawler.exa.ai"`)
+	r.Header.Set("Signature-Input", sigInput)
+	r.Header.Set("Signature", "sig1=:dGVzdHNpZ25hdHVyZQ==:")
+
+	if md := headerSQLInspect(r); md != nil {
+		t.Fatalf("RFC 9421 标准头不应触发头位 SQLi: %+v", md)
+	}
+	if md := headerXSSInspect(r); md != nil {
+		t.Fatalf("RFC 9421 标准头不应触发头位 XSS: %+v", md)
+	}
+	if md := headerRCEInspect(r); md != nil {
+		t.Fatalf("RFC 9421 标准头不应触发头位 RCE: %+v", md)
+	}
+
+	// 同样的结构化值出现在非标准自定义头时仍应被检测（回归验证）
+	if md := headerSQLInspect(reqWithHeader("X-Bot-Meta", sigInput)); md == nil {
+		t.Fatal("非标准头中的同类片段仍应触发头位 SQLi 检测")
 	}
 }

@@ -22,6 +22,13 @@ var persistSensitiveHeaders = map[string]struct{}{
 	"cookie":              {},
 }
 
+// persistPublicMetadataHeaders 名称命中敏感关键字但内容仅为公开元数据的标准头（RFC 9421），
+// 不含私钥或用户凭据，保留原值便于排障；Signature 签名值本身与自定义签名头仍继续脱敏。
+var persistPublicMetadataHeaders = map[string]struct{}{
+	"signature-agent": {},
+	"signature-input": {},
+}
+
 // persistSensitiveHeaderKeywords 头名带这些关键字的一律脱敏（自定义鉴权头五花八门，按关键字兜底）。
 // 与 wafenginecore/clientip_probe.go 的探针脱敏规则同源，改这里要同步改那边。
 var persistSensitiveHeaderKeywords = []string{"token", "secret", "password", "passwd", "credential", "api-key", "apikey", "auth", "session", "signature"}
@@ -29,6 +36,9 @@ var persistSensitiveHeaderKeywords = []string{"token", "secret", "password", "pa
 const maskedMarker = utils.LogMaskedMarker
 
 func isPersistSensitiveHeader(lowerName string) bool {
+	if _, ok := persistPublicMetadataHeaders[lowerName]; ok {
+		return false
+	}
 	if _, ok := persistSensitiveHeaders[lowerName]; ok {
 		return true
 	}

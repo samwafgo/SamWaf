@@ -61,3 +61,16 @@ func TestMatchDetail_MarshalJSONCompact_Budget(t *testing.T) {
 		t.Fatalf("收缩后核心字段不得丢失: %+v", parsed)
 	}
 }
+
+func TestIsSensitiveFieldName_RFC9421Metadata(t *testing.T) {
+	for _, pub := range []string{"Signature-Agent", "signature-input"} {
+		if IsSensitiveFieldName(pub) {
+			t.Fatalf("RFC 9421 公开元数据头 %q 不应判定为敏感字段", pub)
+		}
+	}
+	for _, sec := range []string{"Signature", "X-Signature", "sign", "user_token"} {
+		if !IsSensitiveFieldName(sec) {
+			t.Fatalf("签名/凭据字段 %q 仍应判定为敏感字段", sec)
+		}
+	}
+}

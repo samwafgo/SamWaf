@@ -38,6 +38,12 @@ var ipProbeSensitiveHeaders = map[string]struct{}{
 	"proxy-authorization": {},
 }
 
+// ipProbePublicMetadataHeaders 仅含公开元数据的标准头（RFC 9421），与 wafqueue/log_mask.go 同源。
+var ipProbePublicMetadataHeaders = map[string]struct{}{
+	"signature-agent": {},
+	"signature-input": {},
+}
+
 // ipProbeSensitiveKeywords 头名带这些关键字的一律脱敏(自定义鉴权头五花八门，按关键字兜底)
 var ipProbeSensitiveKeywords = []string{"token", "secret", "password", "passwd", "credential", "api-key", "apikey", "auth", "session", "signature"}
 
@@ -186,6 +192,9 @@ func snapshotHeaders(r *http.Request) []IPProbeHeader {
 }
 
 func isSensitiveHeader(lowerName string) bool {
+	if _, ok := ipProbePublicMetadataHeaders[lowerName]; ok {
+		return false
+	}
 	if _, ok := ipProbeSensitiveHeaders[lowerName]; ok {
 		return true
 	}

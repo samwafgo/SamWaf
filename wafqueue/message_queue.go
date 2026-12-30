@@ -158,7 +158,7 @@ func handleRuleMessage(msg innerbean.RuleMessageInfo) {
 	}
 
 	// 3. 发送到 WebSocket（实时推送，不走聚合）
-	if msg.BaseMessageInfo.OperaType == "命中保护规则" {
+	if msg.BaseMessageInfo.OperaType == "命中保护规则" && shouldPushGuardBell(msg.RuleInfo) {
 		sendToWebSocket("命中保护规则", msg.RuleInfo+msg.Ip, nil, "Info")
 	}
 }
@@ -218,8 +218,10 @@ func handleAttackInfoMessage(msg innerbean.AttackInfoMessageInfo) {
 	}
 
 	// 2. 发送到 WebSocket（实时推送）
-	wsContent := fmt.Sprintf("检测到 %s 攻击，来源IP: %s", msg.AttackType, ipDisplay)
-	sendToWebSocket("攻击告警", wsContent, nil, "Info")
+	if shouldPushGuardBell(msg.AttackType) {
+		wsContent := fmt.Sprintf("检测到 %s 攻击，来源IP: %s", msg.AttackType, ipDisplay)
+		sendToWebSocket("攻击告警", wsContent, nil, "Info")
+	}
 }
 
 // handleAccessMessage 处理统一访问认证事件（登录成功 / 安全异常）
@@ -286,7 +288,9 @@ func handleIPBanMessage(msg innerbean.IPBanMessageInfo) {
 
 	// 2. 发送到 WebSocket（实时推送）
 	wsContent := fmt.Sprintf("IP %s 已被封禁，原因: %s", msg.Ip, msg.Reason)
-	sendToWebSocket("IP封禁通知", wsContent, nil, "Info")
+	if shouldPushGuardBell(msg.Reason) {
+		sendToWebSocket("IP封禁通知", wsContent, nil, "Info")
+	}
 
 	// 3. 主机防爆破的封禁额外推一条带 HostGuard 命令字的消息，
 	//    让「远程防爆破」页面能即时刷新而不必等用户手动点。

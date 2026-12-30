@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -222,6 +223,36 @@ func checkSystemConfigValue(item string, value string) (string, bool) {
 		// 与站点级清单同一套校验（checkExcludeIPLog 在 waf_host.go），存坏行当场拒绝
 		if err := checkExcludeIPLog(value); err != nil {
 			return err.Error(), false
+		}
+	case "ws_guard_notice_enable":
+		if value != "0" && value != "1" {
+			return "小铃铛防护通知开关只能为 0（关闭）或 1（开启）", false
+		}
+	case "ws_guard_notice_exclude_rules":
+		if len(value) > 2000 {
+			return "排除规则总长度不能超过 2000 字符", false
+		}
+		for _, r := range value {
+			if r < 32 && r != '\n' && r != '\r' && r != '\t' {
+				return "排除规则不能包含控制字符", false
+			}
+		}
+		parts := strings.FieldsFunc(value, func(r rune) bool {
+			return r == ',' || r == '，' || r == '\n' || r == '\r'
+		})
+		count := 0
+		for _, p := range parts {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			count++
+			if len([]rune(p)) > 100 {
+				return "单条排除规则长度不能超过 100 字符", false
+			}
+		}
+		if count > 50 {
+			return "排除规则最多配置 50 项", false
 		}
 	}
 	return "", true

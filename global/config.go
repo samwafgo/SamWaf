@@ -47,8 +47,10 @@ var (
 	GCONFIG_ACCESS_FORCE_DISABLE bool = false
 
 	//是否进行系统统计数据推送
-	GCONFIG_ENABLE_SYSTEM_STATS_PUSH  int64 = 1 // 是否启用系统统计数据推送 1启用 0禁用
-	GCONFIG_LIVE_INCIDENT_DOCK_ENABLE int64 = 1 // 是否在管理端右侧边缘常驻显示「实时动态」悬浮入口 1显示 0关闭
+	GCONFIG_ENABLE_SYSTEM_STATS_PUSH      int64  = 1  // 是否启用系统统计数据推送 1启用 0禁用
+	GCONFIG_LIVE_INCIDENT_DOCK_ENABLE     int64  = 1  // 是否在管理端右侧边缘常驻显示「实时动态」悬浮入口 1显示 0关闭
+	GCONFIG_WS_GUARD_NOTICE_ENABLE        int64  = 1  // 是否向管理端顶部小铃铛推送防护类通知（命中保护规则/攻击告警/IP封禁）1开启 0关闭，不影响拦截与日志
+	GCONFIG_WS_GUARD_NOTICE_EXCLUDE_RULES string = "" // 管理端小铃铛防护通知排除规则（逗号或换行分隔，支持关键字匹配，如 IP黑名单,URL黑名单），仅不推小铃铛，不影响拦截与日志
 
 	// Proxy Protocol 开关（0：关闭；1：开启）
 	GCONFIG_ENABLE_PROXY_PROTOCOL int64 = 0

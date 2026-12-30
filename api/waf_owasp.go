@@ -1,10 +1,12 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	response2 "SamWaf/model/response"
+	"SamWaf/utils"
 	"SamWaf/wafowasp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,6 +23,104 @@ import (
 
 // WafOwaspApi OWASP 规则在线管理 API。
 type WafOwaspApi struct{}
+
+// owaspRequestLang 解析 OWASP 管理接口语言：显式 ?lang= 优先，否则沿用统一请求语言解析（中间件/X-Lang/?lang=，默认 zh_CN）。
+func owaspRequestLang(c *gin.Context) string {
+	return resolveRequestLang(c, c.Query("lang"))
+}
+
+// owaspLocalized 非中文请求才标记 localized=true（中文请求保持原始中文标签，兼容旧前端逻辑）。
+func owaspLocalized(lang string) bool {
+	return utils.LangBase(lang) != "zh"
+}
+
+// shortcut: OWASP severity/status 视图标签词表暂放 api 包（common/i18n 属 B2-A 区域且未收录这些枚举）；迁入 common/i18n 后删除。
+var owaspSeverityLabels = map[string]map[string]string{
+	"zh": {
+		"EMERGENCY": "紧急", "ALERT": "警报", "CRITICAL": "严重", "ERROR": "错误",
+		"WARNING": "警告", "NOTICE": "提示", "INFO": "信息", "DEBUG": "调试",
+	},
+	"en": {
+		"EMERGENCY": "Emergency", "ALERT": "Alert", "CRITICAL": "Critical", "ERROR": "Error",
+		"WARNING": "Warning", "NOTICE": "Notice", "INFO": "Info", "DEBUG": "Debug",
+	},
+	"ru": {
+		"EMERGENCY": "Аварийный", "ALERT": "Тревога", "CRITICAL": "Критический", "ERROR": "Ошибка",
+		"WARNING": "Предупреждение", "NOTICE": "Уведомление", "INFO": "Информация", "DEBUG": "Отладка",
+	},
+}
+
+var owaspStatusLabels = map[string]map[string]string{
+	"zh": {"DEFAULT": "默认", "DISABLED": "已禁用", "MODIFIED": "已改写", "CUSTOM": "自定义"},
+	"en": {"DEFAULT": "Default", "DISABLED": "Disabled", "MODIFIED": "Modified", "CUSTOM": "Custom"},
+	"ru": {"DEFAULT": "По умолчанию", "DISABLED": "Отключено", "MODIFIED": "Изменено", "CUSTOM": "Пользовательское"},
+}
+
+func owaspLookupLabel(lang, raw string, labels map[string]map[string]string) string {
+	base := utils.LangBase(lang)
+	if base != "en" && base != "ru" {
+		base = "zh"
+	}
+	if v, ok := labels[base][strings.ToUpper(strings.TrimSpace(raw))]; ok {
+		return v
+	}
+	return raw
+}
+
+func owaspSeverityLabel(lang, severity string) string {
+	if strings.TrimSpace(severity) == "" {
+		return ""
+	}
+	return owaspLookupLabel(lang, severity, owaspSeverityLabels)
+}
+
+func owaspStatusLabel(lang, status string) string {
+	return owaspLookupLabel(lang, status, owaspStatusLabels)
+}
+
+// owaspRuleStatus 返回稳定状态码：custom / disabled / modified / default。
+func owaspRuleStatus(disabled, modified, custom bool) string {
+	switch {
+	case custom:
+		return "custom"
+	case disabled:
+		return "disabled"
+	case modified:
+		return "modified"
+	default:
+		return "default"
+	}
+}
+
+// owaspMsg 选择已本地化的响应消息；zh 返回原文。shortcut: 以下三条消息尚未进入 common/i18n 目录，加入后改用统一目录。
+func owaspMsg(lang, zh, en, ru string) string {
+	switch utils.LangBase(lang) {
+	case "en":
+		return en
+	case "ru":
+		return ru
+	default:
+		return zh
+	}
+}
+
+// owaspAuditEntries 生成审计日志的展示副本：不修改原条目；note/action_label 按语言本地化，稳定代码字段不变。
+func owaspAuditEntries(entries []wafowasp.AuditLogEntry, lang string) []response2.WafOwaspAuditLogItem {
+	localized := owaspLocalized(lang)
+	out := make([]response2.WafOwaspAuditLogItem, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, response2.WafOwaspAuditLogItem{
+			Time:        e.Time,
+			RuleID:      e.RuleID,
+			Action:      e.Action,
+			SourceFile:  e.SourceFile,
+			Note:        wafowasp.LocalizeAuditNote(lang, e.Note),
+			ActionLabel: wafowasp.AuditActionLabelForLang(lang, e.Action),
+			Localized:   localized,
+		})
+	}
+	return out
+}
 
 // manager 辅助：保证 manager 存在，否则返回 nil 并写失败响应。
 func (w *WafOwaspApi) manager(c *gin.Context) *wafowasp.OwaspManager {
@@ -61,6 +161,8 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 	if req.PageSize <= 0 || req.PageSize > 500 {
 		req.PageSize = 50
 	}
+	lang := owaspRequestLang(c)
+	localized := owaspLocalized(lang)
 
 	owaspRoot := m.OwaspRoot()
 	files, err := wafowasp.ScanAllRules(owaspRoot)
@@ -115,9 +217,14 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 			if req.Status != "" && req.Status != "custom" {
 				continue
 			}
+			status := owaspRuleStatus(false, false, true)
 			all = append(all, response2.WafOwaspRuleListItem{
-				RuleMeta: r,
-				Custom:   true,
+				RuleMeta:      r,
+				Custom:        true,
+				SeverityLabel: owaspSeverityLabel(lang, r.Severity),
+				Status:        status,
+				StatusLabel:   owaspStatusLabel(lang, status),
+				Localized:     localized,
 			})
 		}
 	}
@@ -158,10 +265,15 @@ func (w *WafOwaspApi) RulesListApi(c *gin.Context) {
 						continue
 					}
 				}
+				status := owaspRuleStatus(isDisabled, isModified, false)
 				all = append(all, response2.WafOwaspRuleListItem{
-					RuleMeta: r,
-					Disabled: isDisabled,
-					Modified: isModified,
+					RuleMeta:      r,
+					Disabled:      isDisabled,
+					Modified:      isModified,
+					SeverityLabel: owaspSeverityLabel(lang, r.Severity),
+					Status:        status,
+					StatusLabel:   owaspStatusLabel(lang, status),
+					Localized:     localized,
 				})
 			}
 		}
@@ -253,8 +365,25 @@ func (w *WafOwaspApi) RuleDetailApi(c *gin.Context) {
 		}
 	}
 
+	lang := owaspRequestLang(c)
+	status := "default"
+	if entry != nil {
+		switch entry.Action {
+		case wafowasp.OverrideDisabled:
+			status = "disabled"
+		case wafowasp.OverrideModified:
+			status = "modified"
+		}
+	}
+	ruleView := response2.WafOwaspRuleDetail{
+		RuleMeta:      *target,
+		SeverityLabel: owaspSeverityLabel(lang, target.Severity),
+		Status:        status,
+		StatusLabel:   owaspStatusLabel(lang, status),
+		Localized:     owaspLocalized(lang),
+	}
 	response.OkWithDetailed(gin.H{
-		"rule":     target,
+		"rule":     ruleView,
 		"override": entry,
 	}, "获取成功", c)
 }
@@ -400,7 +529,13 @@ func (w *WafOwaspApi) AuditLogApi(c *gin.Context) {
 		response.FailWithMessage("读取变更日志失败: "+err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(gin.H{"entries": entries, "total": len(entries)}, "获取成功", c)
+	lang := owaspRequestLang(c)
+	items := owaspAuditEntries(entries, lang)
+	response.OkWithDetailed(gin.H{
+		"entries":   items,
+		"total":     len(items),
+		"localized": owaspLocalized(lang),
+	}, "获取成功", c)
 }
 
 // CRSVarsGetApi 获取所有自定义CRS事务变量
@@ -818,6 +953,7 @@ func (w *WafOwaspApi) TestDryRunApi(c *gin.Context) {
 		response.FailWithMessage("WAF 实例未就绪", c)
 		return
 	}
+	lang := owaspRequestLang(c)
 
 	var req request.WafOwaspDryRunReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -848,9 +984,9 @@ func (w *WafOwaspApi) TestDryRunApi(c *gin.Context) {
 		tx.AddRequestHeader("Host", parsedURL.Host)
 	}
 
-	message := "未拦截"
+	message := owaspMsg(lang, "未拦截", "Not blocked", "Запрос не заблокирован")
 	if it := tx.ProcessRequestHeaders(); it != nil {
-		message = "规则头阶段拦截"
+		message = owaspMsg(lang, "规则头阶段拦截", "Blocked at request header stage", "Блокировка на этапе заголовков запроса")
 		response.OkWithDetailed(buildDryRunResp(tx, it), message, c)
 		return
 	}
@@ -911,13 +1047,14 @@ func (w *WafOwaspApi) UpdateApplyApi(c *gin.Context) {
 	if m == nil {
 		return
 	}
+	lang := owaspRequestLang(c)
 	go func() {
 		if err := wafowasp.ApplyUpgrade(m); err != nil {
 			// 失败信息写入内部队列，由前端通过 WS 获取
-			wafowasp.NotifyUpgradeResult(false, err.Error())
+			wafowasp.NotifyUpgradeResult(false, i18n.Message(lang, err.Error()))
 			return
 		}
-		wafowasp.NotifyUpgradeResult(true, "升级完成并已热重载")
+		wafowasp.NotifyUpgradeResult(true, owaspMsg(lang, "升级完成并已热重载", "Upgrade completed and hot-reloaded", "Обновление завершено, правила перезагружены без перезапуска"))
 	}()
 	response.OkWithMessage("升级已触发，结果将通过后台消息推送", c)
 }
@@ -932,8 +1069,12 @@ func (w *WafOwaspApi) UpdateApplyApi(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /api/v1/owasp/usage/doc [get]
 func (w *WafOwaspApi) UsageDocApi(c *gin.Context) {
-	content := wafowasp.UsageDocMarkdown()
-	response.OkWithDetailed(gin.H{"content": content}, "获取成功", c)
+	lang := owaspRequestLang(c)
+	content := wafowasp.UsageDocForLang(lang)
+	response.OkWithDetailed(gin.H{
+		"content":   content,
+		"localized": owaspLocalized(lang),
+	}, "获取成功", c)
 }
 
 // HitStatsApi 获取OWASP规则命中统计

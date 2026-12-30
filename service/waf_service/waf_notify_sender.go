@@ -24,12 +24,16 @@ import (
 // 只给「标题/正文 + 几个公共维度」：更细的字段（域名、攻击IP…）由订阅级模板渲染进正文，
 // 两层模板各管一段，不在渠道层重复一遍变量表。
 func buildWebhookMessage(messageType, title, content string) webhook.Message {
+	return buildWebhookMessageForLang(messageType, title, content, "zh_CN")
+}
+
+func buildWebhookMessageForLang(messageType, title, content, lang string) webhook.Message {
 	return webhook.Message{
 		Title:           title,
 		Content:         content,
 		Time:            time.Now().Format("2006-01-02 15:04:05"),
 		MessageType:     messageType,
-		MessageTypeName: GetMessageTypeName(messageType),
+		MessageTypeName: GetMessageTypeNameForLang(messageType, lang),
 		Severity:        GetMessageTypeSeverity(messageType),
 		ServerName:      global.GWAF_CUSTOM_SERVER_NAME,
 	}
@@ -132,9 +136,10 @@ func (receiver *WafNotifySenderService) DispatchEvents(sub model.NotifySubscript
 	// 也要回填到那条抑制日志上，让通知日志页显示准确的抑制总数。
 	suppressLogID, suppressedCount := WafNotifyThrottleServiceApp.NoteSent(dedupKey)
 
-	title, content, templateUsed := BuildMergedMessage(sub, channel.Type, events, maxDetail)
+	lang := ResolveNotifyLang(channel)
+	title, content, templateUsed := BuildMergedMessageForLang(sub, channel.Type, events, maxDetail, lang)
 	if suppressedCount > 0 {
-		content += fmt.Sprintf("\n\n> 期间另有 %d 条同类通知被频率控制抑制", suppressedCount)
+		content += suppressSuffixForLang(suppressedCount, lang)
 	}
 
 	// 如果配置了通知标题前缀，则在标题前加上 [前缀] 以区分多实例
@@ -213,13 +218,14 @@ func (receiver *WafNotifySenderService) logSuppressed(sub model.NotifySubscripti
 		return
 	}
 
+	localizedEv := localizeNotifyEvent(ev, ResolveNotifyLang(channel))
 	logID, err := WafNotifyLogServiceApp.AddSuppressLog(model.NotifyLog{
 		ChannelId:      channel.Id,
 		ChannelName:    channel.Name,
 		ChannelType:    channel.Type,
 		MessageType:    ev.MessageType,
-		MessageTitle:   ev.DefaultTitle,
-		MessageContent: ev.DefaultContent,
+		MessageTitle:   localizedEv.DefaultTitle,
+		MessageContent: localizedEv.DefaultContent,
 		SubscriptionId: sub.Id,
 		SuppressReason: decision.Reason,
 		SuppressCount:  1,
@@ -345,7 +351,7 @@ func (receiver *WafNotifySenderService) deliverToChannel(channel model.NotifyCha
 		if notifierErr != nil {
 			err = notifierErr
 		} else {
-			err = notifier.Send(buildWebhookMessage(messageType, title, content))
+			err = notifier.Send(buildWebhookMessageForLang(messageType, title, content, ResolveNotifyLang(channel)))
 		}
 	default:
 		err = fmt.Errorf("不支持的通知类型: %s", channel.Type)
@@ -359,19 +365,20 @@ func (receiver *WafNotifySenderService) deliverToChannel(channel model.NotifyCha
 // 调试时用户要看的就是"这条通知发出去到底长什么样"，被频控挡住反而更困惑。
 func (receiver *WafNotifySenderService) SendTestToSubscription(sub model.NotifySubscription,
 	channel model.NotifyChannel, titleTemplate, contentTemplate string) error {
-	ev := SampleNotifyEvent(sub.MessageType)
+	lang := ResolveNotifyLang(channel)
+	ev := SampleNotifyEventForLang(sub.MessageType, lang)
 
 	// 用传入的模板覆盖库里的，这样"编辑中还没保存"也能测
 	testSub := sub
 	testSub.TitleTemplate = titleTemplate
 	testSub.ContentTemplate = contentTemplate
 
-	title, content, templateUsed := RenderNotifyMessage(testSub, channel.Type, ev)
-	title = "【测试】" + title
+	title, content, templateUsed := RenderNotifyMessageForLang(testSub, channel.Type, ev, lang)
+	title = notifyTestPrefixForLang(lang) + title
 	if global.GWAF_NOTICE_TITLE != "" {
 		title = "[" + global.GWAF_NOTICE_TITLE + "] " + title
 	}
-	content += "\n\n> 本条为通知订阅测试消息，不代表真实事件"
+	content += notifyTestFooterForLang(lang)
 
 	recipients, err := receiver.deliverToChannel(channel, testSub, sub.MessageType, title, content)
 

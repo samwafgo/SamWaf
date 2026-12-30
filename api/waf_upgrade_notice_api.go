@@ -17,7 +17,7 @@ type WafUpgradeNoticeApi struct {
 // @Description  首页顶部提示条与登录弹窗用：本次从哪个版本升到哪个版本、还有几项待处理、是否需要弹窗、是否处于降级运行
 // @Tags         升级须知
 // @Produce      json
-// @Param        lang  query     string  false  "语言(zh_CN/en_US)，默认中文"
+// @Param        lang  query     string  false  "语言(zh_CN/en_US/ru_RU)，默认中文"
 // @Success      200   {object}  response.Response{data=response2.UpgradeNoticeSummary}  "获取成功"
 // @Security     ApiKeyAuth
 // @Router       /upgradenotice/summary [get]

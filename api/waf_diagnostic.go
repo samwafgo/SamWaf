@@ -25,7 +25,7 @@ var wafDiagnosticService = waf_service.WafDiagnosticServiceApp
 // @Security     ApiKeyAuth
 // @Router       /diagnostic/snapshot [get]
 func (w *WafDiagnosticApi) GetSnapshotApi(c *gin.Context) {
-	response.OkWithDetailed(wafDiagnosticService.GetSnapshot(), "获取成功", c)
+	response.OkWithDetailed(localizeDiagnosticSnapshot(resolveRequestLang(c), wafDiagnosticService.GetSnapshot()), "获取成功", c)
 }
 
 // GetTrendApi 获取趋势采样数据（10s 间隔，最近 1 小时）

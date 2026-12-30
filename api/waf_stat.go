@@ -1,9 +1,12 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/zlog"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	modelresp "SamWaf/model/response"
+	"SamWaf/utils"
 	"context"
 	"errors"
 	"strconv"
@@ -40,8 +43,18 @@ func (w *WafStatApi) StatSysinfoApi(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /statrumtimesysinfo [get]
 func (w *WafStatApi) StatRumtimeSysinfoApi(c *gin.Context) {
-
-	response.OkWithDetailed(wafStatService.StatHomeRumtimeSysinfo(), "获取成功", c)
+	data := wafStatService.StatHomeRumtimeSysinfo()
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		localized := make([]modelresp.WafNameValue, len(data))
+		copy(localized, data)
+		for i := range localized {
+			rawName := localized[i].Name
+			localized[i].Name = i18n.RuntimeMetricName(lang, rawName)
+			localized[i].Value = i18n.RuntimeMetricValue(lang, rawName, localized[i].Value)
+		}
+		data = localized
+	}
+	response.OkWithDetailed(data, "获取成功", c)
 }
 
 // StatHomeSumDayApi 获取今日访问统计
@@ -140,7 +153,7 @@ func (w *WafStatApi) StatHomeSumDayTopIPRangeApi(c *gin.Context) {
 			response.FailWithMessage("获取统计数据失败", c)
 			return
 		}
-		response.OkWithDetailed(wafStat, "获取成功", c)
+		response.OkWithDetailed(localizeWafIPStatsForAPI(utils.ResolveRequestLang(c), wafStat), "获取成功", c)
 	} else {
 
 		response.FailWithMessage("解析失败", c)

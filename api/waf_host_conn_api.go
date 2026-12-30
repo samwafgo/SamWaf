@@ -1,8 +1,11 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	modelresp "SamWaf/model/response"
+	"SamWaf/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -33,6 +36,17 @@ func (w *WafHostConnApi) GetListApi(c *gin.Context) {
 		response.FailWithMessage("查询失败: "+err.Error(), c)
 		return
 	}
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		if len(list) > 0 {
+			items := make([]modelresp.HostConnItem, len(list))
+			for idx, it := range list {
+				it.Location = i18n.LocationLabel(lang, it.Location)
+				items[idx] = it
+			}
+			list = items
+		}
+		summary = localizeHostConnSummary(lang, summary)
+	}
 	response.OkWithDetailed(gin.H{
 		"list":      list,
 		"total":     total,
@@ -40,6 +54,27 @@ func (w *WafHostConnApi) GetListApi(c *gin.Context) {
 		"pageSize":  req.PageSize,
 		"summary":   summary,
 	}, "查询成功", c)
+}
+
+func localizeHostConnSummary(lang string, summary modelresp.HostConnSummary) modelresp.HostConnSummary {
+	summary.Unavailable = i18n.HostConnUnavailableLabel(lang, summary.Unavailable)
+	if len(summary.TopPorts) > 0 {
+		ports := make([]modelresp.HostConnPortStat, len(summary.TopPorts))
+		for idx, p := range summary.TopPorts {
+			p.Label = i18n.TopPortLabel(lang, p.Label)
+			ports[idx] = p
+		}
+		summary.TopPorts = ports
+	}
+	if len(summary.TopIPs) > 0 {
+		ips := make([]modelresp.HostConnIPStat, len(summary.TopIPs))
+		for idx, it := range summary.TopIPs {
+			it.Location = i18n.LocationLabel(lang, it.Location)
+			ips[idx] = it
+		}
+		summary.TopIPs = ips
+	}
+	return summary
 }
 
 // GetSummaryApi 连接汇总
@@ -54,6 +89,9 @@ func (w *WafHostConnApi) GetSummaryApi(c *gin.Context) {
 	if err != nil {
 		response.FailWithMessage("查询失败: "+err.Error(), c)
 		return
+	}
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		summary = localizeHostConnSummary(lang, summary)
 	}
 	response.OkWithDetailed(summary, "查询成功", c)
 }

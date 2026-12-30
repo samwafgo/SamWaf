@@ -34,8 +34,9 @@ func (w *WafDataRetentionApi) GetListApi(c *gin.Context) {
 		return
 	}
 	total := int64(len(policies))
+	lang := resolveRequestLang(c)
 	response.OkWithDetailed(response.PageResult{
-		List:      policies,
+		List:      localizeRetentionPolicyList(lang, policies),
 		Total:     total,
 		PageIndex: req.PageIndex,
 		PageSize:  req.PageSize,
@@ -63,7 +64,7 @@ func (w *WafDataRetentionApi) GetDetailApi(c *gin.Context) {
 		response.FailWithMessage("获取失败:"+err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(bean, "获取成功", c)
+	response.OkWithDetailed(localizeRetentionPolicy(resolveRequestLang(c), *bean), "获取成功", c)
 }
 
 // ModifyApi 编辑数据保留策略
@@ -103,7 +104,8 @@ func (w *WafDataRetentionApi) GetStatsStatusApi(c *gin.Context) {
 		response.FailWithMessage("获取统计库状态失败:"+err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(st, "获取成功", c)
+	cp := localizeStatsDBStatus(resolveRequestLang(c), *st)
+	response.OkWithDetailed(&cp, "获取成功", c)
 }
 
 // RunCleanupApi 一键触发统计数据清理（空 table_name 执行全部已启用策略，指定表名则立即清理该表）
@@ -157,7 +159,8 @@ func (w *WafDataRetentionApi) GetLogStatusApi(c *gin.Context) {
 		response.FailWithMessage("获取日志库状态失败:"+err.Error(), c)
 		return
 	}
-	response.OkWithDetailed(st, "获取成功", c)
+	cp := localizeLogDBStatus(resolveRequestLang(c), *st)
+	response.OkWithDetailed(&cp, "获取成功", c)
 }
 
 // RunLogCleanupApi 一键触发日志库过期清理（实时表按行删 + 归档分区按保留期回收）

@@ -1,1 +1,2 @@
 *.bat text eol=crlf
+common/i18n/testdata/*.txt whitespace=-trailing-space

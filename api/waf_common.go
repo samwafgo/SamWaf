@@ -98,34 +98,34 @@ func (w *WafCommonApi) ExportExcelApi(c *gin.Context) {
 func (w *WafCommonApi) ImportExcelApi(c *gin.Context) {
 	importTable, ok := c.GetPostForm("import_table")
 	if !ok || importTable != "hosts" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "import_table 仅支持 hosts"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "import_table 仅支持 hosts")})
 		return
 	}
 	importCodeStrategy, ok := c.GetPostForm("import_code_strategy")
 	if !ok || (importCodeStrategy != "0" && importCodeStrategy != "1") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "import_code_strategy 仅支持 0 或 1"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "import_code_strategy 仅支持 0 或 1")})
 		return
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "读取上传文件失败"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "读取上传文件失败")})
 		return
 	}
 	reader, err := file.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "打开上传文件失败"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "打开上传文件失败")})
 		return
 	}
 	defer reader.Close()
 	f, err := excelize.OpenReader(reader)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "解析 Excel 文件失败"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "解析 Excel 文件失败")})
 		return
 	}
 	defer f.Close()
 	rows, err := f.GetRows("Sheet1", excelize.Options{RawCellValue: true})
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "读取 Sheet1 失败"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": LocalizeLogExportMessage(resolveRequestLang(c), "读取 Sheet1 失败")})
 		return
 	}
 	ret := waf_service.ImportHostsExcel(rows, importCodeStrategy)

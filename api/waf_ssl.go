@@ -1,12 +1,14 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/zlog"
 	"SamWaf/enums"
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	modelresp "SamWaf/model/response"
 	"SamWaf/model/spec"
 	"SamWaf/service/waf_service"
 	"SamWaf/utils"
@@ -59,6 +61,10 @@ func (s *WafSslConfigApi) GetSslConfigDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafSslConfigService.GetDetailApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			bean.ExpirationInfo = i18n.SSLStatus(lang, bean.ExpirationInfo)
+			bean.BindHosts = localizeBindHosts(lang, bean.BindHosts)
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -80,6 +86,15 @@ func (s *WafSslConfigApi) GetSslConfigListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		sslList, total, _ := wafSslConfigService.GetListApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			list := make([]modelresp.WafSslConfigRep, len(sslList))
+			copy(list, sslList)
+			for i := range list {
+				list[i].ExpirationInfo = i18n.SSLStatus(lang, list[i].ExpirationInfo)
+				list[i].BindHosts = localizeBindHosts(lang, list[i].BindHosts)
+			}
+			sslList = list
+		}
 		response.OkWithDetailed(response.PageResult{
 			List:      sslList,
 			Total:     total,
@@ -89,6 +104,17 @@ func (s *WafSslConfigApi) GetSslConfigListApi(c *gin.Context) {
 	} else {
 		response.FailWithMessage("解析失败", c)
 	}
+}
+
+func localizeBindHosts(lang string, bindHosts []string) []string {
+	if len(bindHosts) == 0 {
+		return bindHosts
+	}
+	out := make([]string, len(bindHosts))
+	for i, h := range bindHosts {
+		out[i] = i18n.GlobalHostLabel(lang, h)
+	}
+	return out
 }
 
 // DelSslConfigApi 删除SSL证书

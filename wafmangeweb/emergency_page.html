@@ -44,44 +44,52 @@
   .version-bar .ver-val { font-weight: 600; color: #0052d9; }
   .btn-back { background: #f0f2f5; color: #646a73; }
   .btn-back:hover { opacity: .85; }
+  .lang-switch { display: flex; gap: 6px; margin-bottom: 14px; justify-content: flex-end; }
+  .lang-btn { background: #f0f2f5; border: 1px solid #dcdfe6; color: #646a73; border-radius: 4px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .lang-btn.active { background: #0052d9; border-color: #0052d9; color: #fff; }
 </style>
 </head>
 <body>
 <div class="container">
-  <h1>SamWaf 紧急恢复模式</h1>
-  <p class="subtitle">当前版本无法正常访问时，可在此执行版本回退</p>
+  <div id="langSwitch" class="lang-switch" role="group" aria-label="Language">
+    <button type="button" class="lang-btn" data-lang="zh">中文</button>
+    <button type="button" class="lang-btn" data-lang="en">English</button>
+    <button type="button" class="lang-btn" data-lang="ru">Русский</button>
+  </div>
+  <h1 data-i18n="heading">SamWaf 紧急恢复模式</h1>
+  <p class="subtitle" data-i18n="subtitle">当前版本无法正常访问时，可在此执行版本回退</p>
 
   <div id="alertBox"></div>
 
   <!-- 登录区域 -->
   <div id="loginSection">
-    <div class="alert">请使用管理员账号登录以继续操作</div>
+    <div class="alert" data-i18n="loginHint">请使用管理员账号登录以继续操作</div>
     <div class="form-item">
-      <label>账号</label>
-      <input id="inputAccount" type="text" placeholder="管理员账号" />
+      <label data-i18n="labelAccount">账号</label>
+      <input id="inputAccount" type="text" data-i18n-placeholder="placeholderAccount" placeholder="管理员账号" />
     </div>
     <div class="form-item">
-      <label>密码</label>
-      <input id="inputPassword" type="password" placeholder="密码" />
+      <label data-i18n="labelPassword">密码</label>
+      <input id="inputPassword" type="password" data-i18n-placeholder="placeholderPassword" placeholder="密码" />
     </div>
     <div class="form-item" id="otpRow" style="display:none">
-      <label>安全码 (OTP)</label>
-      <input id="inputOtp" type="password" placeholder="动态安全码" />
+      <label data-i18n="labelOtp">安全码 (OTP)</label>
+      <input id="inputOtp" type="password" data-i18n-placeholder="placeholderOtp" placeholder="动态安全码" />
     </div>
-    <button class="btn btn-primary" id="btnLogin">登录</button>
+    <button class="btn btn-primary" id="btnLogin" data-i18n="btnLogin">登录</button>
   </div>
 
   <!-- 备份列表区域 -->
   <div id="backupSection">
     <div id="versionBar" class="version-bar" style="display:none">
-      <div><span class="ver-label">当前运行版本</span><span class="ver-val" id="verValue">-</span><span class="ver-label" id="verName" style="margin-left:8px"></span></div>
+      <div><span class="ver-label" data-i18n="currentVersion">当前运行版本</span><span class="ver-val" id="verValue">-</span><span class="ver-label" id="verName" style="margin-left:8px"></span></div>
     </div>
-    <div class="alert">选择要回退到的版本，回退后服务将自动重启</div>
-    <div id="backupTableWrap"><div class="loading">加载中...</div></div>
+    <div class="alert" data-i18n="backupHint">选择要回退到的版本，回退后服务将自动重启</div>
+    <div id="backupTableWrap"><div class="loading" data-i18n="loading">加载中...</div></div>
     <div class="actions">
-      <button class="btn btn-primary" id="btnRefresh" onclick="loadBackups()">刷新列表</button>
-      <button class="btn btn-back" id="btnBack" style="display:none" onclick="goBack()">返回管理界面</button>
-      <button class="btn" onclick="doLogout()" style="background:#f0f2f5;color:#646a73">退出登录</button>
+      <button class="btn btn-primary" id="btnRefresh" onclick="loadBackups()" data-i18n="btnRefresh">刷新列表</button>
+      <button class="btn btn-back" id="btnBack" style="display:none" onclick="goBack()" data-i18n="btnBack">返回管理界面</button>
+      <button class="btn" onclick="doLogout()" style="background:#f0f2f5;color:#646a73" data-i18n="btnLogout">退出登录</button>
     </div>
   </div>
 
@@ -89,8 +97,8 @@
   <div id="msgSection">
     <div id="msgContent" class="alert success"></div>
     <div class="actions" style="margin-top:12px">
-      <button class="btn btn-primary" onclick="location.reload()">刷新页面</button>
-      <button class="btn btn-back" id="btnBackMsg" style="display:none" onclick="goBack()">返回管理界面</button>
+      <button class="btn btn-primary" onclick="location.reload()" data-i18n="btnReload">刷新页面</button>
+      <button class="btn btn-back" id="btnBackMsg" style="display:none" onclick="goBack()" data-i18n="btnBack">返回管理界面</button>
     </div>
   </div>
 </div>
@@ -98,11 +106,11 @@
 <!-- 确认对话框 -->
 <div class="confirm-overlay" id="confirmOverlay">
   <div class="confirm-box">
-    <h3>确认回退版本</h3>
+    <h3 data-i18n="confirmTitle">确认回退版本</h3>
     <p id="confirmMsg"></p>
     <div class="actions">
-      <button class="btn" onclick="closeConfirm()" style="background:#f0f2f5;color:#646a73">取消</button>
-      <button class="btn btn-danger" id="btnConfirmRollback">确认回退</button>
+      <button class="btn" onclick="closeConfirm()" style="background:#f0f2f5;color:#646a73" data-i18n="btnCancel">取消</button>
+      <button class="btn btn-danger" id="btnConfirmRollback" data-i18n="btnConfirmRollback">确认回退</button>
     </div>
   </div>
 </div>
@@ -110,6 +118,247 @@
 <script>
 // 从当前 URL 推断 API 基础路径（兼容安全路径前缀）
 var EMERGENCY_PATH = '{{EMERGENCY_PATH}}';
+var SERVER_LANG = '{{EMERGENCY_LANG}}';
+
+// 界面文案字典（与页面静态文本同步）
+var I18N_ZH = {
+  pageTitle: 'SamWaf 紧急恢复',
+  heading: 'SamWaf 紧急恢复模式',
+  subtitle: '当前版本无法正常访问时，可在此执行版本回退',
+  loginHint: '请使用管理员账号登录以继续操作',
+  labelAccount: '账号',
+  placeholderAccount: '管理员账号',
+  labelPassword: '密码',
+  placeholderPassword: '密码',
+  labelOtp: '安全码 (OTP)',
+  placeholderOtp: '动态安全码',
+  btnLogin: '登录',
+  currentVersion: '当前运行版本',
+  backupHint: '选择要回退到的版本，回退后服务将自动重启',
+  loading: '加载中...',
+  btnRefresh: '刷新列表',
+  btnBack: '返回管理界面',
+  btnLogout: '退出登录',
+  btnReload: '刷新页面',
+  confirmTitle: '确认回退版本',
+  btnCancel: '取消',
+  btnConfirmRollback: '确认回退',
+  errHttpCrypto: '当前以 HTTP 访问，浏览器未提供 crypto.subtle；请改用 https 或 localhost 访问本页',
+  errAuth: '认证失败，请重新登录',
+  errNeedAccountPassword: '请填写账号和密码',
+  errNeedOtp: '需要安全码',
+  errLoginFailed: '登录失败',
+  errRequestFailed: '请求失败: {msg}',
+  errLoadFailed: '获取失败',
+  emptyBackups: '暂无备份版本',
+  tblVersion: '版本',
+  tblBackupTime: '备份时间',
+  tblSize: '大小',
+  tblAction: '操作',
+  tagRunning: '运行中',
+  tipCurrentRunning: '当前正在运行此版本，无需回退',
+  btnRollback: '回退',
+  confirmRollbackMsg: '确定将程序回退到版本 {version}（{file}）？\n回退后服务将自动重启，请耐心等待。',
+  rollbackInProgress: '正在执行回退，请稍候...',
+  rollbackTriggered: '回退已触发，服务正在重启，请稍后手动刷新页面...',
+  errRollbackFailed: '回退失败: {msg}',
+  errUnknown: '未知错误'
+};
+
+var I18N_EN = {
+  pageTitle: 'SamWaf Emergency Recovery',
+  heading: 'SamWaf Emergency Recovery Mode',
+  subtitle: 'If the current version is not accessible, you can roll back to a previous version here',
+  loginHint: 'Please log in with an administrator account to continue',
+  labelAccount: 'Account',
+  placeholderAccount: 'Administrator account',
+  labelPassword: 'Password',
+  placeholderPassword: 'Password',
+  labelOtp: 'Security code (OTP)',
+  placeholderOtp: 'One-time security code',
+  btnLogin: 'Log in',
+  currentVersion: 'Current version',
+  backupHint: 'Select the version to roll back to. The service will restart automatically after the rollback',
+  loading: 'Loading...',
+  btnRefresh: 'Refresh list',
+  btnBack: 'Back to admin panel',
+  btnLogout: 'Log out',
+  btnReload: 'Reload page',
+  confirmTitle: 'Confirm rollback',
+  btnCancel: 'Cancel',
+  btnConfirmRollback: 'Confirm rollback',
+  errHttpCrypto: 'This page is accessed over HTTP, so the browser does not provide crypto.subtle; please use HTTPS or localhost to open this page',
+  errAuth: 'Authentication failed, please log in again',
+  errNeedAccountPassword: 'Please enter your account and password',
+  errNeedOtp: 'Security code required',
+  errLoginFailed: 'Login failed',
+  errRequestFailed: 'Request failed: {msg}',
+  errLoadFailed: 'Failed to load',
+  emptyBackups: 'No backup versions',
+  tblVersion: 'Version',
+  tblBackupTime: 'Backup time',
+  tblSize: 'Size',
+  tblAction: 'Action',
+  tagRunning: 'Running',
+  tipCurrentRunning: 'This version is currently running, no rollback needed',
+  btnRollback: 'Roll back',
+  confirmRollbackMsg: 'Roll back the program to version {version} ({file})?\nThe service will restart automatically after rollback, please wait.',
+  rollbackInProgress: 'Rolling back, please wait...',
+  rollbackTriggered: 'Rollback triggered. The service is restarting; please reload the page manually later...',
+  errRollbackFailed: 'Rollback failed: {msg}',
+  errUnknown: 'Unknown error'
+};
+
+var I18N_RU = {
+  pageTitle: 'SamWaf — аварийное восстановление',
+  heading: 'Режим аварийного восстановления SamWaf',
+  subtitle: 'Если текущая версия недоступна, здесь можно выполнить откат версии',
+  loginHint: 'Войдите под учётной записью администратора, чтобы продолжить',
+  labelAccount: 'Учётная запись',
+  placeholderAccount: 'Учётная запись администратора',
+  labelPassword: 'Пароль',
+  placeholderPassword: 'Пароль',
+  labelOtp: 'Код безопасности (OTP)',
+  placeholderOtp: 'Динамический код безопасности',
+  btnLogin: 'Войти',
+  currentVersion: 'Текущая версия',
+  backupHint: 'Выберите версию для отката. После отката сервис перезапустится автоматически',
+  loading: 'Загрузка...',
+  btnRefresh: 'Обновить список',
+  btnBack: 'Назад в панель управления',
+  btnLogout: 'Выйти',
+  btnReload: 'Обновить страницу',
+  confirmTitle: 'Подтверждение отката',
+  btnCancel: 'Отмена',
+  btnConfirmRollback: 'Подтвердить откат',
+  errHttpCrypto: 'Страница открыта по HTTP, поэтому браузер не предоставляет crypto.subtle; откройте её по HTTPS или через localhost',
+  errAuth: 'Ошибка авторизации, войдите заново',
+  errNeedAccountPassword: 'Введите учётную запись и пароль',
+  errNeedOtp: 'Требуется код безопасности',
+  errLoginFailed: 'Не удалось войти',
+  errRequestFailed: 'Ошибка запроса: {msg}',
+  errLoadFailed: 'Не удалось получить данные',
+  emptyBackups: 'Резервные версии отсутствуют',
+  tblVersion: 'Версия',
+  tblBackupTime: 'Время резервной копии',
+  tblSize: 'Размер',
+  tblAction: 'Действие',
+  tagRunning: 'Запущена',
+  tipCurrentRunning: 'Эта версия сейчас запущена, откат не требуется',
+  btnRollback: 'Откатить',
+  confirmRollbackMsg: 'Откатить программу до версии {version} ({file})?\nПосле отката сервис перезапустится автоматически, подождите.',
+  rollbackInProgress: 'Выполняется откат, подождите...',
+  rollbackTriggered: 'Откат запущен. Сервис перезапускается, обновите страницу вручную позже...',
+  errRollbackFailed: 'Не удалось выполнить откат: {msg}',
+  errUnknown: 'Неизвестная ошибка'
+};
+
+var I18N = { zh: I18N_ZH, en: I18N_EN, ru: I18N_RU };
+var LANG_STORAGE_KEY = 'samwaf_emergency_lang';
+var currentLang = 'zh';
+
+function normalizeLang(raw) {
+  if (!raw) return '';
+  var s = String(raw).toLowerCase().replace(/_/g, '-');
+  var sep = s.indexOf('-');
+  if (sep >= 0) s = s.substring(0, sep);
+  return (s === 'zh' || s === 'en' || s === 'ru') ? s : '';
+}
+
+function loadPageLang() {
+  var urlLang = '';
+  try {
+    urlLang = normalizeLang(new URLSearchParams(window.location.search).get('lang'));
+  } catch (e) {}
+  if (urlLang) {
+    try { localStorage.setItem(LANG_STORAGE_KEY, urlLang); } catch (e) {}
+    return urlLang;
+  }
+  try {
+    var saved = normalizeLang(localStorage.getItem(LANG_STORAGE_KEY));
+    if (saved) return saved;
+  } catch (e) {}
+  var serverLang = normalizeLang(SERVER_LANG);
+  if (serverLang) return serverLang;
+  return 'zh';
+}
+
+currentLang = loadPageLang();
+
+function t(key, vars) {
+  var table = I18N[currentLang] || I18N.zh;
+  var text = table[key];
+  if (text === undefined) text = I18N.zh[key];
+  if (text === undefined) text = key;
+  if (vars) {
+    for (var k in vars) {
+      if (Object.prototype.hasOwnProperty.call(vars, k)) {
+        text = text.split('{' + k + '}').join(String(vars[k]));
+      }
+    }
+  }
+  return text;
+}
+
+var currentAlert = null;
+var backupList = null;
+var backupLoading = false;
+var pendingMsgKey = '';
+var pendingRollback = null;
+
+function applyLanguage() {
+  document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : currentLang;
+  document.title = t('pageTitle');
+
+  var labels = document.querySelectorAll('[data-i18n]');
+  for (var i = 0; i < labels.length; i++) {
+    labels[i].textContent = t(labels[i].getAttribute('data-i18n'));
+  }
+  var placeholders = document.querySelectorAll('[data-i18n-placeholder]');
+  for (var j = 0; j < placeholders.length; j++) {
+    placeholders[j].setAttribute('placeholder', t(placeholders[j].getAttribute('data-i18n-placeholder')));
+  }
+  var buttons = document.querySelectorAll('#langSwitch .lang-btn');
+  for (var k = 0; k < buttons.length; k++) {
+    var active = buttons[k].getAttribute('data-lang') === currentLang;
+    buttons[k].classList.toggle('active', active);
+    buttons[k].setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
+  if (currentAlert && currentAlert.key) {
+    showAlert(t(currentAlert.key, currentAlert.vars), currentAlert.type, currentAlert.key, currentAlert.vars);
+  }
+  if (backupList) {
+    renderBackupList(backupList);
+  } else if (backupLoading) {
+    var wrap = document.getElementById('backupTableWrap');
+    if (wrap) wrap.innerHTML = '<div class="loading">' + escHtml(t('loading')) + '</div>';
+  }
+  if (pendingMsgKey) {
+    document.getElementById('msgContent').textContent = t(pendingMsgKey);
+  }
+  if (pendingRollback) {
+    updateConfirmMessage(pendingRollback);
+  }
+}
+
+function setLang(lang) {
+  var normalized = normalizeLang(lang);
+  if (!normalized) return;
+  currentLang = normalized;
+  try { localStorage.setItem(LANG_STORAGE_KEY, normalized); } catch (e) {}
+  applyLanguage();
+}
+
+(function initLangButtons() {
+  var buttons = document.querySelectorAll('#langSwitch .lang-btn');
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener('click', function() {
+      setLang(this.getAttribute('data-lang'));
+    });
+  }
+})();
+
 (function() {
   var fullPath = window.location.pathname;
   var suffix = '/' + EMERGENCY_PATH;
@@ -233,7 +482,7 @@ function _getAesKey() {
     // crypto.subtle 只在安全上下文(HTTPS/localhost)存在。走 HTTP 从局域网 IP 打开时它是
     // undefined，此路不通——这种部署下正常路径是上面的 v2 通道，legacy 只是兜底。
     if (!window.crypto || !window.crypto.subtle) {
-      return Promise.reject(new Error('当前以 HTTP 访问，浏览器未提供 crypto.subtle；请改用 https 或 localhost 访问本页'));
+      return Promise.reject(new Error(t('errHttpCrypto')));
     }
     var keyBytes = new TextEncoder().encode(_AES_KEY_RAW);
     _cryptoKeyPromise = crypto.subtle.importKey('raw', keyBytes, { name: 'AES-CBC' }, false, ['encrypt', 'decrypt']);
@@ -269,7 +518,7 @@ function apiFetch(url, options) {
     .then(function(r) {
       if (r.status === 401 || r.status === 403) {
         doLogout();
-        throw new Error('认证失败，请重新登录');
+        throw new Error(t('errAuth'));
       }
       return r.json();
     })
@@ -315,9 +564,14 @@ function _showBackBtn() {
 
 var token = '';
 
-function showAlert(msg, type) {
+function showAlert(msg, type, key, vars) {
+  currentAlert = msg ? { key: key || null, vars: vars || null, type: type || '' } : null;
   var el = document.getElementById('alertBox');
   el.innerHTML = msg ? '<div class="alert ' + (type||'') + '">' + escHtml(msg) + '</div>' : '';
+}
+
+function showAlertKey(key, type, vars) {
+  showAlert(t(key, vars), type, key, vars);
 }
 
 function showSection(name) {
@@ -358,9 +612,10 @@ function enterBackupSection() {
 
 // 初始化：检查 localStorage 里是否已有 token
 (function init() {
-  var t = localStorage.getItem('access_token');
-  if (t) {
-    token = t;
+  applyLanguage();
+  var savedToken = localStorage.getItem('access_token');
+  if (savedToken) {
+    token = savedToken;
     enterBackupSection();
   } else {
     showSection('loginSection');
@@ -372,7 +627,7 @@ function doLogin() {
   var account = document.getElementById('inputAccount').value.trim();
   var password = document.getElementById('inputPassword').value;
   var otp = document.getElementById('inputOtp').value;
-  if (!account || !password) { showAlert('请填写账号和密码', 'danger'); return; }
+  if (!account || !password) { showAlertKey('errNeedAccountPassword', 'danger'); return; }
 
   // 登录请求发送明文 JSON（后端 SecApi 中间件不解密普通 web JSON POST）
   apiFetch(apiUrl('/api/v1/login'), {
@@ -388,75 +643,95 @@ function doLogin() {
       enterBackupSection();
     } else if (res.code === -2) {
       document.getElementById('otpRow').style.display = '';
-      showAlert(res.msg || '需要安全码', 'danger');
+      showAlert(res.msg || t('errNeedOtp'), 'danger');
     } else {
-      showAlert(res.msg || '登录失败', 'danger');
+      showAlert(res.msg || t('errLoginFailed'), 'danger');
     }
   })
-  .catch(function(e) { showAlert('请求失败: ' + e.message, 'danger'); });
+  .catch(function(e) { showAlertKey('errRequestFailed', 'danger', { msg: e.message }); });
+}
+
+function renderBackupList(list) {
+  var wrap = document.getElementById('backupTableWrap');
+  if (!wrap) return;
+  if (!list || list.length === 0) {
+    wrap.innerHTML = '<div class="loading">' + escHtml(t('emptyBackups')) + '</div>';
+    wrap._list = list || [];
+    return;
+  }
+  var locale = currentLang === 'zh' ? 'zh-CN' : (currentLang === 'ru' ? 'ru-RU' : 'en-US');
+  var html = '<table><thead><tr><th>' + escHtml(t('tblVersion')) + '</th><th>' + escHtml(t('tblBackupTime')) +
+    '</th><th>' + escHtml(t('tblSize')) + '</th><th>' + escHtml(t('tblAction')) + '</th></tr></thead><tbody>';
+  list.forEach(function(b, i) {
+    var isCurrent = currentVersion && b.version === currentVersion;
+    var vTag = b.version === 'unknown'
+      ? '<span class="tag unknown">unknown</span>'
+      : '<span class="tag">' + escHtml(b.version) + '</span>';
+    if (isCurrent) vTag += ' <span class="tag" style="background:#f6ffed;color:#135200;margin-left:4px">' + escHtml(t('tagRunning')) + '</span>';
+    var ts = new Date(b.backup_time).toLocaleString(locale);
+    var size = (b.file_size / 1024 / 1024).toFixed(2) + ' MB';
+    var btn = isCurrent
+      ? '<button class="btn btn-danger" disabled title="' + escHtml(t('tipCurrentRunning')) + '">' + escHtml(t('btnRollback')) + '</button>'
+      : '<button class="btn btn-danger" onclick="askRollback(' + i + ')">' + escHtml(t('btnRollback')) + '</button>';
+    html += '<tr>'
+      + '<td>' + vTag + '</td>'
+      + '<td>' + ts + '</td>'
+      + '<td>' + size + '</td>'
+      + '<td>' + btn + '</td>'
+      + '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+  wrap._list = list;
 }
 
 function loadBackups() {
   var wrap = document.getElementById('backupTableWrap');
-  wrap.innerHTML = '<div class="loading">加载中...</div>';
+  backupLoading = true;
+  backupList = null;
+  wrap.innerHTML = '<div class="loading">' + escHtml(t('loading')) + '</div>';
 
   apiFetch(apiUrl('/api/v1/sysinfo/rollbacklist'), {
     headers: reqHeaders({ 'X-Token': token })
   })
   .then(function(res) {
-    if (res.code !== 0) { showAlert(res.msg || '获取失败', 'danger'); wrap.innerHTML = ''; return; }
+    backupLoading = false;
+    if (res.code !== 0) { showAlert(res.msg || t('errLoadFailed'), 'danger'); wrap.innerHTML = ''; return; }
     var list = res.data;
-    if (!list || list.length === 0) {
-      wrap.innerHTML = '<div class="loading">暂无备份版本</div>';
-      return;
-    }
-    var html = '<table><thead><tr><th>版本</th><th>备份时间</th><th>大小</th><th>操作</th></tr></thead><tbody>';
-    list.forEach(function(b, i) {
-      var isCurrent = currentVersion && b.version === currentVersion;
-      var vTag = b.version === 'unknown'
-        ? '<span class="tag unknown">unknown</span>'
-        : '<span class="tag">' + escHtml(b.version) + '</span>';
-      if (isCurrent) vTag += ' <span class="tag" style="background:#f6ffed;color:#135200;margin-left:4px">运行中</span>';
-      var ts = new Date(b.backup_time).toLocaleString('zh-CN');
-      var size = (b.file_size / 1024 / 1024).toFixed(2) + ' MB';
-      var btn = isCurrent
-        ? '<button class="btn btn-danger" disabled title="当前正在运行此版本，无需回退">回退</button>'
-        : '<button class="btn btn-danger" onclick="askRollback(' + i + ')">回退</button>';
-      html += '<tr>'
-        + '<td>' + vTag + '</td>'
-        + '<td>' + ts + '</td>'
-        + '<td>' + size + '</td>'
-        + '<td>' + btn + '</td>'
-        + '</tr>';
-    });
-    html += '</tbody></table>';
-    wrap.innerHTML = html;
-    wrap._list = list;
+    backupList = list || [];
+    renderBackupList(backupList);
   })
-  .catch(function(e) { showAlert(e.message, 'danger'); wrap.innerHTML = ''; });
+  .catch(function(e) { backupLoading = false; showAlert(e.message, 'danger'); wrap.innerHTML = ''; });
 }
 
 var pendingVersion = '';
+function updateConfirmMessage(b) {
+  if (!b) return;
+  document.getElementById('confirmMsg').textContent =
+    t('confirmRollbackMsg', { version: b.version, file: b.file_name });
+}
+
 function askRollback(idx) {
   var list = document.getElementById('backupTableWrap')._list || [];
   var b = list[idx];
   if (!b) return;
   pendingVersion = b.version;
-  document.getElementById('confirmMsg').textContent =
-    '确定将程序回退到版本 ' + b.version + '（' + b.file_name + '）？\n回退后服务将自动重启，请耐心等待。';
+  pendingRollback = b;
+  updateConfirmMessage(b);
   document.getElementById('confirmOverlay').classList.add('active');
   document.getElementById('btnConfirmRollback').onclick = doRollback;
 }
 
 function closeConfirm() {
   document.getElementById('confirmOverlay').classList.remove('active');
+  pendingRollback = null;
 }
 
 function doRollback() {
   closeConfirm();
   var btn = document.getElementById('btnRefresh');
   btn.disabled = true;
-  showAlert('正在执行回退，请稍候...', '');
+  showAlertKey('rollbackInProgress', '');
 
   apiFetch(apiUrl('/api/v1/sysinfo/rollback?version=' + encodeURIComponent(pendingVersion)), {
     headers: reqHeaders({ 'X-Token': token })
@@ -464,15 +739,16 @@ function doRollback() {
   .then(function(res) {
     btn.disabled = false;
     if (res.code === 0) {
-      document.getElementById('msgContent').textContent = '回退已触发，服务正在重启，请稍后手动刷新页面...';
+      pendingMsgKey = 'rollbackTriggered';
+      document.getElementById('msgContent').textContent = t('rollbackTriggered');
       showSection('msgSection');
     } else {
-      showAlert('回退失败: ' + (res.msg || '未知错误'), 'danger');
+      showAlertKey('errRollbackFailed', 'danger', { msg: res.msg || t('errUnknown') });
     }
   })
   .catch(function(e) {
     btn.disabled = false;
-    showAlert('请求失败: ' + e.message, 'danger');
+    showAlertKey('errRequestFailed', 'danger', { msg: e.message });
   });
 }
 

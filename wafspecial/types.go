@@ -90,6 +90,7 @@ type RuleView struct {
 	GlobalAction       string   `json:"global_action"`
 	SiteAction         string   `json:"site_action"`      // inherit | off | observe | block（全局视角为空）
 	EffectiveAction    string   `json:"effective_action"` // off | observe | block
+	Localized          bool     `json:"localized"`        // true=文案已按请求语言本地化（非中文请求）
 }
 
 // RequestInput 请求阶段检测输入（复用 WafEngine 已解析字段，零重复读体/解码）
@@ -120,7 +121,7 @@ type MatchResult struct {
 	ShortName  string
 	RuleName   string
 	RiskLevel  int
-	LogLabel   string // 统一冒号前缀标签：专项防护:SAMWAF-xxxxxx ...
+	LogLabel   string // 统一冒号前缀标签：专项防护:SAMWAF-xxxxxx（可带 (观察)/(脱敏) 后缀）
 	MaskedBody []byte // 仅响应阶段 safe_mask 拦截时非空
 }
 
@@ -146,7 +147,9 @@ func IsValidUpgradePolicy(policy string) bool {
 	}
 }
 
-// FormatLogLabel 统一生成冒号前缀标签，便于风险日志自动归入「专项防护」分组
+// FormatLogLabel 统一生成冒号前缀标签，便于风险日志自动归入「专项防护」分组。
+// 写入格式与上游保持一致（含 shortName），保证 inferAttackType/攻击分类不变；
+// 展示与过滤通过 i18n.RuleLabel / RuleFilterValues 按语言转换。
 func FormatLogLabel(ruleID, shortName, action, phase string) string {
 	base := "专项防护:" + ruleID + " " + shortName
 	if action == ActionObserve {

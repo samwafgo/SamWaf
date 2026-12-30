@@ -14,6 +14,7 @@ package waf_service
 // 其它排序字段没有这个性质，所以跨分区时强制按时间排序（SortForcedTime 会告诉前端说明一句）。
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/validfield"
 	"SamWaf/common/zlog"
 	"SamWaf/innerbean"
@@ -141,9 +142,76 @@ func InvalidateShardCounts() {
 // countCacheKey 非时间条件的签名 + 分区名。时间条件不进键——只有完整覆盖时才会用到本缓存。
 func countCacheKey(req request.WafAttackLogSearch, shard string) string {
 	return strings.Join([]string{
-		shard, req.ViewType, req.HostCode, req.Rule, req.ReqUuid, req.Action,
+		shard, req.ViewType, req.HostCode, req.Rule, req.RuleCode, req.ReqUuid, req.Action, req.ActionCode,
+		req.Country, req.CountryCode,
 		req.SrcIp, req.StatusCode, req.Method, req.LogOnlyMode, req.FilterBy, req.FilterValue, strconv.Quote(req.URLKeyword),
 	}, "")
+}
+
+// logFilterCond — одно готовое условие фильтра с аргументами плейсхолдеров.
+type logFilterCond struct {
+	clause string
+	args   []interface{}
+}
+
+func logInCond(column string, vals []string) logFilterCond {
+	ph := make([]string, len(vals))
+	args := make([]interface{}, len(vals))
+	for i, v := range vals {
+		ph[i] = "?"
+		args[i] = v
+	}
+	return logFilterCond{clause: column + " in (" + strings.Join(ph, ",") + ")", args: args}
+}
+
+// ruleFilterCond: LIKE по семейству префиксов, иначе IN по всем вариантам
+// хранимого китайского значения (сырьё/локализованная подпись/код).
+func ruleFilterCond(column, input string) *logFilterCond {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return nil
+	}
+	if prefix := i18n.RuleFilterPrefix(input); prefix != "" {
+		return &logFilterCond{clause: column + " like ?", args: []interface{}{prefix + "%"}}
+	}
+	vals := i18n.RuleFilterValues(input)
+	if len(vals) == 0 {
+		return &logFilterCond{clause: column + "=?", args: []interface{}{input}}
+	}
+	c := logInCond(column, vals)
+	return &c
+}
+
+func actionFilterCond(column, input string) *logFilterCond {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return nil
+	}
+	vals := i18n.ActionFilterValues(input)
+	if len(vals) == 0 {
+		return &logFilterCond{clause: column + "=?", args: []interface{}{input}}
+	}
+	c := logInCond(column, vals)
+	return &c
+}
+
+func countryFilterCond(column, input string) *logFilterCond {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return nil
+	}
+	vals := i18n.CountryFilterValues(input)
+	if len(vals) == 0 {
+		return &logFilterCond{clause: column + "=?", args: []interface{}{input}}
+	}
+	c := logInCond(column, vals)
+	return &c
+}
+
+type splitFilterCond struct {
+	special   bool
+	args      []interface{}
+	likeValue string
 }
 
 // logQuery 一个分区上组装好的查询：条件、参数、选列与强制索引都定死了，
@@ -189,6 +257,23 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 	/*where条件*/
 	var whereField = ""
 	var whereValues []interface{}
+	var splitFilterConds []splitFilterCond
+
+	ruleInput := strings.TrimSpace(req.Rule)
+	if ruleInput == "" {
+		ruleInput = strings.TrimSpace(req.RuleCode)
+	}
+	actionInput := strings.TrimSpace(req.Action)
+	if actionInput == "" {
+		actionInput = strings.TrimSpace(req.ActionCode)
+	}
+	countryInput := strings.TrimSpace(req.Country)
+	if countryInput == "" {
+		countryInput = strings.TrimSpace(req.CountryCode)
+	}
+	ruleCond := ruleFilterCond("rule", ruleInput)
+	actionCond := actionFilterCond("action", actionInput)
+	countryCond := countryFilterCond("country", countryInput)
 
 	//where字段
 	{
@@ -208,11 +293,11 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 			}
 			whereField = whereField + " host_code=? "
 		}
-		if len(req.Rule) > 0 {
+		if ruleCond != nil {
 			if len(whereField) > 0 {
 				whereField = whereField + " and "
 			}
-			whereField = whereField + " rule=? "
+			whereField = whereField + " " + ruleCond.clause + " "
 		}
 		if len(req.ReqUuid) > 0 {
 			if len(whereField) > 0 {
@@ -220,11 +305,17 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 			}
 			whereField = whereField + " req_uuid=? "
 		}
-		if len(req.Action) > 0 {
+		if actionCond != nil {
 			if len(whereField) > 0 {
 				whereField = whereField + " and "
 			}
-			whereField = whereField + " action=? "
+			whereField = whereField + " " + actionCond.clause + " "
+		}
+		if countryCond != nil {
+			if len(whereField) > 0 {
+				whereField = whereField + " and "
+			}
+			whereField = whereField + " " + countryCond.clause + " "
 		}
 		if len(req.SrcIp) > 0 {
 			if len(whereField) > 0 {
@@ -250,32 +341,75 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 			}
 			whereField = whereField + " log_only_mode=? "
 		}
-		for _, by := range splitFilterBys {
-
-			if len(by) > 0 {
-				if !validfield.IsValidWebLogFilterField(by) {
-					return nil, errors.New("输入过滤字段不合法")
-				}
-				if len(whereField) > 0 {
-					whereField = whereField + " and "
-				}
-				if by == "guest_identification" {
-					by = "guest_id_entification"
-				}
-				if by == "header" && !isLegacyTable {
-					// header 随报文搬进 event_payload：访问日志视图没有这一列，
-					// 安全事件视图走报文子查询（该视图行数小、且必有报文）。
-					if !isEventView {
-						return nil, errors.New("「请求」全文筛选仅在安全事件视图可用，访问日志视图请改用 UA / Referer 筛选")
-					}
-					if tier.Payload == "" {
-						return nil, errors.New("该分片没有报文表，无法按「请求」内容筛选")
-					}
-					whereField = whereField + " req_uuid in (select req_uuid from " + tier.Payload + " where header like ?) "
-				} else {
-					whereField = whereField + " " + by + " like ? "
-				}
+		splitFilterConds = make([]splitFilterCond, 0, len(splitFilterBys))
+		for i, by := range splitFilterBys {
+			if len(by) == 0 {
+				continue
 			}
+			var val string
+			if i < len(splitFilterValues) {
+				val = splitFilterValues[i]
+			}
+			if !validfield.IsValidWebLogFilterField(by) {
+				return nil, errors.New("输入过滤字段不合法")
+			}
+			if len(whereField) > 0 {
+				whereField = whereField + " and "
+			}
+			field := by
+			if field == "guest_identification" {
+				field = "guest_id_entification"
+			}
+			if field == "rule" && val != "" {
+				c := ruleFilterCond("rule", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "rule_code" && val != "" {
+				c := ruleFilterCond("rule", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "action" && val != "" {
+				c := actionFilterCond("action", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "action_code" && val != "" {
+				c := actionFilterCond("action", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "country" && val != "" {
+				c := countryFilterCond("country", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "country_code" && val != "" {
+				c := countryFilterCond("country", val)
+				whereField = whereField + " " + c.clause + " "
+				splitFilterConds = append(splitFilterConds, splitFilterCond{special: true, args: c.args})
+				continue
+			}
+			if field == "header" && !isLegacyTable {
+				// header 随报文搬进 event_payload：访问日志视图没有这一列，
+				// 安全事件视图走报文子查询（该视图行数小、且必有报文）。
+				if !isEventView {
+					return nil, errors.New("「请求」全文筛选仅在安全事件视图可用，访问日志视图请改用 UA / Referer 筛选")
+				}
+				if tier.Payload == "" {
+					return nil, errors.New("该分片没有报文表，无法按「请求」内容筛选")
+				}
+				whereField = whereField + " req_uuid in (select req_uuid from " + tier.Payload + " where header like ?) "
+			} else {
+				whereField = whereField + " " + field + " like ? "
+			}
+			splitFilterConds = append(splitFilterConds, splitFilterCond{likeValue: val})
 		}
 	}
 	//强制索引
@@ -327,14 +461,17 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 		if len(req.HostCode) > 0 {
 			whereValues = append(whereValues, req.HostCode)
 		}
-		if len(req.Rule) > 0 {
-			whereValues = append(whereValues, req.Rule)
+		if ruleCond != nil {
+			whereValues = append(whereValues, ruleCond.args...)
 		}
 		if len(req.ReqUuid) > 0 {
 			whereValues = append(whereValues, req.ReqUuid)
 		}
-		if len(req.Action) > 0 {
-			whereValues = append(whereValues, req.Action)
+		if actionCond != nil {
+			whereValues = append(whereValues, actionCond.args...)
+		}
+		if countryCond != nil {
+			whereValues = append(whereValues, countryCond.args...)
 		}
 		if len(req.SrcIp) > 0 {
 			whereValues = append(whereValues, req.SrcIp)
@@ -348,10 +485,12 @@ func buildLogQuery(req request.WafAttackLogSearch, shardName string, ignoreTime 
 		if len(req.LogOnlyMode) > 0 {
 			whereValues = append(whereValues, req.LogOnlyMode)
 		}
-		for _, val := range splitFilterValues {
-			if len(val) > 0 {
-				whereValues = append(whereValues, "%"+val+"%")
+		for _, fc := range splitFilterConds {
+			if fc.special {
+				whereValues = append(whereValues, fc.args...)
+				continue
 			}
+			whereValues = append(whereValues, "%"+fc.likeValue+"%")
 		}
 	}
 

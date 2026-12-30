@@ -1,6 +1,11 @@
 package utils
 
-import "strings"
+import (
+	"SamWaf/common/i18n"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
 
 const (
 	LangZH = "zh_CN"
@@ -9,57 +14,9 @@ const (
 )
 
 // NormalizeLang 将前端请求头、查询参数或 Accept-Language 片段归一为标准语言标识。
-// 空值或非法值统一回退为 zh_CN。
+// 与 i18n.NormalizeLang 保持完全一致：仅支持 zh_CN / en_US / ru_RU，其余回退 zh_CN。
 func NormalizeLang(raw string) string {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return LangZH
-	}
-	// 兼容 Accept-Language 列表格式（如 "ru-RU,ru;q=0.9,en;q=0.8"）
-	if idx := strings.IndexByte(s, ','); idx >= 0 {
-		s = strings.TrimSpace(s[:idx])
-	}
-	if idx := strings.IndexByte(s, ';'); idx >= 0 {
-		s = strings.TrimSpace(s[:idx])
-	}
-	if s == "" {
-		return LangZH
-	}
-	s = strings.ReplaceAll(s, "-", "_")
-	lower := strings.ToLower(s)
-	switch {
-	case lower == "zh" || strings.HasPrefix(lower, "zh_"):
-		return LangZH
-	case lower == "en" || strings.HasPrefix(lower, "en_"):
-		return LangEN
-	case lower == "ru" || strings.HasPrefix(lower, "ru_"):
-		return LangRU
-	}
-	// 保留未来社区语言的规范形式（如 ja_JP / de_DE / fr）
-	parts := strings.Split(s, "_")
-	base := strings.ToLower(strings.TrimSpace(parts[0]))
-	if len(base) < 2 || len(base) > 3 {
-		return LangZH
-	}
-	for i := 0; i < len(base); i++ {
-		if base[i] < 'a' || base[i] > 'z' {
-			return LangZH
-		}
-	}
-	if len(parts) >= 2 && len(parts[1]) == 2 {
-		region := strings.ToUpper(strings.TrimSpace(parts[1]))
-		validRegion := true
-		for i := 0; i < len(region); i++ {
-			if region[i] < 'A' || region[i] > 'Z' {
-				validRegion = false
-				break
-			}
-		}
-		if validRegion {
-			return base + "_" + region
-		}
-	}
-	return base
+	return i18n.NormalizeLang(raw)
 }
 
 // LangBase 提取短语种码（如 zh_CN -> zh, en_US -> en, ru_RU -> ru），用于 i18n Map 查找。
@@ -77,6 +34,28 @@ func ResolveLang(candidates ...string) string {
 		if strings.TrimSpace(c) != "" {
 			return NormalizeLang(c)
 		}
+	}
+	return LangZH
+}
+
+// ResolveRequestLang 解析管理端请求语言：middleware 写入的 samwaf_lang > X-Lang 头 > ?lang= > zh_CN。
+func ResolveRequestLang(c *gin.Context) string {
+	if c == nil {
+		return LangZH
+	}
+	if v, ok := c.Get("samwaf_lang"); ok {
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			return NormalizeLang(s)
+		}
+	}
+	if c.Request == nil {
+		return LangZH
+	}
+	if s := c.GetHeader("X-Lang"); strings.TrimSpace(s) != "" {
+		return NormalizeLang(s)
+	}
+	if s := c.Query("lang"); strings.TrimSpace(s) != "" {
+		return NormalizeLang(s)
 	}
 	return LangZH
 }

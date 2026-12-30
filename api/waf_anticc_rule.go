@@ -1,7 +1,9 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model"
+	"SamWaf/utils"
 	"strings"
 
 	"SamWaf/enums"
@@ -62,6 +64,15 @@ func (w *WafAntiCCRuleApi) GetListApi(c *gin.Context) {
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return
+	}
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH && len(list) > 0 {
+		localized := make([]model.AntiCCRule, len(list))
+		for idx := range list {
+			localized[idx] = list[idx]
+			localized[idx].RuleName = i18n.AntiCCRuleLabel(lang, localized[idx].RuleName)
+			localized[idx].Remarks = i18n.AntiCCRuleLabel(lang, localized[idx].Remarks)
+		}
+		list = localized
 	}
 	response.OkWithDetailed(response.PageResult{
 		List:      withCaptchaExclude(list),

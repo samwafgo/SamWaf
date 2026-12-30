@@ -46,11 +46,11 @@ func logExportFailure(c *gin.Context, err error) {
 	if code == "EXPORT_FORBIDDEN" || code == "FORBIDDEN" {
 		resultCode = response.FORBIDDEN
 	}
-	response.Result(resultCode, gin.H{"error_code": code}, message, c)
+	response.Result(resultCode, gin.H{"error_code": code}, LocalizeLogExportMessage(resolveRequestLang(c), message), c)
 }
 
 func logExportInvalid(c *gin.Context, message string) {
-	response.FailWithDetailed(gin.H{"error_code": "EXPORT_INVALID_REQUEST"}, message, c)
+	response.FailWithDetailed(gin.H{"error_code": "EXPORT_INVALID_REQUEST"}, LocalizeLogExportMessage(resolveRequestLang(c), message), c)
 }
 
 func validLogExportID(c *gin.Context) (string, bool) {
@@ -267,11 +267,11 @@ func (WafLogExportAPI) Download(c *gin.Context) {
 	id := c.Param("id")
 	var req request.LogExportDownloadReq
 	if err := c.ShouldBindQuery(&req); err != nil || !logExportIDPattern.MatchString(id) || !logExportTicketPattern.MatchString(req.Ticket) {
-		c.JSON(http.StatusBadRequest, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": "下载参数不正确"})
+		c.JSON(http.StatusBadRequest, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": LocalizeLogExportMessage(resolveRequestLang(c), "下载参数不正确")})
 		return
 	}
 	if c.GetHeader("Range") != "" {
-		c.JSON(http.StatusRequestedRangeNotSatisfiable, gin.H{"error_code": "EXPORT_RANGE_UNSUPPORTED", "message": "日志包须整包下载，请重新申请下载票据"})
+		c.JSON(http.StatusRequestedRangeNotSatisfiable, gin.H{"error_code": "EXPORT_RANGE_UNSUPPORTED", "message": LocalizeLogExportMessage(resolveRequestLang(c), "日志包须整包下载，请重新申请下载票据")})
 		return
 	}
 	download, err := waf_service.WafLogExportServiceApp.OpenDownload(c.Request.Context(), id, req.Ticket, utils.GetManageClientIP(c))
@@ -284,7 +284,7 @@ func (WafLogExportAPI) Download(c *gin.Context) {
 		if status < 400 || status > 599 {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{"error_code": code, "message": message})
+		c.JSON(status, gin.H{"error_code": code, "message": LocalizeLogExportMessage(resolveRequestLang(c), message)})
 		return
 	}
 	streamLogExportDownload(c, id, download)

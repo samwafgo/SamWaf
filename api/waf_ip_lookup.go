@@ -1,8 +1,10 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/utils"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -34,8 +36,8 @@ func (w *WafIPLookupApi) LookupApi(c *gin.Context) {
 	}
 	result, err := wafIPLookupService.Lookup(req.Ip, sources)
 	if err != nil {
-		response.FailWithMessage(err.Error(), c)
+		response.FailWithMessage(i18n.Message(utils.ResolveRequestLang(c), err.Error()), c)
 		return
 	}
-	response.OkWithDetailed(result, "查询成功", c)
+	response.OkWithDetailed(localizeIPLookupResult(utils.ResolveRequestLang(c), result), "查询成功", c)
 }

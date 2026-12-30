@@ -94,6 +94,7 @@ var (
 	GWAF_SECURITY_ENTRY_ENABLE   bool   = false            //是否启用安全路径入口
 	GWAF_SECURITY_ENTRY_PATH     string = ""               //安全路径（18位随机码）
 	GWAF_SECURITY_EMERGENCY_PATH string = ""               //应急恢复路径（随机生成，首次启动自动写入 conf/config.yml）
+	GWAF_PUBLIC_PAGE_LANG        string = "auto"           //内置公开页面语言: auto|zh|en|ru
 
 	//zlog 日志相关信息
 	GWAF_LOG_OUTPUT_FORMAT       string              = "console"           //zlog输出格式 控制台格式console,json格式

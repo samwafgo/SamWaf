@@ -5,6 +5,7 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -299,8 +300,18 @@ func copyMap(src map[string]interface{}) map[string]interface{} {
 // @Success      200   {object}  response.Response  "预览成功"
 // @Security     ApiKeyAuth
 // @Router       /notify/subscription/preview [post]
+// notifyPreviewRequest — request.WafNotifySubscriptionPreviewReq + опциональный lang.
+// model/request вне закрытого списка файлов этой правки, поэтому поле объявлено локально.
+type notifyPreviewRequest struct {
+	MessageType     string `json:"message_type" binding:"required"`
+	ChannelType     string `json:"channel_type"`
+	TitleTemplate   string `json:"title_template"`
+	ContentTemplate string `json:"content_template"`
+	Lang            string `json:"lang,omitempty"`
+}
+
 func (w *WafNotifySubscriptionApi) PreviewApi(c *gin.Context) {
-	var req request.WafNotifySubscriptionPreviewReq
+	var req notifyPreviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage("解析失败", c)
 		return
@@ -314,13 +325,18 @@ func (w *WafNotifySubscriptionApi) PreviewApi(c *gin.Context) {
 		return
 	}
 
-	ev := waf_service.SampleNotifyEvent(req.MessageType)
+	lang := utils.ResolveRequestLang(c)
+	if normalized, ok := waf_service.NormalizeNotifyChannelLang(req.Lang); ok && normalized != "" {
+		lang = normalized
+	}
+
+	ev := waf_service.SampleNotifyEventForLang(req.MessageType, lang)
 	sub := model.NotifySubscription{
 		MessageType:     req.MessageType,
 		TitleTemplate:   req.TitleTemplate,
 		ContentTemplate: req.ContentTemplate,
 	}
-	title, content, used := waf_service.RenderNotifyMessage(sub, req.ChannelType, ev)
+	title, content, used := waf_service.RenderNotifyMessageForLang(sub, req.ChannelType, ev, lang)
 
 	response.OkWithDetailed(gin.H{
 		"title":         title,

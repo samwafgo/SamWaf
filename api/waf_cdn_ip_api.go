@@ -1,8 +1,11 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,6 +18,14 @@ type WafCDNIPApi struct {
 // GetListApi 厂商列表(合并元数据+运行态，脱敏，不含明文凭证)
 func (w *WafCDNIPApi) GetListApi(c *gin.Context) {
 	list := wafCDNIPService.GetProviderList()
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH && len(list) > 0 {
+		localized := make([]waf_service.CDNProviderView, len(list))
+		for idx := range list {
+			localized[idx] = list[idx]
+			localized[idx].Name = i18n.CDNProviderName(lang, localized[idx].Name)
+		}
+		list = localized
+	}
 	response.OkWithDetailed(list, "获取成功", c)
 }
 

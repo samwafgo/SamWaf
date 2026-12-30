@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/uuid"
 	"SamWaf/common/zlog"
 	"SamWaf/enums"
@@ -168,6 +169,9 @@ func (w *WafRuleAPi) GetDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		wafHost := wafRuleService.GetDetailApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			wafHost.RuleVersionName = i18n.RuleVersionName(lang, wafHost.RuleVersionName)
+		}
 		response.OkWithDetailed(wafHost, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -189,6 +193,7 @@ func (w *WafRuleAPi) GetListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		wafRules, total, _ := wafRuleService.GetListApi(req)
+		wafRules = localizeRuleVersions(c, wafRules)
 		response.OkWithDetailed(response.PageResult{
 			List:      wafRules,
 			Total:     total,
@@ -200,11 +205,24 @@ func (w *WafRuleAPi) GetListApi(c *gin.Context) {
 	}
 }
 
+func localizeRuleVersions(c *gin.Context, wafRules []model.Rules) []model.Rules {
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		list := make([]model.Rules, len(wafRules))
+		copy(list, wafRules)
+		for i := range list {
+			list[i].RuleVersionName = i18n.RuleVersionName(lang, list[i].RuleVersionName)
+		}
+		return list
+	}
+	return wafRules
+}
+
 func (w *WafRuleAPi) GetListByHostCodeApi(c *gin.Context) {
 	var req request.WafRuleSearchReq
 	err := c.ShouldBind(&req)
 	if err == nil {
 		wafRules, total, _ := wafRuleService.GetListByHostCodeApi(req)
+		wafRules = localizeRuleVersions(c, wafRules)
 		response.OkWithDetailed(response.PageResult{
 			List:      wafRules,
 			Total:     total,
@@ -601,16 +619,17 @@ func (w *WafRuleAPi) TestRuleApi(c *gin.Context) {
 		effectiveSkipModules = info.SkipModules
 	}
 
+	lang := utils.ResolveRequestLang(c)
 	response.OkWithDetailed(gin.H{
 		"is_match":               len(ruleMatches) > 0,
 		"matched_rules":          matchedRules,
 		"matched_rule_details":   matchedRuleDetails,
 		"effective_action":       effectiveAction,
 		"effective_skip_modules": effectiveSkipModules,
-		"parsed_country":         country,
+		"parsed_country":         localizeGeoCountryWithCode(lang, country, countryCode),
 		"parsed_country_code":    countryCode,
-		"parsed_province":        province,
-		"parsed_city":            city,
+		"parsed_province":        i18n.GeoDetailLabel(lang, province),
+		"parsed_city":            i18n.GeoDetailLabel(lang, city),
 	}, "测试完成", c)
 }
 
@@ -638,10 +657,8 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 		return
 	}
 
-	sysPrompt := ruleGenSystemPromptZH
-	if utils.LangBase(resolveRequestLang(c, req.Lang)) != "zh" {
-		sysPrompt = ruleGenSystemPromptEN
-	}
+	lang := resolveRequestLang(c, req.Lang)
+	sysPrompt := ruleGenSystemPromptForLang(lang)
 	messages := []model.GptMessage{
 		{Role: "system", Content: sysPrompt},
 		{Role: "user", Content: intent},
@@ -658,7 +675,7 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 		attempts++
 		out, err := callGPTOnce(messages)
 		if err != nil {
-			response.FailWithMessage("AI 请求失败: "+err.Error(), c)
+			response.FailWithMessage(localizeGptText(lang, "AI 请求失败: "+err.Error()), c)
 			return
 		}
 		// 归一化（补动作分号等），再校验
@@ -682,7 +699,7 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 		// 修复重试：把上次输出和具体错误喂回模型，并强调常见坑
 		messages = append(messages,
 			model.GptMessage{Role: "assistant", Content: out},
-			model.GptMessage{Role: "user", Content: "上面的规则有问题：" + lastErr + "。请修正后只输出规则文本，不要解释。注意：then 里的动作必须以分号结尾(如 RF.Deny(); )，只能有一条规则。"},
+			model.GptMessage{Role: "user", Content: ruleFixRetryPrompt(lang, lastErr)},
 		)
 	}
 
@@ -694,11 +711,11 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 	}
 
 	response.OkWithDetailed(gin.H{
-		"rule_content": ruleContent, // 生成的规则文本
-		"valid":        valid,       // 是否通过服务端校验
-		"action":       action,      // 生效动作
-		"error":        lastErr,     // 未通过时的原因
-		"attempts":     attempts,    // 实际尝试次数
+		"rule_content": ruleContent,                    // 生成的规则文本
+		"valid":        valid,                          // 是否通过服务端校验
+		"action":       action,                         // 生效动作
+		"error":        localizeGptText(lang, lastErr), // 未通过时的原因（按请求语言本地化）
+		"attempts":     attempts,                       // 实际尝试次数
 	}, "生成完成", c)
 }
 

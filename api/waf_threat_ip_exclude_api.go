@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
@@ -145,7 +146,16 @@ func (w *WafThreatIPExcludeApi) GetListApi(c *gin.Context) {
 // 只看排除名单表的话，用户会看到"已排除6条"却在名单里找不到任何条目。
 // 降低防护的规则必须全部可见，哪怕是系统内置的。
 func (w *WafThreatIPExcludeApi) EffectiveRulesApi(c *gin.Context) {
-	response.OkWithDetailed(wafThreatIPExcludeService.EffectiveRules(), "获取成功", c)
+	rules := wafThreatIPExcludeService.EffectiveRules()
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH && rules != nil {
+		localized := make([]waf_service.EffectiveRule, len(rules))
+		copy(localized, rules)
+		for i := range localized {
+			localized[i].Reason = i18n.ThreatExcludeReasonLabel(lang, localized[i].Reason)
+		}
+		rules = localized
+	}
+	response.OkWithDetailed(rules, "获取成功", c)
 }
 
 // GetAuditListApi 分页查询排除操作审计流水

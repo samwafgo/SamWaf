@@ -1,10 +1,13 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/tasklog"
 	"SamWaf/global"
+	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/utils"
 	"errors"
 	"strconv"
 
@@ -60,6 +63,9 @@ func (w *WafTaskApi) GetDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafTaskService.GetDetailApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			bean.TaskName = i18n.TaskName(lang, bean.TaskName)
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -81,6 +87,14 @@ func (w *WafTaskApi) GetListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		Task, total, _ := wafTaskService.GetListApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			list := make([]model.Task, len(Task))
+			copy(list, Task)
+			for i := range list {
+				list[i].TaskName = i18n.TaskName(lang, list[i].TaskName)
+			}
+			Task = list
+		}
 		response.OkWithDetailed(response.PageResult{
 			List:      Task,
 			Total:     total,

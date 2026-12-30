@@ -7,7 +7,6 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
-	"SamWaf/utils"
 	"SamWaf/wafsec"
 	"SamWaf/waftask"
 	"bufio"
@@ -167,10 +166,7 @@ const ruleAiPromptEN = ruleAiKnowledgeEN + ruleAiRequireEN
 
 // GetRuleAiPrompt 按语言返回"复制给AI"的完整提示词（供前端接口取用）
 func GetRuleAiPrompt(lang string) string {
-	if utils.LangBase(lang) != "zh" {
-		return ruleAiPromptEN
-	}
-	return ruleAiPromptZH
+	return ruleAiPromptForLang(lang)
 }
 
 // callGPTOnce 非流式调用一次 GPT，返回完整回复内容
@@ -439,6 +435,7 @@ func SendDeltaMessage(messageChan chan<- string, keyID string, content string, r
 func (w *WafGPTApi) ChatApi(c *gin.Context) {
 	// 本次请求声明的会话密钥标识，贯穿整条 SSE 流
 	keyID := c.Request.Header.Get(response.HeaderKeyID)
+	lang := resolveRequestLang(c)
 
 	var req request.WafGptSendReq
 	err := c.ShouldBindJSON(&req)
@@ -447,7 +444,7 @@ func (w *WafGPTApi) ChatApi(c *gin.Context) {
 		// 注意 StreamMiddleware 已经把 Content-Type 定成 text/event-stream 了，
 		// 这时候再 c.JSON 前端也当流读，所以错误也顺着 SSE 回，气泡里能直接看到。
 		zlog.Error("GPT对话请求解析失败:" + err.Error())
-		if payload, buildErr := buildDeltaPayload(keyID, "对话请求解析失败："+err.Error(), "assistant"); buildErr == nil {
+		if payload, buildErr := buildDeltaPayload(keyID, localizeGptText(lang, "对话请求解析失败："+err.Error()), "assistant"); buildErr == nil {
 			c.SSEvent("message", payload)
 		}
 		return
@@ -464,15 +461,15 @@ func (w *WafGPTApi) ChatApi(c *gin.Context) {
 
 			// 未配置密钥时不去请求空地址，直接回一条可读提示，前端也会在打开助手时先检测并引导配置
 			if !IsGPTConfigured() {
-				SendDeltaMessage(messageChan, keyID, "尚未配置AI密钥，请点击【AI 参数设置】填写接口地址/模型/密钥后再使用。", "assistant")
+				SendDeltaMessage(messageChan, keyID, localizeGptText(lang, "尚未配置AI密钥，请点击【AI 参数设置】填写接口地址/模型/密钥后再使用。"), "assistant")
 				stopChan <- true
 				return
 			}
 
-			// 构造基础消息数组：系统提示词按场景取（日志分析/规则解读/通用问答）
+			// 构造基础消息数组：系统提示词按场景和请求语言取（日志分析/规则解读/通用问答）
 			messages := []model.GptMessage{
 				{
-					Content: gptSystemPromptByScene(req.Scene),
+					Content: gptSystemPromptBySceneLang(req.Scene, lang),
 					Role:    "system",
 				},
 			}
@@ -532,7 +529,7 @@ func (w *WafGPTApi) ChatApi(c *gin.Context) {
 			client := &http.Client{}
 			resp, err := client.Do(req)
 			if err != nil {
-				SendDeltaMessage(messageChan, keyID, fmt.Sprintf("访问报错%v", err.Error()), "assistant")
+				SendDeltaMessage(messageChan, keyID, localizeGptText(lang, fmt.Sprintf("访问报错%v", err.Error())), "assistant")
 				stopChan <- true
 				return
 			}

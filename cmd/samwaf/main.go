@@ -64,6 +64,7 @@ import (
 	"syscall"
 	"time"
 	_ "time/tzdata"
+	"unicode"
 
 	dlp "github.com/bytedance/godlp"
 	"github.com/kardianos/service"
@@ -164,6 +165,7 @@ func (m *wafSystenService) run() {
 	//初始化步骤[加载ip数据库]
 	// 创建 IP Location Manager
 	global.GIPLOCATION_MANAGER = iplocation.NewManager()
+	iplocation.SetActiveManager(global.GIPLOCATION_MANAGER)
 	// 注册内置数据库，供 manager 在磁盘无文件时兜底加载。
 	// GeoLite2 已去内嵌，这里只剩 IPv4 的 ip2region 一份兜底。
 	iplocation.SetBuiltinData(Ip2regionBytes, nil)
@@ -373,29 +375,15 @@ func (m *wafSystenService) run() {
 
 	//提前初始化
 	global.GDATA_CURRENT_LOG_DB_MAP = map[string]*gorm.DB{}
-	rversion := "初始化系统 编译器版本:" + runtime.Version() + " 程序版本号：" + global.GWAF_RELEASE_VERSION_NAME + "(" + global.GWAF_RELEASE_VERSION + ") 前端版本：" + global.GWAF_WEB_VERSION
-	if global.GWAF_RELEASE == "false" {
-		rversion = rversion + " 调试版本"
-	} else {
-		rversion = rversion + " 发行版本"
-	}
-	if runtime.GOOS == "linux" {
-		rversion = rversion + " linux"
-	} else if runtime.GOOS == "windows" {
-		rversion = rversion + " windows"
+	if runtime.GOOS == "windows" {
 		if utils.IsSupportedWindows7Version() {
 			zlog.Info("Now your system is win7 or win2008r2.")
 		}
 		if global.GWAF_RUNTIME_WIN7_VERSION == "true" && utils.IsSupportedWindows7Version() == false {
-			zlog.Error("Now your use is win7 or win2008r2 special version，We recommend you download normal version")
+			zlog.Error("Now your use is win7 or win2008r2 special version, We recommend you download normal version")
 		}
-	} else {
-		rversion = rversion + "  " + runtime.GOOS
 	}
-	if global.GWAF_RUNTIME_WIN7_VERSION == "true" {
-		rversion = rversion + " Win7内核版本"
-	}
-	rversion = rversion + " plat:" + runtime.GOOS + "-" + runtime.GOARCH
+	rversion := buildStartupVersionLog()
 	zlog.Info(rversion)
 	zlog.Info("OutIp", global.GWAF_RUNTIME_IP)
 
@@ -407,14 +395,14 @@ func (m *wafSystenService) run() {
 	//config.yml 的 security.data_key_file 指定自管路径。须在数据库初始化之前就绪，
 	//否则落库敏感字段(Access 密钥/CDN 凭证/2FA 密钥)无法按新格式加解密。
 	if err := wafsec.InitDataKey(utils.GetCurrentDir(), global.GCONFIG_DATA_KEY_FILE); err != nil {
-		zlog.Error("初始化数据加密密钥失败，程序退出，请检查 data/.keys 目录权限或 security.data_key_file 配置", "error", err)
+		zlog.Error("Failed to initialize data encryption key; exiting. Check permissions of data/.keys or the security.data_key_file setting", "error", err)
 		os.Exit(1)
 	}
 
 	//初始化每实例传输密钥(X25519)：首启生成 data/.keys/comm_key(0600)，供管理端 v2 通道
 	//与客户端协商每会话密钥。失败不退出——传输层还有 legacy 通道可用，管理端不至于打不开。
 	if err := wafsec.InitCommKey(utils.GetCurrentDir(), global.GCONFIG_COMM_KEY_FILE); err != nil {
-		zlog.Error("初始化传输密钥失败，管理端将只提供 legacy 传输通道，请检查 data/.keys 目录权限或 security.comm_key_file 配置", "error", err)
+		zlog.Error("Failed to initialize transport key; the management side will only offer the legacy transport channel. Check permissions of data/.keys or the security.comm_key_file setting", "error", err)
 	}
 
 	//初始化本地数据库
@@ -683,8 +671,8 @@ func (m *wafSystenService) run() {
 
 	if global.GWAF_SECURITY_ENTRY_ENABLE && global.GWAF_SECURITY_ENTRY_PATH != "" {
 		zlog.Info("SamWaf has started successfully.")
-		zlog.Info("Security Entry Path Enabled! Your access code is: " + global.GWAF_SECURITY_ENTRY_PATH)
-		zlog.Info("Access URL: http://127.0.0.1:" + strconv.Itoa(global.GWAF_LOCAL_SERVER_PORT) + "/" + global.GWAF_SECURITY_ENTRY_PATH + "/")
+		zlog.Info("Security entry path enabled; see conf/config.yml for the access path")
+		zlog.Info("Access URL: http://127.0.0.1:" + strconv.Itoa(global.GWAF_LOCAL_SERVER_PORT) + "/<security entry path>/ (see conf/config.yml)")
 	} else {
 		zlog.Info("SamWaf has started successfully.You can open http://127.0.0.1:" + strconv.Itoa(global.GWAF_LOCAL_SERVER_PORT) + " in your Browser")
 	}
@@ -1198,13 +1186,7 @@ func main() {
 		}()
 	}
 	global.GWAF_WEB_VERSION = public.WebFrontendVersion()
-	fmt.Println(`
-==========================================
-  SamWaf Web Application Firewall ` + global.GWAF_RELEASE_VERSION + `
-  Version Name: ` + global.GWAF_RELEASE_VERSION_NAME + `
-  Web UI Version: ` + global.GWAF_WEB_VERSION + `
-==========================================
-`)
+	fmt.Println(buildStartupBanner())
 	//加载配置
 	wafconfig.LoadAndInitConfig()
 	// 多进程日志隔离：Supervisor 与 Worker 是同一二进制的两个进程，若都写同一个 logs/log.log，
@@ -1592,4 +1574,48 @@ func (wc *workerCtrl) markDown() {
 	wc.mu.Lock()
 	wc.down = true
 	wc.mu.Unlock()
+}
+
+// webVersionForLog returns the frontend version safe for English server logs.
+func webVersionForLog() string {
+	v := global.GWAF_WEB_VERSION
+	if v == "本地构建" || strings.ContainsFunc(v, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		return "local build"
+	}
+	return v
+}
+
+// buildStartupVersionLog builds the startup version line for technical logs (always English).
+func buildStartupVersionLog() string {
+	rversion := "Init system, compiler version: " + runtime.Version() +
+		", program version: " + global.GWAF_RELEASE_VERSION_NAME + "(" + global.GWAF_RELEASE_VERSION + ")" +
+		", frontend version: " + webVersionForLog()
+	if global.GWAF_RELEASE == "false" {
+		rversion += " debug build"
+	} else {
+		rversion += " release build"
+	}
+	if runtime.GOOS == "linux" {
+		rversion += " linux"
+	} else if runtime.GOOS == "windows" {
+		rversion += " windows"
+	} else {
+		rversion += "  " + runtime.GOOS
+	}
+	if global.GWAF_RUNTIME_WIN7_VERSION == "true" {
+		rversion += " win7 kernel build"
+	}
+	rversion += " plat:" + runtime.GOOS + "-" + runtime.GOARCH
+	return rversion
+}
+
+// buildStartupBanner builds the stdout startup banner with an English frontend version.
+func buildStartupBanner() string {
+	return `
+==========================================
+  SamWaf Web Application Firewall ` + global.GWAF_RELEASE_VERSION + `
+  Version Name: ` + global.GWAF_RELEASE_VERSION_NAME + `
+  Web UI Version: ` + webVersionForLog() + `
+==========================================
+`
 }

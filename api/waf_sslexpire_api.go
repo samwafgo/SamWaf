@@ -1,12 +1,16 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	modelresp "SamWaf/model/response"
+	"SamWaf/utils"
 	"errors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"time"
 )
 
 type WafSslExpireApi struct {
@@ -61,7 +65,18 @@ func (w *WafSslExpireApi) GetDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafSslExpireService.GetDetailApi(req)
-		response.OkWithDetailed(bean, "获取成功", c)
+		rep := modelresp.WafSslCheckRep{
+			SslExpire:      bean,
+			ExpirationInfo: bean.ExpirationMessage(),
+			ExpirationDay:  bean.ExpirationDay(),
+			DaysLeft:       i18n.SSLDaysLeft(time.Now(), time.Time(bean.ValidTo)),
+		}
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			rep.ExpirationInfo = i18n.SSLStatus(lang, rep.ExpirationInfo)
+			rep.VisitLog = i18n.SSLStatus(lang, rep.VisitLog)
+			rep.Status = i18n.SSLStatus(lang, rep.Status)
+		}
+		response.OkWithDetailed(rep, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
 	}
@@ -82,6 +97,16 @@ func (w *WafSslExpireApi) GetListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		SslExpire, total, _ := wafSslExpireService.GetListApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			list := make([]modelresp.WafSslCheckRep, len(SslExpire))
+			copy(list, SslExpire)
+			for i := range list {
+				list[i].ExpirationInfo = i18n.SSLStatus(lang, list[i].ExpirationInfo)
+				list[i].VisitLog = i18n.SSLStatus(lang, list[i].VisitLog)
+				list[i].Status = i18n.SSLStatus(lang, list[i].Status)
+			}
+			SslExpire = list
+		}
 		response.OkWithDetailed(response.PageResult{
 			List:      SslExpire,
 			Total:     total,

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/enums"
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"errors"
 	"time"
 
@@ -62,6 +64,10 @@ func (w *WafAccountApi) GetDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafAccountService.GetDetailApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			bean.Remarks = i18n.AccountRemarksLabel(lang, bean.Remarks)
+			bean.LastLoginArea = i18n.LocationLabel(lang, bean.LastLoginArea)
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -74,6 +80,15 @@ func (w *WafAccountApi) GetListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		beans, total, _ := wafAccountService.GetListApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH && len(beans) > 0 {
+			localized := make([]model.Account, len(beans))
+			for idx := range beans {
+				localized[idx] = beans[idx]
+				localized[idx].Remarks = i18n.AccountRemarksLabel(lang, localized[idx].Remarks)
+				localized[idx].LastLoginArea = i18n.LocationLabel(lang, localized[idx].LastLoginArea)
+			}
+			beans = localized
+		}
 		response.OkWithDetailed(response.PageResult{
 			List:      beans,
 			Total:     total,

@@ -1,6 +1,7 @@
 package waf_service
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/uuid"
 	"SamWaf/common/zlog"
 	"SamWaf/customtype"
@@ -315,6 +316,7 @@ func (receiver *WafSslConfigService) GetDetailApi(req request.SslConfigDetailReq
 		SslConfig:      bean,
 		ExpirationInfo: bean.ExpirationMessage(),
 		BindHosts:      bindHosts,
+		DaysLeft:       i18n.SSLDaysLeft(time.Now(), time.Time(bean.ValidTo)),
 	}
 	return rep
 }
@@ -343,6 +345,7 @@ func (receiver *WafSslConfigService) GetListApi(req request.SslConfigSearchReq) 
 	repList := make([]response.WafSslConfigRep, 0)
 
 	// 遍历查询结果，构建返回数据
+	now := time.Now()
 	for _, sslConfig := range list {
 		if sslConfig.CertPath == "" {
 			sslConfig.CertPath = filepath.Join(utils.GetCurrentDir(), "ssl", sslConfig.Id, "domain.crt")
@@ -358,6 +361,7 @@ func (receiver *WafSslConfigService) GetListApi(req request.SslConfigSearchReq) 
 			SslConfig:      sslConfig,
 			ExpirationInfo: sslConfig.ExpirationMessage(),
 			BindHosts:      bindHosts,
+			DaysLeft:       i18n.SSLDaysLeft(now, time.Time(sslConfig.ValidTo)),
 		}
 		repList = append(repList, rep)
 	}
@@ -377,6 +381,7 @@ func (receiver *WafSslConfigService) GetAllListInner() ([]response.WafSslConfigR
 	var repList []response.WafSslConfigRep
 
 	// 遍历查询结果，构建返回数据
+	now := time.Now()
 	for _, sslConfig := range list {
 		if sslConfig.CertPath == "" {
 			sslConfig.CertPath = filepath.Join(utils.GetCurrentDir(), "ssl", sslConfig.Id, "domain.crt")
@@ -387,6 +392,7 @@ func (receiver *WafSslConfigService) GetAllListInner() ([]response.WafSslConfigR
 		rep := response.WafSslConfigRep{
 			SslConfig:      sslConfig,
 			ExpirationInfo: sslConfig.ExpirationMessage(),
+			DaysLeft:       i18n.SSLDaysLeft(now, time.Time(sslConfig.ValidTo)),
 		}
 		repList = append(repList, rep)
 	}

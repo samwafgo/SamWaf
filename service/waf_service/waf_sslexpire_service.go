@@ -1,6 +1,7 @@
 package waf_service
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/uuid"
 	"SamWaf/customtype"
 	"SamWaf/global"
@@ -204,12 +205,14 @@ func (receiver *WafSslExpireService) GetListApi(req request.WafSslExpireSearchRe
 
 	var repList []response.WafSslCheckRep
 
+	now := time.Now()
 	for _, sslCheckBean := range list {
 
 		rep := response.WafSslCheckRep{
 			SslExpire:      sslCheckBean,
 			ExpirationInfo: sslCheckBean.ExpirationMessage(),
 			ExpirationDay:  sslCheckBean.ExpirationDay(),
+			DaysLeft:       i18n.SSLDaysLeft(now, time.Time(sslCheckBean.ValidTo)),
 		}
 		repList = append(repList, rep)
 	}

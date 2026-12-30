@@ -19,9 +19,13 @@ type WafAttackLogSearch struct {
 	ViewType         string `json:"view_type" form:"view_type"`                        //视图：access=访问日志(默认) event=安全事件
 	HostCode         string `json:"host_code" form:"host_code"`                        //主机码
 	Rule             string `json:"rule" form:"rule"`                                  //规则名
+	RuleCode         string `json:"rule_code" form:"rule_code"`                        //规则稳定代码/标签
 	ReqUuid          string `json:"req_uuid" form:"req_uuid" binding:"max=64"`         //请求UUID
 	URLKeyword       string `json:"url_keyword" form:"url_keyword" binding:"max=2048"` //访问URL关键字
 	Action           string `json:"action" form:"action"`                              //状态
+	ActionCode       string `json:"action_code" form:"action_code"`                    //动作代码
+	Country          string `json:"country" form:"country"`                            //国家/地区
+	CountryCode      string `json:"country_code" form:"country_code"`                  //国家ISO代码
 	SrcIp            string `json:"src_ip" form:"src_ip"`                              //请求IP
 	StatusCode       string `json:"status_code" form:"status_code"`                    //响应码
 	UnixAddTimeBegin string `json:"unix_add_time_begin" form:"unix_add_time_begin"`    //开始时间

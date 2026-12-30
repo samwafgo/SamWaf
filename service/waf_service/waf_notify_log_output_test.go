@@ -93,7 +93,7 @@ func TestSendToChannelLogsSuccessAndFailure(t *testing.T) {
 		if strings.Contains(raw, "SECRET_MUST_NOT_LEAK") || strings.Contains(raw, "SECRET_BODY_MUST_NOT_LEAK") {
 			t.Fatalf("sensitive content leaked into log: %s", raw)
 		}
-		if entry.Level == zapcore.InfoLevel && entry.Message == "发送通知成功" {
+		if entry.Level == zapcore.InfoLevel && entry.Message == "notification sent successfully" {
 			infoHits++
 			if !strings.Contains(raw, "钉钉主通道") || !strings.Contains(raw, "dingtalk") || !strings.Contains(raw, model.MSG_TYPE_ATTACK_INFO) || !strings.Contains(raw, "sub-log-1") {
 				t.Fatalf("missing expected context in info log: %s", raw)
@@ -102,7 +102,7 @@ func TestSendToChannelLogsSuccessAndFailure(t *testing.T) {
 				testInfoHits++
 			}
 		}
-		if entry.Level == zapcore.ErrorLevel && strings.HasPrefix(entry.Message, "发送通知失败:") {
+		if entry.Level == zapcore.ErrorLevel && strings.HasPrefix(entry.Message, "notification send failed:") {
 			errorHits++
 			if !strings.Contains(raw, "钉钉失败通道") || !strings.Contains(raw, "dingtalk") || !strings.Contains(raw, model.MSG_TYPE_ATTACK_INFO) || !strings.Contains(raw, "sub-log-1") {
 				t.Fatalf("missing expected context in error log: %s", raw)

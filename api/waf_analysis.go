@@ -1,8 +1,10 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
+	"SamWaf/utils"
 	"github.com/gin-gonic/gin"
 )
 
@@ -15,6 +17,11 @@ func (w *WafAnalysisApi) StatAnalysisDayCountryRangeApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		wafStat := wafAnalysisService.StatAnalysisDayCountryRangeApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			for i := range wafStat {
+				wafStat[i].Name = i18n.KnownRegionLabel(lang, wafStat[i].Name)
+			}
+		}
 		response.OkWithDetailed(wafStat, "获取成功", c)
 	} else {
 
@@ -28,6 +35,11 @@ func (w *WafAnalysisApi) AnalysisSpiderRangeApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafAnalysisService.AnalysisSpiderApi(req)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			for i := range bean {
+				bean[i].Name = i18n.GuestLabel(lang, bean[i].Name)
+			}
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 
@@ -52,7 +64,13 @@ func (w *WafAnalysisApi) AnalysisPathListApi(c *gin.Context) {
 		response.FailWithMessage("解析失败", c)
 		return
 	}
-	response.OkWithDetailed(wafAnalysisViewService.PathListApi(req), "获取成功", c)
+	resp := wafAnalysisViewService.PathListApi(req)
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		for i := range resp.List {
+			resp.List[i].TopRule = i18n.RuleLabel(lang, resp.List[i].TopRule)
+		}
+	}
+	response.OkWithDetailed(resp, "获取成功", c)
 }
 
 // AnalysisDetailApi 来源与路径分析 - 抽屉下钻
@@ -70,5 +88,11 @@ func (w *WafAnalysisApi) AnalysisDetailApi(c *gin.Context) {
 		response.FailWithMessage("请传入要查看的 key", c)
 		return
 	}
-	response.OkWithDetailed(wafAnalysisViewService.DetailApi(req), "获取成功", c)
+	resp := wafAnalysisViewService.DetailApi(req)
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		for i := range resp.Rules {
+			resp.Rules[i].Rule = i18n.RuleLabel(lang, resp.Rules[i].Rule)
+		}
+	}
+	response.OkWithDetailed(resp, "获取成功", c)
 }

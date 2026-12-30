@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/zlog"
 	"SamWaf/enums"
 	"SamWaf/global"
@@ -149,10 +150,10 @@ func checkCDNPresetTrustSource(cfg *ipSourceConfig) error {
 	if p, ok := clientip.Providers[cfg.Provider]; ok {
 		name = p.Name
 	}
-	return errors.New("中心库尚未拉取到 [" + name + "] 的回源段，且未填写可信代理网段：" +
-		"这样来源校验会全部失败，WAF 只能取到 CDN 回源节点的IP，一旦触发封禁会误封整个节点导致全站不可访问。" +
-		"请到【CDN回源IP】页开启自动拉取或立即拉取一次；若该厂商不开放回源段API(如 EdgeOne/阿里云免费版)，" +
-		"请把控制台里的回源IP段填到「可信代理网段」")
+	return fmt.Errorf("中心库尚未拉取到 [%s] 的回源段，且未填写可信代理网段："+
+		"这样来源校验会全部失败，WAF 只能取到 CDN 回源节点的IP，一旦触发封禁会误封整个节点导致全站不可访问。"+
+		"请到【CDN回源IP】页开启自动拉取或立即拉取一次；若该厂商不开放回源段API(如 EdgeOne/阿里云免费版)，"+
+		"请把控制台里的回源IP段填到「可信代理网段」", name)
 }
 
 // AddApi 新增网站防护主机
@@ -352,8 +353,13 @@ func (w *WafHostAPi) GetListApi(c *gin.Context) {
 		todayStatsMap := waf_service.WafStatServiceApp.GetTodaySiteStatsByHostCodes(hostCodes)
 		conflictCodes := wafHostService.HostPortConflictCodes()
 		// 初始化返回结果列表
+		lang := utils.ResolveRequestLang(c)
 		var repList []response2.HostRep
 		for _, srcHost := range wafHosts {
+			h := srcHost
+			if lang != utils.LangZH {
+				h.Host = i18n.GlobalHostLabel(lang, h.Host)
+			}
 			var healthy []wafenginmodel.HostHealthy
 			var lbItems []response2.HostLoadBalanceItem
 			if srcHost.IsEnableLoadBalance == 0 {
@@ -380,7 +386,7 @@ func (w *WafHostAPi) GetListApi(c *gin.Context) {
 				}
 			}
 			rep := response2.HostRep{
-				Hosts:              srcHost,
+				Hosts:              h,
 				RealTimeConnectCnt: wafenginecore.GetActiveConnectCnt(srcHost.Code),
 				RealTimeQps:        wafenginecore.GetQPS(srcHost.Code),
 				TodayPvCount:       todayStatsMap[srcHost.Code].TodayPvCount,
@@ -414,10 +420,15 @@ func HostDisplayName(h model.Hosts) string {
 
 func (w *WafHostAPi) GetAllListApi(c *gin.Context) {
 	wafHosts := wafHostService.GetAllHostApi()
+	lang := utils.ResolveRequestLang(c)
 	allHostRep := make([]response2.AllHostRep, len(wafHosts)) // 创建数组
 	for i, _ := range wafHosts {
 		var preHost string = fmt.Sprintf("%s:%d", wafHosts[i].Host, wafHosts[i].Port)
 		hostDisplay := HostDisplayName(wafHosts[i])
+		if lang != utils.LangZH {
+			// preHost 是机器标识（前端比较 pre_host === "全局网站:0"），只本地化展示用 hostDisplay。
+			hostDisplay = i18n.GlobalHostLabel(lang, hostDisplay)
+		}
 
 		allHostRep[i] = response2.AllHostRep{
 			Host:       hostDisplay,

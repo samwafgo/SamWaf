@@ -292,7 +292,11 @@ func (w *WafFirewallIPBlockApi) GetCapabilityApi(c *gin.Context) {
 		"message":   "",
 	}
 	if err != nil {
-		capability["message"] = err.Error()
+		msg := err.Error()
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			msg = localizeHostGuardReason(lang, msg)
+		}
+		capability["message"] = msg
 	}
 	response.OkWithDetailed(capability, "获取成功", c)
 }

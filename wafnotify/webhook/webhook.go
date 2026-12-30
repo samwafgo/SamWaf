@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/utils"
 	"bytes"
 	"encoding/json"
@@ -133,15 +134,32 @@ func (m Message) toVars() map[string]string {
 
 // sampleMessage 保存时干跑用的样例数据
 func sampleMessage() Message {
-	return Message{
-		Title:           "SamWaf 测试通知",
-		Content:         "这是一条用于校验模板的样例正文",
-		Time:            "2026-01-01 00:00:00",
-		MessageType:     "rule_trigger",
-		MessageTypeName: "规则触发",
-		Severity:        "warn",
-		ServerName:      "SamWaf",
+	return sampleMessageForLang("zh_CN")
+}
+
+// sampleMessageForLang 按语言返回干跑样例数据（zh_CN 与此前逐字一致）。
+func sampleMessageForLang(lang string) Message {
+	msg := Message{
+		Time:        "2026-01-01 00:00:00",
+		MessageType: "rule_trigger",
+		Severity:    "warn",
+		ServerName:  "SamWaf",
 	}
+	switch i18n.NormalizeLang(lang) {
+	case "en_US":
+		msg.Title = "SamWAF test notification"
+		msg.Content = "This is a sample body used to validate the template"
+		msg.MessageTypeName = "Rule triggered"
+	case "ru_RU":
+		msg.Title = "Тестовое уведомление SamWAF"
+		msg.Content = "Это образец текста для проверки шаблона"
+		msg.MessageTypeName = "Срабатывание правила"
+	default:
+		msg.Title = "SamWaf 测试通知"
+		msg.Content = "这是一条用于校验模板的样例正文"
+		msg.MessageTypeName = "规则触发"
+	}
+	return msg
 }
 
 // templateFuncs 模板可用函数白名单（与订阅级模板引擎一致，不暴露任何 IO 能力）

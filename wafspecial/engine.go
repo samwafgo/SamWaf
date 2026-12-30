@@ -243,7 +243,8 @@ func langBaseCode(lang string) string {
 	return s
 }
 
-// Localized 按请求语言返回裁剪后的展示文案：targetLang -> en -> 顶层默认中文。
+// Localized 按请求语言返回裁剪后的展示文案：targetLang -> en；有 i18n 的规则绝不回退到顶层中文。
+// 无 i18n 的旧规则保持兼容：任何语言都返回顶层默认中文。
 func (sp RuleSpec) Localized(lang string) RuleTextI18n {
 	base := langBaseCode(lang)
 	def := RuleTextI18n{
@@ -266,13 +267,13 @@ func (sp RuleSpec) Localized(lang string) RuleTextI18n {
 		}
 	}
 	return RuleTextI18n{
-		ShortName:    pickNonEmpty(target.ShortName, en.ShortName, def.ShortName),
-		Name:         pickNonEmpty(target.Name, en.Name, def.Name),
-		CategoryName: pickNonEmpty(target.CategoryName, en.CategoryName, def.CategoryName),
-		PhaseLabel:   pickNonEmpty(target.PhaseLabel, en.PhaseLabel, def.PhaseLabel),
-		Summary:      pickNonEmpty(target.Summary, en.Summary, def.Summary),
-		Detail:       pickNonEmpty(target.Detail, en.Detail, def.Detail),
-		FPTip:        pickNonEmpty(target.FPTip, en.FPTip, def.FPTip),
+		ShortName:    pickNonEmpty(target.ShortName, en.ShortName),
+		Name:         pickNonEmpty(target.Name, en.Name),
+		CategoryName: pickNonEmpty(target.CategoryName, en.CategoryName),
+		PhaseLabel:   pickNonEmpty(target.PhaseLabel, en.PhaseLabel),
+		Summary:      pickNonEmpty(target.Summary, en.Summary),
+		Detail:       pickNonEmpty(target.Detail, en.Detail),
+		FPTip:        pickNonEmpty(target.FPTip, en.FPTip),
 	}
 }
 
@@ -282,6 +283,7 @@ func ListRuleViews(siteOverrides map[string]string, isSite bool, lang ...string)
 	if len(lang) > 0 {
 		reqLang = lang[0]
 	}
+	localized := langBaseCode(reqLang) != "zh"
 	snap := CurrentSnapshot()
 	views := make([]RuleView, 0, len(snap.AllRules))
 	for _, r := range snap.AllRules {
@@ -321,6 +323,7 @@ func ListRuleViews(siteOverrides map[string]string, isSite bool, lang ...string)
 			GlobalAction:       gAct,
 			SiteAction:         sAct,
 			EffectiveAction:    effAct,
+			Localized:          localized,
 		})
 	}
 	return snap.PackVersion, snap.UpgradePolicy, views

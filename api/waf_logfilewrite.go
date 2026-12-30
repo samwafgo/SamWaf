@@ -1,8 +1,10 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
+	"SamWaf/utils"
 	"SamWaf/wafnotify/logfilewriter"
 	"github.com/gin-gonic/gin"
 	"strconv"
@@ -138,6 +140,15 @@ func (w *WafLogFileWriteApi) ClearLogFileApi(c *gin.Context) {
 // @Router       /logfilewrite/variables [get]
 func (w *WafLogFileWriteApi) GetTemplateVariablesApi(c *gin.Context) {
 	variables := logfilewriter.GetTemplateVariables()
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		localized := make([]logfilewriter.TemplateVariable, len(variables))
+		copy(localized, variables)
+		for i := range localized {
+			localized[i].Desc = i18n.TemplateVarDescLabel(lang, localized[i].Desc)
+			localized[i].Example = i18n.TemplateVarExampleLabel(lang, localized[i].Example)
+		}
+		variables = localized
+	}
 	response.OkWithDetailed(variables, "获取成功", c)
 }
 

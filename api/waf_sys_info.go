@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/zlog"
 	"SamWaf/enums"
 	"SamWaf/global"
@@ -102,11 +103,15 @@ func (w *WafSysInfoApi) GetAnnouncementApi(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /sysinfo/version [get]
 func (w *WafSysInfoApi) SysVersionApi(c *gin.Context) {
+	webVersion := global.GWAF_WEB_VERSION
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		webVersion = i18n.WebVersionLabel(lang, webVersion)
+	}
 	response.OkWithDetailed(model.VersionInfo{
 		Version:        global.GWAF_RELEASE_VERSION,
 		VersionName:    global.GWAF_RELEASE_VERSION_NAME,
 		VersionRelease: global.GWAF_RELEASE,
-		WebVersion:     global.GWAF_WEB_VERSION,
+		WebVersion:     webVersion,
 	}, "获取成功", c)
 }
 
@@ -149,6 +154,9 @@ func (w *WafSysInfoApi) SysRuntimeInfoApi(c *gin.Context) {
 
 		SystemUptimeSeconds:  int64(utils.GetSystemUptimeSeconds()),
 		ProcessUptimeSeconds: int64(time.Since(global.GWAF_RUNTIME_PROCESS_START_TIME).Seconds()),
+	}
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		info.WebVersion = i18n.WebVersionLabel(lang, info.WebVersion)
 	}
 	response.OkWithDetailed(info, "获取成功", c)
 }

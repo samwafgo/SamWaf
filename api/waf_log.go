@@ -6,6 +6,7 @@ import (
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	response2 "SamWaf/model/response"
+	"SamWaf/utils"
 	"SamWaf/wafdb"
 	"context"
 	"encoding/json"
@@ -67,6 +68,7 @@ func (w *WafLogAPi) GetDetailApi(c *gin.Context) {
 			response.FailWithMessage("获取日志详情失败:"+err.Error(), c)
 			return
 		}
+		wafLog = LocalizeWebLogForAPI(utils.ResolveRequestLang(c), wafLog)
 		response.OkWithDetailed(wafLog, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -104,6 +106,7 @@ func (w *WafLogAPi) GetListApi(c *gin.Context) {
 			}
 			response.FailWithMessage("访问列表失败:"+err2.Error(), c)
 		} else {
+			LocalizeWebLogRowsForAPI(utils.ResolveRequestLang(c), wafLogs)
 			// 除了列表本身，还要告诉前端这次到底查了哪些分区：
 			// 自动模式下用户没选分区，界面得能说明数据是从哪来的、识别码是在哪找到的
 			response.OkWithDetailed(gin.H{
@@ -148,6 +151,7 @@ func (w *WafLogAPi) GetListByHostCodeApi(c *gin.Context) {
 			return
 		}
 		wafLogs, total, _ := wafLogService.GetListByHostCodeApi(req)
+		LocalizeWebLogRowsForAPI(utils.ResolveRequestLang(c), wafLogs)
 		response.OkWithDetailed(response.PageResult{
 			List:      wafLogs,
 			Total:     total,
@@ -226,6 +230,7 @@ func (w *WafLogAPi) GetHttpCopyMaskApi(c *gin.Context) {
 			return
 		}
 
+		wafLog = LocalizeWebLogForAPI(utils.ResolveRequestLang(c), wafLog)
 		if req.OutputFormat == "curl" {
 			response.OkWithDetailed(GenerateCurlRequest(wafLog), "获取成功", c)
 		} else {
@@ -256,6 +261,7 @@ func (w *WafLogAPi) GetAttackIPListApi(c *gin.Context) {
 		if err2 != nil {
 			response.FailWithMessage("访问列表失败:"+err2.Error(), c)
 		} else {
+			LocalizeAttackIPTagsForAPI(utils.ResolveRequestLang(c), ipAttackTags)
 			response.OkWithDetailed(response.PageResult{
 				List:      ipAttackTags,
 				Total:     total,
@@ -278,6 +284,7 @@ func (w *WafLogAPi) GetAllIpTagApi(c *gin.Context) {
 	if err2 != nil {
 		response.FailWithMessage("访问ip tag 失败:"+err2.Error(), c)
 	} else {
+		ipAttackTags = LocalizeAllIPTagsForAPI(utils.ResolveRequestLang(c), ipAttackTags)
 		response.OkWithDetailed(ipAttackTags, "获取成功", c)
 	}
 }

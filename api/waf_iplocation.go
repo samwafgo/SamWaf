@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/iplocation"
 	"SamWaf/model/common/response"
@@ -9,9 +10,11 @@ import (
 	"fmt"
 	"io/ioutil"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 )
@@ -447,6 +450,7 @@ func (w *WafIPLocationApi) ReloadIPDBApi(c *gin.Context) {
 func (w *WafIPLocationApi) CheckIPDBUpgradeApi(c *gin.Context) {
 	dataDir := filepath.Join(utils.GetCurrentDir(), "data")
 	info, err := iplocation.CheckUpgrade(dataDir)
+	localizeUpgradeInfo(utils.ResolveRequestLang(c), info)
 	if err != nil {
 		// 拿不到远端清单也要把本地状态回给前端（内网环境下这是常态），
 		// 所以带着 info 一起返回，让界面能显示"本地已有哪些库"。
@@ -510,6 +514,106 @@ func (w *WafIPLocationApi) CancelIPDBUpgradeApi(c *gin.Context) {
 	response.OkWithMessage("已取消下载", c)
 }
 
+// localizeUpgradeInfo 在非中文请求下本地化升级信息里的文件描述与获取提示。
+func localizeUpgradeInfo(lang string, info *iplocation.UpgradeInfo) {
+	if info == nil || lang == utils.LangZH {
+		return
+	}
+	for i := range info.Files {
+		f := &info.Files[i]
+		f.Desc = i18n.IPDatabaseDesc(lang, f.Key, f.Desc)
+		f.ObtainHint = i18n.IPDatabaseHint(lang, f.Key, f.ObtainHint)
+	}
+}
+
+func hasHanText(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) })
+}
+
+func localizeIPField(lang, raw string) string {
+	if strings.TrimSpace(raw) == "内网IP" {
+		return i18n.CountryName(lang, "LAN")
+	}
+	return i18n.PlaceholderLabel(lang, raw)
+}
+
+func localizeIPCountry(lang, country, code string, isPrivate bool) string {
+	if lang == utils.LangZH {
+		return country
+	}
+	switch {
+	case isPrivate:
+		return i18n.CountryName(lang, "LAN")
+	case code != "":
+		return i18n.CountryName(lang, code)
+	}
+	localized := localizeIPField(lang, country)
+	if localized != country {
+		return localized
+	}
+	if cc := i18n.CountryCodeFromName(country); cc != "" {
+		return i18n.CountryName(lang, cc)
+	}
+	if hasHanText(country) {
+		return i18n.KnownRegionLabel(lang, "未知")
+	}
+	return localized
+}
+
+// buildIPLookupResponse 组装 IP 查询测试接口的响应数据。
+// zh_CN 保留库内原始国家名以兼容既有行为，其它语言按 ISO 代码/内网标记本地化。
+func buildIPLookupResponse(lang, reqIP, ipType, usedSource, usedFormat string, result *iplocation.IPLocationResult, code string, isPrivate bool) map[string]interface{} {
+	country := result.Country
+	province, city, isp, region, district := result.Province, result.City, result.ISP, result.Region, result.District
+	raw := fmt.Sprintf("%v", result.ToSlice())
+	if lang != utils.LangZH {
+		country = localizeIPCountry(lang, country, code, isPrivate)
+		province = localizeIPField(lang, province)
+		province = i18n.GeoDetailLabel(lang, province)
+		city = localizeIPField(lang, city)
+		city = i18n.GeoDetailLabel(lang, city)
+		isp = localizeIPField(lang, isp)
+		isp = i18n.GeoDetailLabel(lang, isp)
+		region = localizeIPField(lang, region)
+		region = i18n.GeoDetailLabel(lang, region)
+		district = localizeIPField(lang, district)
+		district = i18n.GeoDetailLabel(lang, district)
+		localized := *result
+		localized.Country, localized.Province, localized.City = country, province, city
+		localized.ISP, localized.Region, localized.District = isp, region, district
+		raw = fmt.Sprintf("%v", localized.ToSlice())
+	}
+	return map[string]interface{}{
+		"ip":           reqIP,
+		"ip_type":      ipType,
+		"used_source":  usedSource,
+		"used_format":  usedFormat, // 仅 ip2region 时有意义
+		"country":      country,
+		"country_code": code,
+		"is_private":   isPrivate,
+		"province":     province,
+		"city":         city,
+		"isp":          isp,
+		"region":       region,
+		"district":     district,
+		"raw":          raw,
+	}
+}
+
+func countryForManager(mgr *iplocation.Manager, ip string) (string, bool) {
+	trimmed := strings.TrimSpace(ip)
+	if _, err := netip.ParseAddr(trimmed); err != nil {
+		return "", false
+	}
+	if iplocation.IsIntranetIP(trimmed) {
+		return "", true
+	}
+	if mgr == nil {
+		return "", false
+	}
+	return mgr.LookupCountryCode(trimmed), false
+}
+
 // TestIPLookupApi 测试 IP 查询
 func (w *WafIPLocationApi) TestIPLookupApi(c *gin.Context) {
 	var req struct {
@@ -521,16 +625,25 @@ func (w *WafIPLocationApi) TestIPLookupApi(c *gin.Context) {
 		return
 	}
 
-	if global.GIPLOCATION_MANAGER == nil {
+	mgr := iplocation.ActiveManager()
+	if mgr == nil {
+		mgr = global.GIPLOCATION_MANAGER
+	}
+	if mgr == nil {
 		response.FailWithMessage("IP 数据库管理器未初始化", c)
 		return
 	}
 
-	result := global.GIPLOCATION_MANAGER.Lookup(req.IP)
+	result := mgr.Lookup(req.IP)
+	code, isPrivate := countryForManager(mgr, req.IP)
 
 	// 识别 IP 类型 + 实际运行时使用的数据源/格式
+	lang := utils.ResolveRequestLang(c)
 	ipType, usedSource, usedFormat := "未知", "", ""
-	st := global.GIPLOCATION_MANAGER.GetStatus()
+	if lang != utils.LangZH {
+		ipType = i18n.KnownRegionLabel(lang, "未知")
+	}
+	st := mgr.GetStatus()
 	if parsed := net.ParseIP(req.IP); parsed != nil {
 		if parsed.To4() != nil {
 			ipType = "IPv4"
@@ -543,19 +656,12 @@ func (w *WafIPLocationApi) TestIPLookupApi(c *gin.Context) {
 		}
 	}
 
-	resp := map[string]interface{}{
-		"ip":          req.IP,
-		"ip_type":     ipType,
-		"used_source": usedSource,
-		"used_format": usedFormat, // 仅 ip2region 时有意义
-		"country":     result.Country,
-		"province":    result.Province,
-		"city":        result.City,
-		"isp":         result.ISP,
-		"region":      result.Region,
-		"district":    result.District,
-		"raw":         fmt.Sprintf("%v", result.ToSlice()),
-	}
+	resp := buildIPLookupResponse(
+		lang,
+		req.IP, ipType, usedSource, usedFormat,
+		result,
+		code, isPrivate,
+	)
 
 	response.OkWithDetailed(resp, "查询成功", c)
 }

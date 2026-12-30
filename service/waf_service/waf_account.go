@@ -136,8 +136,8 @@ func (receiver *WafAccountService) writeInitialPasswordFile(account, plainPwd st
 		zlog.Error("写入初始口令文件失败", err)
 		return
 	}
-	zlog.Info(fmt.Sprintf("首次安装已生成随机管理员初始口令（首次登录必须立即修改）：账号=%s 初始口令=%s ，也可查看文件 %s",
-		account, plainPwd, fp))
+	zlog.Info(fmt.Sprintf("initial random admin password generated on first install (must be changed at first login): account=%s; read it from file %s (do not share or commit)",
+		account, fp))
 }
 
 // createAccount 内部统一建账逻辑

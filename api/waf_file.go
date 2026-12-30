@@ -103,9 +103,10 @@ func (w *WafFileApi) GetDataFilesApi(c *gin.Context) {
 	cacheKey := enums.CACHE_FILE_INFO
 
 	// 如果不是强制刷新，先尝试从缓存获取
+	lang := resolveRequestLang(c)
 	if !isForce {
 		if cached, ok := loadDataFilesCache(); ok {
-			response.OkWithDetailed(cached, "获取成功(缓存)", c)
+			response.OkWithDetailed(localizeDataFilesCache(lang, *cached), "获取成功(缓存)", c)
 			return
 		}
 	}
@@ -133,7 +134,7 @@ func (w *WafFileApi) GetDataFilesApi(c *gin.Context) {
 		// 判断文件是否可以删除
 		canDelete := w.canDeleteFile(info.Name(), relPath)
 
-		// 获取文件描述
+		// 获取文件描述（缓存中始终保存原始中文，按请求语言在返回前本地化，避免跨语言串语言）
 		description := w.getFileDescription(info.Name(), relPath)
 
 		// 格式化文件大小
@@ -167,10 +168,10 @@ func (w *WafFileApi) GetDataFilesApi(c *gin.Context) {
 		Total: len(fileInfos),
 	}
 
-	// 将文件列表结果缓存30分钟
+	// 将文件列表结果缓存30分钟（存原始中文描述）
 	global.GCACHE_WAFCACHE.SetWithTTl(cacheKey, result, 30*time.Minute)
 
-	response.OkWithDetailed(result, "获取成功", c)
+	response.OkWithDetailed(localizeDataFilesCache(lang, result), "获取成功", c)
 }
 
 // isPathWithinDir 判断目标路径是否严格位于允许目录之内（不允许等于目录本身或逃逸）。

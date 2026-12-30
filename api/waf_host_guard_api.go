@@ -56,7 +56,7 @@ func checkBanTargetIP(raw string) error {
 // @Security     ApiKeyAuth
 // @Router       /hostguard/status [get]
 func (w *WafHostGuardApi) GetStatusApi(c *gin.Context) {
-	response.OkWithDetailed(wafhostguard.GetStatus(), "获取成功", c)
+	response.OkWithDetailed(localizeHostGuardStatus(resolveRequestLang(c), wafhostguard.GetStatus()), "获取成功", c)
 }
 
 // GetStatisticsApi 概览统计
@@ -67,7 +67,7 @@ func (w *WafHostGuardApi) GetStatusApi(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /hostguard/statistics [get]
 func (w *WafHostGuardApi) GetStatisticsApi(c *gin.Context) {
-	response.OkWithDetailed(wafHostGuardService.GetStatistics(), "获取成功", c)
+	response.OkWithDetailed(localizeHostGuardStatistics(resolveRequestLang(c), wafHostGuardService.GetStatistics()), "获取成功", c)
 }
 
 // GetEventListApi 登录失败事件列表

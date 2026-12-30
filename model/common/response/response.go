@@ -1,11 +1,13 @@
 package response
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/wafsec"
 	"encoding/json"
 	"github.com/gin-gonic/gin"
 	"net/http"
+	"strings"
 )
 
 type Response struct {
@@ -37,7 +39,27 @@ const (
 // HeaderKeyID 是客户端声明本次会话密钥的请求头，与 X-Sec-Ver: 2 配套。
 const HeaderKeyID = "X-Key-Id"
 
+// requestLang 解析本次请求的语言：优先 middleware 写入的 samwaf_lang，其次 X-Lang 头，最后 ?lang=，默认 zh_CN。
+func requestLang(c *gin.Context) string {
+	if c == nil {
+		return "zh_CN"
+	}
+	if v, ok := c.Get("samwaf_lang"); ok {
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			return i18n.NormalizeLang(s)
+		}
+	}
+	if c.Request == nil {
+		return "zh_CN"
+	}
+	return i18n.LangFromHeaders(c.GetHeader("X-Lang"), c.Query("lang"))
+}
+
 func Result(code int, data interface{}, msg string, c *gin.Context) {
+	lang := requestLang(c)
+	if c != nil {
+		msg = i18n.Message(lang, msg)
+	}
 	// OpenAPI 请求直接返回明文 JSON，不做 AES 加密
 	if isOpenApi, exists := c.Get("is_openapi"); exists && isOpenApi == true {
 		c.JSON(http.StatusOK, Response{
@@ -73,7 +95,7 @@ func Result(code int, data interface{}, msg string, c *gin.Context) {
 		c.JSON(http.StatusOK, Response{
 			NEED_REHANDSHAKE,
 			"",
-			"会话密钥不可用，请重新握手",
+			i18n.Message(lang, "会话密钥不可用，请重新握手"),
 		})
 		return
 	}
@@ -92,7 +114,7 @@ func OkWithPlainData(data interface{}, c *gin.Context) {
 	c.JSON(http.StatusOK, Response{
 		SUCCESS,
 		data,
-		"查询成功",
+		i18n.Message(requestLang(c), "查询成功"),
 	})
 }
 
@@ -101,7 +123,7 @@ func FailWithPlainMessage(message string, c *gin.Context) {
 	c.JSON(http.StatusOK, Response{
 		ERROR,
 		"",
-		message,
+		i18n.Message(requestLang(c), message),
 	})
 }
 

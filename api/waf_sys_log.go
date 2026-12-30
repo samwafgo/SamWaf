@@ -24,7 +24,7 @@ func (w *WafSysLogApi) GetDetailApi(c *gin.Context) {
 	err := c.ShouldBind(&req)
 	if err == nil {
 		bean := wafSysLogService.GetDetailApi(req)
-		response.OkWithDetailed(bean, "获取成功", c)
+		response.OkWithDetailed(localizeSysLog(resolveRequestLang(c), bean), "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
 	}
@@ -46,7 +46,7 @@ func (w *WafSysLogApi) GetListApi(c *gin.Context) {
 	if err == nil {
 		beans, total, _ := wafSysLogService.GetListApi(req)
 		response.OkWithDetailed(response.PageResult{
-			List:      beans,
+			List:      localizeSysLogList(resolveRequestLang(c), beans),
 			Total:     total,
 			PageIndex: req.PageIndex,
 			PageSize:  req.PageSize,

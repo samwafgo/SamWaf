@@ -127,13 +127,13 @@ func logExportTransportLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Method == http.MethodPost && (c.Request.URL.Path == "/api/v1/waflog/exports" || strings.HasPrefix(c.Request.URL.Path, "/api/v1/samwaf/report/")) {
 			if c.Request.ContentLength > limit {
-				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": "导出请求过大"})
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": api.LocalizeLogExportMessage(utils.ResolveRequestLang(c), "导出请求过大")})
 				c.Abort()
 				return
 			}
 			body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, limit))
 			if err != nil {
-				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": "导出请求过大"})
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error_code": "EXPORT_INVALID_REQUEST", "message": api.LocalizeLogExportMessage(utils.ResolveRequestLang(c), "导出请求过大")})
 				c.Abort()
 				return
 			}
@@ -201,6 +201,7 @@ func registerSharedRoutes(g *gin.RouterGroup) {
 }
 
 func (web *WafWebManager) initRouter(r *gin.Engine) {
+	r.Use(middleware.LangMiddleware())
 
 	PublicRouterGroup := r.Group("")
 	PublicRouterGroup.Use(middleware.SecApi(), middleware.IPWhitelist(), middleware.DomainWhitelist(), middleware.ReplayProtect())
@@ -307,14 +308,13 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 	// 应急恢复页面（随机路径，无需认证，先于 NoRoute/静态文件注册）
 	if global.GWAF_SECURITY_EMERGENCY_PATH != "" {
 		emergencyPath := "/" + global.GWAF_SECURITY_EMERGENCY_PATH
-		// 注入应急路径占位符，供页面 JS 推导 API 基础路径
-		renderedPage := strings.ReplaceAll(emergencyPageHTML, "{{EMERGENCY_PATH}}", global.GWAF_SECURITY_EMERGENCY_PATH)
 		r.GET(emergencyPath, func(c *gin.Context) {
+			lang := emergencyPageLangFromAcceptLanguage(c.Request.Header.Get("Accept-Language"))
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
-			c.String(200, renderedPage)
+			c.String(200, renderEmergencyPage(global.GWAF_SECURITY_EMERGENCY_PATH, lang))
 		})
-		zlog.Info(web.LogName, "emergency page registered at: "+emergencyPath)
+		zlog.Info(web.LogName, "emergency recovery page registered (path stored in conf/config.yml security.emergency_path)")
 	}
 
 	if global.GWAF_RELEASE == "true" {
@@ -428,7 +428,7 @@ func (web *WafWebManager) StartLocalServer() error {
 	// 始终使用 securityPathHandler 包装，内部动态检查全局开关，无需重启即可生效
 	handler := &securityPathHandler{inner: r}
 	if global.GWAF_SECURITY_ENTRY_ENABLE && global.GWAF_SECURITY_ENTRY_PATH != "" {
-		zlog.Info(web.LogName, "安全路径入口已启用，访问码: "+global.GWAF_SECURITY_ENTRY_PATH)
+		zlog.Info(web.LogName, "security entry path is enabled (path stored in conf/config.yml security.entry_path)")
 	}
 
 	web.HttpServer = &http.Server{

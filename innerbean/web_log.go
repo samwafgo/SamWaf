@@ -14,7 +14,7 @@ type WebLog struct {
 	SRC_IP             string `gorm:"size:64" json:"src_ip"`
 	SRC_PORT           string `gorm:"size:10" json:"src_port"`
 	COUNTRY            string `gorm:"size:100" json:"country"`
-	COUNTRY_CODE       string `gorm:"-" json:"country_code,omitempty"`
+	COUNTRY_CODE       string `gorm:"size:8" json:"country_code,omitempty"`
 	PROVINCE           string `gorm:"size:100" json:"province"`
 	CITY               string `gorm:"size:100" json:"city"`
 	CREATE_TIME        string `gorm:"size:32;index:idx_weblog_time" json:"create_time"`
@@ -28,7 +28,11 @@ type WebLog struct {
 	HOST_CODE          string `gorm:"size:64" json:"host_code"`       //主机ID （主要键）
 	Day                int    `json:"day"`                            //日 （主要键）
 	ACTION             string `gorm:"size:100" json:"action"`
+	ACTION_CODE        string `gorm:"size:16" json:"action_code,omitempty"`
+	ACTION_RAW         string `gorm:"-" json:"action_raw,omitempty"`
 	RULE               string `gorm:"type:text" json:"rule"`
+	RULE_CODE          string `gorm:"size:64" json:"rule_code,omitempty"`
+	RULE_RAW           string `gorm:"-" json:"rule_raw,omitempty"`
 	STATUS             string `gorm:"size:50" json:"status"`      //状态
 	STATUS_CODE        int    `json:"status_code"`                //状态编码
 	RES_BODY           string `gorm:"type:text" json:"res_body"`  //返回信息

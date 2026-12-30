@@ -3,6 +3,7 @@ package utils
 import (
 	"SamWaf/common/zlog"
 	"SamWaf/global"
+	"SamWaf/iplocation"
 	"SamWaf/model"
 	"SamWaf/wafenginecore/ipset"
 	"crypto/tls"
@@ -321,10 +322,11 @@ func GetCountryEx(ip string) ([]string, bool) {
 // GetCountryCode 返回 IP 对应的 ISO 3166-1 alpha-2 标准国家/地区码（如 CN/US/RU）。
 // 内网、保留地址、非法 IP 或地区库未解析时返回空字符串。
 func GetCountryCode(ip string) string {
-	if global.GIPLOCATION_MANAGER != nil {
-		return global.GIPLOCATION_MANAGER.LookupCountryCode(ip)
+	code, _ := iplocation.CountryCodeForIP(ip)
+	if code == "" && global.GIPLOCATION_MANAGER != nil {
+		code = global.GIPLOCATION_MANAGER.LookupCountryCode(ip)
 	}
-	return ""
+	return code
 }
 
 // FormatIPLocation 把 IP 解析成一行可读的归属地文本（国家 省份 城市 运营商）

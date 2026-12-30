@@ -185,8 +185,12 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	WHERE tenant_id=? and user_code=?`
 
 	// 动态添加过滤条件
+	var ruleFilterArgs []interface{}
 	if req.Rule != "" {
-		query += " AND ip_tag = ?"
+		if cond := ruleFilterCond("ip_tag", req.Rule); cond != nil {
+			query += " AND " + cond.clause
+			ruleFilterArgs = cond.args
+		}
 	}
 	if req.SrcIp != "" {
 		query += " AND ip = ?"
@@ -215,8 +219,8 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	params = append(params, global.GWAF_TENANT_ID, global.GWAF_USER_CODE)
 
 	// 添加 Rule 和 SrcIp 作为参数（如果提供了）
-	if req.Rule != "" {
-		params = append(params, req.Rule)
+	if len(ruleFilterArgs) > 0 {
+		params = append(params, ruleFilterArgs...)
 	}
 	if req.SrcIp != "" {
 		params = append(params, req.SrcIp)
@@ -243,9 +247,10 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 		ip_tags
 	WHERE tenant_id=? and user_code=? and cnt>0 and ` + notBenign
 
-	// 动态添加过滤条件
-	if req.Rule != "" {
-		countQuery += " AND ip_tag = ?"
+	// 动态添加过滤条件（与列表查询共用同一 ruleFilterCond，避免按本地化标签过滤时 total 与 list 不一致）
+	countRuleCond := ruleFilterCond("ip_tag", req.Rule)
+	if countRuleCond != nil {
+		countQuery += " AND " + countRuleCond.clause
 	}
 	if req.SrcIp != "" {
 		countQuery += " AND ip = ?"
@@ -254,8 +259,8 @@ func (receiver *WafLogService) GetAttackIpListApi(req request.WafAttackIpTagSear
 	// 获取总记录数参数（按占位符顺序：tenant/user -> 排除名单 -> [rule] -> [ip]）
 	countParams := []interface{}{global.GWAF_TENANT_ID, global.GWAF_USER_CODE}
 	countParams = appendTags(countParams, tags)
-	if req.Rule != "" {
-		countParams = append(countParams, req.Rule)
+	if countRuleCond != nil {
+		countParams = append(countParams, countRuleCond.args...)
 	}
 	if req.SrcIp != "" {
 		countParams = append(countParams, req.SrcIp)

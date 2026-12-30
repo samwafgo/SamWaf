@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/service/waf_service"
@@ -17,7 +18,7 @@ func AppManageEnabled() gin.HandlerFunc {
 		if !global.GWAF_CAN_APP_MANAGE {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code": 403,
-				"msg":  "应用管理功能未开启，请在 conf/config.yml 中设置 application_manage: true 后重启",
+				"msg":  i18n.AppManageDisabledMessage(utils.ResolveRequestLang(c)),
 			})
 			c.Abort()
 			return
@@ -45,7 +46,7 @@ func AppOpPasswordRequired() gin.HandlerFunc {
 			// 401 而非 403：前端可区分「密码错误」与「功能未开启」，避免触发全局 403 接管页面
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"code": -2,
-				"msg":  "应用操作密码错误或未设置",
+				"msg":  i18n.AppOperationPasswordMessage(utils.ResolveRequestLang(c)),
 			})
 			c.Abort()
 			return

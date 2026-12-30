@@ -26,7 +26,7 @@ func (w *WafLoginHistoryApi) GetListApi(c *gin.Context) {
 			return
 		}
 		response.OkWithDetailed(response.PageResult{
-			List:      beans,
+			List:      localizeLoginHistoryList(resolveRequestLang(c), beans),
 			Total:     total,
 			PageIndex: req.PageIndex,
 			PageSize:  req.PageSize,

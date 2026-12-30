@@ -24,16 +24,16 @@ rules:
         name: "Fastjson / Jackson deserialization attacks"
         category_name: "Deserialization / component RCE"
         phase_label: "Request body"
-        summary: "Detects high-risk Gadget classes or JNDI protocols combined with {'@'}type in JSON request bodies."
-        detail: "Strong-signature combination: a cheap \"{'@'}type\" literal prefilter runs first, and only on match are known dangerous classes or ldap/rmi/iiop protocols checked. Effective independently and unaffected by the global body_detect_mode=observe downgrade."
+        summary: "Detects high-risk Gadget classes or JNDI protocols combined with @type in JSON request bodies."
+        detail: "Strong-signature combination: a cheap \"@type\" literal prefilter runs first, and only on match are known dangerous classes or ldap/rmi/iiop protocols checked. Effective independently and unaffected by the global body_detect_mode=observe downgrade."
         fp_tip: "Very low false-positive rate; switch a single site to Observe or Off only when it must pass through security scanner samples."
       ru:
         short_name: "Десериализация Fastjson"
         name: "Атаки десериализации Fastjson / Jackson"
         category_name: "Десериализация / RCE компонентов"
         phase_label: "Body запроса"
-        summary: "Обнаруживает опасные классы Gadget или JNDI-протоколы в сочетании с {'@'}type в JSON-теле запроса."
-        detail: "Комбинированное правило по сильным признакам: сначала дешёвая проверка литерала \"{'@'}type\", и только при совпадении проверяются известные опасные классы или протоколы ldap/rmi/iiop. Работает независимо и не отключается глобальным режимом body_detect_mode=observe."
+        summary: "Обнаруживает опасные классы Gadget или JNDI-протоколы в сочетании с @type в JSON-теле запроса."
+        detail: "Комбинированное правило по сильным признакам: сначала дешёвая проверка литерала \"@type\", и только при совпадении проверяются известные опасные классы или протоколы ldap/rmi/iiop. Работает независимо и не отключается глобальным режимом body_detect_mode=observe."
         fp_tip: "Очень низкий риск ложных срабатываний; переключайте на «Наблюдение» или «Выключено» для отдельного сайта только если через него нужно пропускать образцы сканеров безопасности."
     prefilter:
       target: body_decoded

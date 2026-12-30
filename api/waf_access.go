@@ -319,7 +319,7 @@ func (w *WafAccessSessionApi) GetListApi(c *gin.Context) {
 		return
 	}
 	response.OkWithDetailed(response.PageResult{
-		List:      list,
+		List:      localizeAccessSessionsForAPI(resolveRequestLang(c), list),
 		Total:     total,
 		PageIndex: req.PageIndex,
 		PageSize:  req.PageSize,
@@ -411,7 +411,7 @@ func (w *WafAccessAuditApi) GetListApi(c *gin.Context) {
 		return
 	}
 	response.OkWithDetailed(response.PageResult{
-		List:      list,
+		List:      localizeSecurityAuditLogsForAPI(resolveRequestLang(c), list),
 		Total:     total,
 		PageIndex: req.PageIndex,
 		PageSize:  req.PageSize,

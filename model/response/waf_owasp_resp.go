@@ -3,11 +3,36 @@ package response
 import "SamWaf/wafowasp"
 
 // WafOwaspRuleListItem 前端展示用的规则条目。
+// RuleMeta 中的 message/tags/raw 属于 CRS 或用户数据，不翻译；severity_label/status_label 为系统视图标签。
 type WafOwaspRuleListItem struct {
 	wafowasp.RuleMeta
-	Disabled bool `json:"disabled"`
-	Modified bool `json:"modified"`
-	Custom   bool `json:"custom"`
+	Disabled      bool   `json:"disabled"`
+	Modified      bool   `json:"modified"`
+	Custom        bool   `json:"custom"`
+	SeverityLabel string `json:"severity_label,omitempty"`
+	Status        string `json:"status"`
+	StatusLabel   string `json:"status_label,omitempty"`
+	Localized     bool   `json:"localized"`
+}
+
+// WafOwaspRuleDetail 单条 OWASP 规则详情视图（保留 RuleMeta 原字段并补充本地化标签）。
+type WafOwaspRuleDetail struct {
+	wafowasp.RuleMeta
+	SeverityLabel string `json:"severity_label,omitempty"`
+	Status        string `json:"status"`
+	StatusLabel   string `json:"status_label,omitempty"`
+	Localized     bool   `json:"localized"`
+}
+
+// WafOwaspAuditLogItem 审计日志条目视图：note/action_label 按请求语言本地化，原字段保持稳定。
+type WafOwaspAuditLogItem struct {
+	Time        string               `json:"time"`
+	RuleID      int                  `json:"rule_id,omitempty"`
+	Action      wafowasp.AuditAction `json:"action"`
+	SourceFile  string               `json:"source_file,omitempty"`
+	Note        string               `json:"note,omitempty"`
+	ActionLabel string               `json:"action_label,omitempty"`
+	Localized   bool                 `json:"localized"`
 }
 
 // WafOwaspDryRunHit 单条规则命中记录。

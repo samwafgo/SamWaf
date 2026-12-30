@@ -247,16 +247,17 @@ func (w *WafLoginApi) LoginApi(c *gin.Context) {
 			// 刷新账号上的「上次登录」，供下次登录比对
 			wafAccountService.UpdateLastLoginInfo(bean.LoginAccount, clientIP, clientArea, currentTime)
 
+			respLang := resolveRequestLang(c)
 			response.OkWithDetailed(response2.LoginRep{
 				AccessToken:          accessToken, // 与写入缓存的令牌同源，杜绝"下发的令牌不在缓存里"
 				NeedChangePassword:   needChangePwd,
-				ChangePasswordReason: changePwdReason,
+				ChangePasswordReason: localizeChangePasswordReason(respLang, changePwdReason),
 				LoginNotice: response2.LoginNoticeRep{
 					CurrentIp:   clientIP,
-					CurrentArea: clientArea,
+					CurrentArea: localizeLoginArea(respLang, clientArea),
 					CurrentTime: currentTime,
 					LastIp:      lastIp,
-					LastArea:    lastArea,
+					LastArea:    localizeLoginArea(respLang, lastArea),
 					LastTime:    lastTime,
 					IsFirst:     isFirstLogin,
 					IsChanged:   isSourceChanged,

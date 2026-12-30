@@ -1,6 +1,7 @@
 package waf_service
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/uuid"
 	"SamWaf/common/zlog"
 	"SamWaf/customtype"
@@ -32,11 +33,12 @@ const downgradeAckItem = "downgrade_notice_ack"
 
 // 启动时算出来的一次性状态：本次是从哪个版本升到哪个版本、是否在降级运行
 var (
-	upgradeStateMu     sync.RWMutex
-	upgradeFromVersion string
-	upgradeToVersion   string
-	downgradeMessage   string
-	downgradeMaxSeen   string // 触发本次降级告警的历史最高版本，确认告警时记它
+	upgradeStateMu          sync.RWMutex
+	upgradeFromVersion      string
+	upgradeToVersion        string
+	downgradeMessage        string
+	downgradeMaxSeen        string // 触发本次降级告警的历史最高版本，确认告警时记它
+	downgradeCurrentVersion string // 触发本次降级告警时的当前程序版本，用于多语言文案
 )
 
 // Generate 按"上次运行版本 → 当前版本"生成本次应当提示的须知。
@@ -75,10 +77,11 @@ func (receiver *WafUpgradeNoticeService) Generate(last, current, maxSeen string)
 	upgradeToVersion = current
 	downgradeMessage = ""
 	downgradeMaxSeen = ""
+	downgradeCurrentVersion = ""
 	if maxSeen != "" && semver.IsValid(maxSeen) && semver.IsValid(current) && semver.Compare(maxSeen, current) > 0 {
 		downgradeMaxSeen = maxSeen
-		downgradeMessage = "检测到降级运行：数据库记录曾经运行过的最高版本是 " + maxSeen + "，当前程序版本是 " + current +
-			"。若为容器部署，通常是应用内升级后容器被重建、程序回退到镜像自带版本所致；数据库已按新版本迁移且无法回退，请把镜像更新到 " + maxSeen + " 或更高版本后重建容器"
+		downgradeCurrentVersion = current
+		downgradeMessage = downgradeMessageForLang("zh_CN", maxSeen, current)
 	}
 	upgradeStateMu.Unlock()
 
@@ -196,21 +199,40 @@ func (receiver *WafUpgradeNoticeService) GetListApi(req request.WafUpgradeNotice
 	return items, total, nil
 }
 
+// downgradeMessageForLang 按请求语言生成降级告警文案（zh_CN 与旧版逐字一致）。
+func downgradeMessageForLang(lang, maxSeen, current string) string {
+	switch i18n.NormalizeLang(lang) {
+	case "en_US":
+		return "Downgrade detected: the highest version recorded in the database is " + maxSeen + ", and the current binary version is " + current +
+			". In container deployments this usually happens when a container is recreated after an in-app upgrade and reverts to the version bundled in the image. The database has already been migrated and cannot be rolled back; update the image to " + maxSeen + " or later and recreate the container"
+	case "ru_RU":
+		return "Обнаружен откат версии: максимальная версия, записанная в базе данных, — " + maxSeen + ", а текущая версия программы — " + current +
+			". При развёртывании в контейнере это обычно происходит, когда после обновления из веб-интерфейса контейнер пересоздаётся и программа откатывается к версии из образа. База данных уже мигрирована и откат невозможен; обновите образ до версии " + maxSeen + " или новее и пересоздайте контейнер"
+	default:
+		return "检测到降级运行：数据库记录曾经运行过的最高版本是 " + maxSeen + "，当前程序版本是 " + current +
+			"。若为容器部署，通常是应用内升级后容器被重建、程序回退到镜像自带版本所致；数据库已按新版本迁移且无法回退，请把镜像更新到 " + maxSeen + " 或更高版本后重建容器"
+	}
+}
+
 // GetSummary 顶部提示条与登录弹窗需要的汇总
 func (receiver *WafUpgradeNoticeService) GetSummary(lang string) response.UpgradeNoticeSummary {
 	upgradeStateMu.RLock()
+	hasDowngrade := downgradeMessage != ""
 	summary := response.UpgradeNoticeSummary{
 		CurrentVersion: global.GWAF_RELEASE_VERSION,
 		FromVersion:    upgradeFromVersion,
 		ToVersion:      upgradeToVersion,
-		Downgrade:      downgradeMessage != "",
-		DowngradeMsg:   downgradeMessage,
+		Downgrade:      hasDowngrade,
 	}
 	maxSeen := downgradeMaxSeen
+	current := downgradeCurrentVersion
 	upgradeStateMu.RUnlock()
+	if hasDowngrade {
+		summary.DowngradeMsg = downgradeMessageForLang(lang, maxSeen, current)
+	}
 
 	// 用户确认过同一个"历史最高版本"就不再显示；max 再变高说明是新证据，告警重新出现
-	if summary.Downgrade && WafSystemConfigServiceApp.GetDetailByItem(downgradeAckItem).Value == maxSeen {
+	if summary.Downgrade && global.GWAF_LOCAL_DB != nil && WafSystemConfigServiceApp.GetDetailByItem(downgradeAckItem).Value == maxSeen {
 		summary.Downgrade = false
 		summary.DowngradeMsg = ""
 	}

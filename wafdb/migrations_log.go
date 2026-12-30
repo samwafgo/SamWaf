@@ -556,6 +556,25 @@ func RunLogDBMigrations(db *gorm.DB) error {
 				return safeDropIndex(tx, model.AccessLogTableName, "idx_al_host_time")
 			},
 		},
+		// 迁移: 为 web_logs 添加 i18n 稳定码列（COUNTRY_CODE/ACTION_CODE/RULE_CODE）
+		{
+			ID: "202612300001_add_web_logs_i18n_codes",
+			Migrate: func(tx *gorm.DB) error {
+				zlog.Info("迁移 202612300001: 为 web_logs 添加国家/动作/规则代码列")
+				return addWebLogI18nColumns(tx)
+			},
+			Rollback: func(tx *gorm.DB) error {
+				m := tx.Migrator()
+				for _, field := range []string{"RULE_CODE", "ACTION_CODE", "COUNTRY_CODE"} {
+					if m.HasTable("web_logs") && m.HasColumn(&innerbean.WebLog{}, field) {
+						if err := m.DropColumn(&innerbean.WebLog{}, field); err != nil {
+							zlog.Warn("删除 web_logs 列失败", "field", field, "error", err.Error())
+						}
+					}
+				}
+				return nil
+			},
+		},
 		// 迁移: 为 security_event 与 web_logs 添加 match_detail 列（检测归因摘要 JSON，不进 access_log）
 		{
 			ID: "202612140001_add_match_detail_columns",
@@ -585,6 +604,23 @@ func RunLogDBMigrations(db *gorm.DB) error {
 	}
 
 	zlog.Info("log数据库迁移成功完成")
+	return nil
+}
+
+// addWebLogI18nColumns 幂等补列；老分片只读、不迁移，读侧靠 webLogSelect 取交集列兜底。
+func addWebLogI18nColumns(tx *gorm.DB) error {
+	m := tx.Migrator()
+	if !m.HasTable("web_logs") {
+		return nil
+	}
+	for _, field := range []string{"COUNTRY_CODE", "ACTION_CODE", "RULE_CODE"} {
+		if m.HasColumn(&innerbean.WebLog{}, field) {
+			continue
+		}
+		if err := m.AddColumn(&innerbean.WebLog{}, field); err != nil {
+			return fmt.Errorf("添加 web_logs.%s 失败: %w", field, err)
+		}
+	}
 	return nil
 }
 

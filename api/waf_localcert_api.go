@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/common/zlog"
 	"SamWaf/global"
 	"SamWaf/model/common/response"
@@ -135,6 +136,9 @@ func (w *WafVpConfigApi) GetLocalCertStatusApi(c *gin.Context) {
 	certProblem := ""
 	if err := localca.CheckServerCert(paths); err != nil {
 		certProblem = err.Error()
+	}
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		certProblem = i18n.LocalCertProblemLabel(lang, certProblem)
 	}
 
 	response.OkWithDetailed(gin.H{

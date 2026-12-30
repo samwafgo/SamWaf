@@ -112,6 +112,18 @@ func searchXDB(searcher *xdb.Searcher, ip []byte) (string, error) {
 	return local.Search(ip)
 }
 
+// sanitizeLookupISP 防止 ISO 国家码落入 ISP 字段（某些冲突格式的 5 字段 xdb 被按 legacy 解析时会出现）。
+func sanitizeLookupISP(country, isp string) string {
+	code := assignedCountryCode(isp)
+	if code == "" {
+		return isp
+	}
+	if NormalizeCountryCode(country) == code {
+		return ""
+	}
+	return isp
+}
+
 // lookupV4 查询 IPv4 地址
 func (m *Manager) lookupV4(ip net.IP) *IPLocationResult {
 	if m.v4Source == SourceIp2Region && m.v4Searcher != nil {
@@ -122,7 +134,9 @@ func (m *Manager) lookupV4(ip net.IP) *IPLocationResult {
 		if region == "" {
 			return &IPLocationResult{Country: "未知"}
 		}
-		return ParseRegion(region, m.v4Format)
+		res := ParseRegion(region, m.v4Format)
+		res.ISP = sanitizeLookupISP(res.Country, res.ISP)
+		return res
 	} else if m.v4Source == SourceGeoLite2 && m.v4GeoReader != nil {
 		record, err := m.v4GeoReader.Country(ip)
 		if err != nil {
@@ -161,7 +175,9 @@ func (m *Manager) lookupV6(ip net.IP) *IPLocationResult {
 		if region == "" {
 			return &IPLocationResult{Country: "未知"}
 		}
-		return ParseRegion(region, m.v6Format)
+		res := ParseRegion(region, m.v6Format)
+		res.ISP = sanitizeLookupISP(res.Country, res.ISP)
+		return res
 	} else if m.v6Source == SourceGeoLite2 && m.v6GeoReader != nil {
 		record, err := m.v6GeoReader.Country(ip)
 		if err != nil {

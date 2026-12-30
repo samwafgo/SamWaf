@@ -1,9 +1,12 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
+	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"SamWaf/waftask"
 	"errors"
 	"fmt"
@@ -46,6 +49,10 @@ func (w *WafSystemConfigApi) GetDetailApi(c *gin.Context) {
 	if err == nil {
 		bean := wafSystemConfigService.GetDetailApi(req)
 		waf_service.MaskSensitiveConfig(&bean)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			bean.Remarks = i18n.SystemConfigRemarkText(lang, bean.Item, bean.Remarks)
+			bean.Options = i18n.SystemConfigOptions(lang, bean.Options)
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
@@ -67,11 +74,18 @@ func (w *WafSystemConfigApi) GetListApi(c *gin.Context) {
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
 		beans, total, _ := wafSystemConfigService.GetListApi(req)
-		for i := range beans {
-			waf_service.MaskSensitiveConfig(&beans[i])
+		lang := utils.ResolveRequestLang(c)
+		list := make([]model.SystemConfig, len(beans))
+		copy(list, beans)
+		for i := range list {
+			waf_service.MaskSensitiveConfig(&list[i])
+			if lang != utils.LangZH {
+				list[i].Remarks = i18n.SystemConfigRemarkText(lang, list[i].Item, list[i].Remarks)
+				list[i].Options = i18n.SystemConfigOptions(lang, list[i].Options)
+			}
 		}
 		response.OkWithDetailed(response.PageResult{
-			List:      beans,
+			List:      list,
 			Total:     total,
 			PageIndex: req.PageIndex,
 			PageSize:  req.PageSize,
@@ -112,9 +126,16 @@ func (w *WafSystemConfigApi) ModifyApi(c *gin.Context) {
 	var req request.WafSystemConfigEditReq
 	err := c.ShouldBindJSON(&req)
 	if err == nil {
+		preserveSystemConfigMeta(&req, wafSystemConfigService.GetDetailByIdApi(req.Id))
 		// 密钥类配置：留空=保持原值(防止只改备注把密钥冲掉)，清空需提交哨兵值。
 		req.Value = resolveSensitiveConfigValue(req.Item, req.Value,
 			func() string { return wafSystemConfigService.GetDetailByIdApi(req.Id).Value })
+		normalizedValue, ok := normalizeSystemConfigValue(req.Item, req.Value)
+		if !ok {
+			response.FailWithMessage("通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", c)
+			return
+		}
+		req.Value = normalizedValue
 		if msg, ok := checkSystemConfigValue(req.Item, req.Value); !ok {
 			response.FailWithMessage(msg, c)
 			return
@@ -158,6 +179,12 @@ func (w *WafSystemConfigApi) ModifyByItemApi(c *gin.Context) {
 	// 密钥类配置：留空=保持原值，清空需提交哨兵值。
 	req.Value = resolveSensitiveConfigValue(req.Item, req.Value,
 		func() string { return wafSystemConfigService.GetDetailByItem(req.Item).Value })
+	normalizedValue, ok := normalizeSystemConfigValue(req.Item, req.Value)
+	if !ok {
+		response.FailWithMessage("通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", c)
+		return
+	}
+	req.Value = normalizedValue
 
 	if msg, ok := checkSystemConfigValue(req.Item, req.Value); !ok {
 		response.FailWithMessage(msg, c)
@@ -179,9 +206,33 @@ func (w *WafSystemConfigApi) GetDetailByItemApi(c *gin.Context) {
 	if err == nil {
 		bean := wafSystemConfigService.GetDetailByItemApi(req)
 		waf_service.MaskSensitiveConfig(&bean)
+		if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+			bean.Remarks = i18n.SystemConfigRemarkText(lang, bean.Item, bean.Remarks)
+			bean.Options = i18n.SystemConfigOptions(lang, bean.Options)
+		}
 		response.OkWithDetailed(bean, "获取成功", c)
 	} else {
 		response.FailWithMessage("解析失败", c)
+	}
+}
+
+// preserveSystemConfigMeta 防止非中文界面把接口返回的本地化 Remarks/Options 写回数据库覆盖原文。
+// Options 在编辑弹窗中不可编辑，始终以库中原值为准；Remarks 允许管理员修改，只有提交值等于某种语言的展示文本时才还原为原文。
+func preserveSystemConfigMeta(req *request.WafSystemConfigEditReq, orig model.SystemConfig) {
+	if orig.Id == "" {
+		return
+	}
+	req.Item = orig.Item
+	req.ItemClass = orig.ItemClass
+	req.ItemType = orig.ItemType
+	req.Options = orig.Options
+	if req.Remarks != orig.Remarks {
+		for _, l := range []string{"zh_CN", "en_US", "ru_RU"} {
+			if req.Remarks == i18n.SystemConfigRemarkText(l, orig.Item, orig.Remarks) {
+				req.Remarks = orig.Remarks
+				break
+			}
+		}
 	}
 }
 
@@ -205,11 +256,23 @@ func resolveSensitiveConfigValue(item, submitted string, loadCurrent func() stri
 	return submitted
 }
 
+// normalizeSystemConfigValue нормализует значение перед записью (notify_default_lang → zh_CN/en_US/ru_RU).
+func normalizeSystemConfigValue(item string, value string) (string, bool) {
+	if item == waf_service.SystemConfigItemNotifyDefaultLang {
+		return waf_service.NormalizeNotifyChannelLang(value)
+	}
+	return value, true
+}
+
 // checkSystemConfigValue 针对特定配置项做写入前校验。
 // 配置值最终会进 SQL 的参数绑定，不存在拼接注入，但这些值来自管理端输入，
 // 该挡的（引号、注释符、控制字符、超长、超多）在写库前就挡掉，别等查询时静默丢弃。
 func checkSystemConfigValue(item string, value string) (string, bool) {
 	switch item {
+	case waf_service.SystemConfigItemNotifyDefaultLang:
+		if _, ok := waf_service.NormalizeNotifyChannelLang(value); !ok {
+			return "通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", false
+		}
 	case "log_fold_per_minute":
 		// -1=自动保护，0=不折叠，正整数=每分钟固定上限；上限防止误填天文数字把内存撑爆
 		if v, err := strconv.ParseInt(value, 10, 64); err != nil || v < -1 || v > 100000 {

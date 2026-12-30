@@ -115,8 +115,8 @@ func (pm *PluginManager) LoadPlugin(pluginConfig *pluginconfig.PluginConfig) err
 	}
 
 	// 创建 go-plugin 客户端
-	fmt.Printf("[DEBUG] 正在创建插件客户端: %s\n", pluginConfig.ID)
-	fmt.Printf("[DEBUG] 插件路径: %s\n", pluginConfig.BinaryPath)
+	fmt.Printf("[DEBUG] creating plugin client: %s\n", pluginConfig.ID)
+	fmt.Printf("[DEBUG] plugin path: %s\n", pluginConfig.BinaryPath)
 
 	// 解析日志级别
 	logLevel, logOutput := parseLogLevel(pm.config.LogLevel)
@@ -135,46 +135,46 @@ func (pm *PluginManager) LoadPlugin(pluginConfig *pluginconfig.PluginConfig) err
 		}),
 	})
 
-	fmt.Printf("[DEBUG] 插件客户端已创建，正在连接...\n")
+	fmt.Printf("[DEBUG] plugin client created, connecting...\n")
 
 	// 连接到插件
 	rpcClient, err := client.Client()
 	if err != nil {
-		fmt.Printf("[ERROR] 连接插件失败: %v\n", err)
+		fmt.Printf("[ERROR] failed to connect to plugin: %v\n", err)
 		client.Kill()
 		return fmt.Errorf("failed to get RPC client for plugin %s: %w", pluginConfig.ID, err)
 	}
 
-	fmt.Printf("[DEBUG] 已连接到插件，正在请求接口...\n")
+	fmt.Printf("[DEBUG] connected to plugin, requesting interface...\n")
 
 	// 请求插件接口
 	raw, err := rpcClient.Dispense("ip_filter")
 	if err != nil {
-		fmt.Printf("[ERROR] Dispense 插件失败: %v\n", err)
+		fmt.Printf("[ERROR] failed to dispense plugin: %v\n", err)
 		client.Kill()
 		return fmt.Errorf("failed to dispense plugin %s: %w", pluginConfig.ID, err)
 	}
 
-	fmt.Printf("[DEBUG] 已获取插件接口，类型: %T\n", raw)
+	fmt.Printf("[DEBUG] plugin interface obtained, type: %T\n", raw)
 
 	// 类型断言为插件接口
 	pluginImpl, ok := raw.(plugininterface.IPFilterPlugin)
 	if !ok {
-		fmt.Printf("[ERROR] 类型断言失败，实际类型: %T\n", raw)
+		fmt.Printf("[ERROR] type assertion failed, actual type: %T\n", raw)
 		client.Kill()
 		return fmt.Errorf("plugin %s does not implement IPFilterPlugin interface", pluginConfig.ID)
 	}
 
-	fmt.Printf("[DEBUG] 类型断言成功，正在初始化插件...\n")
+	fmt.Printf("[DEBUG] type assertion succeeded, initializing plugin...\n")
 
 	// 初始化插件
 	if err := pluginImpl.Init(pluginConfig.Params); err != nil {
-		fmt.Printf("[ERROR] 初始化插件失败: %v\n", err)
+		fmt.Printf("[ERROR] failed to initialize plugin: %v\n", err)
 		client.Kill()
 		return fmt.Errorf("failed to initialize plugin %s: %w", pluginConfig.ID, err)
 	}
 
-	fmt.Printf("[DEBUG] 插件初始化成功！\n")
+	fmt.Printf("[DEBUG] plugin initialized successfully\n")
 
 	// 创建插件实例
 	instance := &PluginInstance{
@@ -463,30 +463,30 @@ func (pm *PluginManager) Shutdown() error {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 
-	fmt.Printf("[PluginManager] 正在关闭所有插件，共 %d 个\n", len(pm.plugins))
+	fmt.Printf("[PluginManager] shutting down all plugins, total: %d\n", len(pm.plugins))
 
 	for id, instance := range pm.plugins {
-		fmt.Printf("[PluginManager] 关闭插件: %s\n", id)
+		fmt.Printf("[PluginManager] stopping plugin: %s\n", id)
 
 		// 调用插件的 Shutdown 方法
 		if instance.Plugin != nil {
 			if err := instance.Plugin.Shutdown(); err != nil {
-				fmt.Printf("[PluginManager] 警告: 插件 %s 关闭失败: %v\n", id, err)
+				fmt.Printf("[PluginManager] warning: plugin %s shutdown failed: %v\n", id, err)
 			} else {
-				fmt.Printf("[PluginManager] 插件 %s 已正常关闭\n", id)
+				fmt.Printf("[PluginManager] plugin %s shut down ok\n", id)
 			}
 		}
 
 		// 杀死插件进程
 		if instance.Client != nil {
 			instance.Client.Kill()
-			fmt.Printf("[PluginManager] 插件进程 %s 已终止\n", id)
+			fmt.Printf("[PluginManager] plugin process %s terminated\n", id)
 		}
 	}
 
 	// 清空插件映射
 	pm.plugins = make(map[string]*PluginInstance)
-	fmt.Printf("[PluginManager] 所有插件已关闭\n")
+	fmt.Printf("[PluginManager] all plugins shut down\n")
 
 	return nil
 }
@@ -530,13 +530,13 @@ func (pm *PluginManager) startHealthCheck() {
 	interval := time.Duration(pm.config.HealthCheckInterval) * time.Second
 	pm.healthTicker = time.NewTicker(interval)
 
-	fmt.Printf("[PluginManager] 健康检查已启动，间隔: %d 秒\n", pm.config.HealthCheckInterval)
+	fmt.Printf("[PluginManager] health check started, interval: %d seconds\n", pm.config.HealthCheckInterval)
 
 	go func() {
 		for {
 			select {
 			case <-pm.stopChan:
-				fmt.Printf("[PluginManager] 健康检查已停止\n")
+				fmt.Printf("[PluginManager] health check stopped\n")
 				return
 			case <-pm.healthTicker.C:
 				pm.checkPluginHealth()
@@ -558,7 +558,7 @@ func (pm *PluginManager) checkPluginHealth() {
 
 	for id, instance := range pluginsToCheck {
 		if instance.Client != nil && instance.Client.Exited() {
-			fmt.Printf("[PluginManager] 检测到插件 %s 已退出，准备重启\n", id)
+			fmt.Printf("[PluginManager] plugin %s exited, restarting\n", id)
 			pm.restartPlugin(id, instance)
 		}
 	}
@@ -568,20 +568,20 @@ func (pm *PluginManager) checkPluginHealth() {
 func (pm *PluginManager) restartPlugin(pluginID string, instance *PluginInstance) {
 	// 检查是否启用自动重启
 	if !pm.config.AutoRestart {
-		fmt.Printf("[PluginManager] 自动重启已禁用，插件 %s 不会重启\n", pluginID)
+		fmt.Printf("[PluginManager] auto restart disabled, plugin %s will not be restarted\n", pluginID)
 		return
 	}
 
 	// 检查重启次数限制
 	if pm.config.MaxRestartCount >= 0 && instance.RestartCount >= pm.config.MaxRestartCount {
-		fmt.Printf("[PluginManager] 插件 %s 已达到最大重启次数 (%d)，不再重启\n",
+		fmt.Printf("[PluginManager] plugin %s reached max restart count (%d), not restarting\n",
 			pluginID, pm.config.MaxRestartCount)
 		return
 	}
 
 	// 等待重启间隔
 	if pm.config.RestartInterval > 0 {
-		fmt.Printf("[PluginManager] 等待 %d 秒后重启插件 %s...\n",
+		fmt.Printf("[PluginManager] waiting %d seconds before restarting plugin %s...\n",
 			pm.config.RestartInterval, pluginID)
 		time.Sleep(time.Duration(pm.config.RestartInterval) * time.Second)
 	}
@@ -592,11 +592,11 @@ func (pm *PluginManager) restartPlugin(pluginID string, instance *PluginInstance
 	// 再次检查插件是否还在映射中（可能已被手动卸载）
 	currentInstance, exists := pm.plugins[pluginID]
 	if !exists || currentInstance != instance {
-		fmt.Printf("[PluginManager] 插件 %s 已被移除，取消重启\n", pluginID)
+		fmt.Printf("[PluginManager] plugin %s removed, restart cancelled\n", pluginID)
 		return
 	}
 
-	fmt.Printf("[PluginManager] 正在重启插件 %s (第 %d 次重启)\n",
+	fmt.Printf("[PluginManager] restarting plugin %s (restart #%d)\n",
 		pluginID, instance.RestartCount+1)
 
 	// 清理旧的客户端
@@ -609,7 +609,7 @@ func (pm *PluginManager) restartPlugin(pluginID string, instance *PluginInstance
 
 	// 从注册表中注销（重要！避免 "already registered" 错误）
 	if err := pm.registry.Unregister(pluginID); err != nil {
-		fmt.Printf("[PluginManager] 警告: 注销插件 %s 失败: %v\n", pluginID, err)
+		fmt.Printf("[PluginManager] warning: failed to unregister plugin %s: %v\n", pluginID, err)
 	}
 
 	// 暂时释放锁以避免死锁
@@ -622,17 +622,17 @@ func (pm *PluginManager) restartPlugin(pluginID string, instance *PluginInstance
 	pm.mu.Lock()
 
 	if err != nil {
-		fmt.Printf("[PluginManager] ❌ 插件 %s 重启失败: %v\n", pluginID, err)
+		fmt.Printf("[PluginManager] plugin %s restart failed: %v\n", pluginID, err)
 		// 不恢复旧实例，因为它已经被清理且注销了
 		// 如果需要继续尝试，下次健康检查会检测到插件不在映射中
-		fmt.Printf("[PluginManager] 插件 %s 已从管理器中移除，重启计数: %d\n",
+		fmt.Printf("[PluginManager] plugin %s removed from manager, restart count: %d\n",
 			pluginID, instance.RestartCount+1)
 	} else {
-		fmt.Printf("[PluginManager] ✅ 插件 %s 重启成功\n", pluginID)
+		fmt.Printf("[PluginManager] plugin %s restarted successfully\n", pluginID)
 		// 更新重启计数
 		if newInstance, exists := pm.plugins[pluginID]; exists {
 			newInstance.RestartCount = instance.RestartCount + 1
-			fmt.Printf("[PluginManager] 插件 %s 重启计数已更新: %d\n",
+			fmt.Printf("[PluginManager] plugin %s restart count updated: %d\n",
 				pluginID, newInstance.RestartCount)
 		}
 	}

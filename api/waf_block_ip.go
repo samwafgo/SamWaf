@@ -1,14 +1,18 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/enums"
 	"SamWaf/global"
 	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
 	"SamWaf/model/spec"
+	"SamWaf/utils"
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -106,6 +110,17 @@ func (w *WafBlockIpApi) AddApi(c *gin.Context) {
 func (w *WafBlockIpApi) GetRecommendLayerApi(c *gin.Context) {
 	hostCode := c.Query("host_code")
 	layer, reason := wafFirewallIPBlockService.RecommendBlockLayer(hostCode)
+	if lang := utils.ResolveRequestLang(c); lang != utils.LangZH {
+		const capPrefix = "当前环境无系统防火墙能力("
+		const capSuffix = ")，回退WAF应用层封禁"
+		if strings.HasPrefix(reason, capPrefix) && strings.HasSuffix(reason, capSuffix) {
+			inner := strings.TrimSuffix(strings.TrimPrefix(reason, capPrefix), capSuffix)
+			inner = localizeHostGuardReason(lang, inner)
+			reason = i18n.FirewallNoCapabilityReason(lang, inner)
+		} else {
+			reason = i18n.FirewallRecommendReasonLabel(lang, reason)
+		}
+	}
 	response.OkWithDetailed(gin.H{"layer": layer, "reason": reason}, "获取成功", c)
 }
 

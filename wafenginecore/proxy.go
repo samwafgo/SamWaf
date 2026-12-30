@@ -278,7 +278,7 @@ func (waf *WafEngine) ProxyHTTPWithPathRule(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	transport := waf.createPathRuleTransportWithGRPC(r, rule, hostTarget, scheme, grpcMode)
+	transport := waf.getOrCreatePathRuleTransportWithGRPC(r, host, rule, hostTarget, scheme, grpcMode)
 	customHeaders := map[string]string{}
 	if r.TLS != nil {
 		customHeaders["X-FORWARDED-PROTO"] = "https"
@@ -326,6 +326,88 @@ func (waf *WafEngine) applyResponseBuffering(proxy *wafproxy.ReverseProxy, hostT
 	}
 }
 
+const (
+	defaultTransportMaxIdleConns        = 512
+	defaultTransportMaxIdleConnsPerHost = 128
+	defaultTransportIdleConnTimeoutSec  = 90
+	pathRuleTransportKeyPrefix          = "pathrule|"
+)
+
+// mergeTransportConfig 合并路径规则与所属站点的传输配置：
+// 规则中 >0 的项优先，为 0 的项继承站点配置，站点也为 0 时由 applyTransportConfig 兜底系统默认值。
+func mergeTransportConfig(hostJSON, ruleJSON string) model.TransportConfig {
+	cfg := model.ParseTransportConfig(hostJSON)
+	if strings.TrimSpace(ruleJSON) == "" {
+		return cfg
+	}
+	ruleCfg := model.ParseTransportConfig(ruleJSON)
+	if ruleCfg.MaxIdleConns > 0 {
+		cfg.MaxIdleConns = ruleCfg.MaxIdleConns
+	}
+	if ruleCfg.MaxIdleConnsPerHost > 0 {
+		cfg.MaxIdleConnsPerHost = ruleCfg.MaxIdleConnsPerHost
+	}
+	if ruleCfg.MaxConnsPerHost > 0 {
+		cfg.MaxConnsPerHost = ruleCfg.MaxConnsPerHost
+	}
+	if ruleCfg.IdleConnTimeout > 0 {
+		cfg.IdleConnTimeout = ruleCfg.IdleConnTimeout
+	}
+	if ruleCfg.TLSHandshakeTimeout > 0 {
+		cfg.TLSHandshakeTimeout = ruleCfg.TLSHandshakeTimeout
+	}
+	if ruleCfg.ExpectContinueTimeout > 0 {
+		cfg.ExpectContinueTimeout = ruleCfg.ExpectContinueTimeout
+	}
+	return cfg
+}
+
+// shouldDisableTransportCompression 判断站点自定义请求头是否显式清空 Accept-Encoding。
+func shouldDisableTransportCompression(hostTarget *wafenginmodel.HostSafe) bool {
+	if hostTarget == nil || hostTarget.Host.CustomHeadersJSON == "" {
+		return false
+	}
+	customHeadersConfig := model.ParseCustomHeadersConfig(hostTarget.Host.CustomHeadersJSON)
+	for _, h := range customHeadersConfig.Headers {
+		if strings.EqualFold(h.HeaderName, "Accept-Encoding") && h.HeaderValue == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// applyTransportConfig 将传输连接池与超时参数应用到 Transport，未配置项给兜底默认值，
+// 避免裸 Transport 空闲连接永不过期或高并发下频繁新建连接。
+func applyTransportConfig(transport *http.Transport, cfg model.TransportConfig, hostTarget *wafenginmodel.HostSafe) {
+	if cfg.MaxIdleConns > 0 {
+		transport.MaxIdleConns = cfg.MaxIdleConns
+	} else {
+		transport.MaxIdleConns = defaultTransportMaxIdleConns
+	}
+	if cfg.MaxIdleConnsPerHost > 0 {
+		transport.MaxIdleConnsPerHost = cfg.MaxIdleConnsPerHost
+	} else {
+		transport.MaxIdleConnsPerHost = defaultTransportMaxIdleConnsPerHost
+	}
+	if cfg.MaxConnsPerHost > 0 {
+		transport.MaxConnsPerHost = cfg.MaxConnsPerHost
+	}
+	if cfg.IdleConnTimeout > 0 {
+		transport.IdleConnTimeout = time.Duration(cfg.IdleConnTimeout) * time.Second
+	} else {
+		transport.IdleConnTimeout = defaultTransportIdleConnTimeoutSec * time.Second
+	}
+	if cfg.TLSHandshakeTimeout > 0 {
+		transport.TLSHandshakeTimeout = time.Duration(cfg.TLSHandshakeTimeout) * time.Second
+	}
+	if cfg.ExpectContinueTimeout > 0 {
+		transport.ExpectContinueTimeout = time.Duration(cfg.ExpectContinueTimeout) * time.Second
+	}
+	if shouldDisableTransportCompression(hostTarget) {
+		transport.DisableCompression = true
+	}
+}
+
 // createPathRuleTransport 为路径规则代理创建 Transport
 func (waf *WafEngine) createPathRuleTransport(r *http.Request, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe) *http.Transport {
 	scheme := resolvePathRuleScheme(r, rule)
@@ -370,10 +452,21 @@ func (waf *WafEngine) createPathRuleTransportWithGRPC(r *http.Request, rule *mod
 		}
 	}
 
+	// 三层兜底连接池与超时配置：路径规则(>0) → 站点传输配置(>0) → 系统默认值(512/128/90s)
+	var hostTransportJSON, ruleTransportJSON string
+	if hostTarget != nil {
+		hostTransportJSON = hostTarget.Host.TransportJSON
+	}
+	if rule != nil {
+		ruleTransportJSON = rule.TransportJSON
+	}
+	effectiveCfg := mergeTransportConfig(hostTransportJSON, ruleTransportJSON)
+	applyTransportConfig(transport, effectiveCfg, hostTarget)
+
 	// 响应头超时：规则可覆盖网站设置（0=继承网站，>0=用规则值；大文件/慢首字节下载可调大）。
 	// 注意：该超时只限制"等待后端响应头"，不限制响应体传输时长，故大文件下载本身不受影响。
 	respTimeout := hostTarget.Host.ResponseTimeOut
-	if rule.ResponseTimeOut > 0 {
+	if rule != nil && rule.ResponseTimeOut > 0 {
 		respTimeout = rule.ResponseTimeOut
 	}
 	transport.ResponseHeaderTimeout = time.Duration(respTimeout) * time.Second
@@ -381,6 +474,94 @@ func (waf *WafEngine) createPathRuleTransportWithGRPC(r *http.Request, rule *mod
 		applyGRPCTransport(transport, grpcMode)
 	}
 	return transport
+}
+
+// getOrCreatePathRuleTransportWithGRPC 从 TransportPool 复用或创建路径规则 Transport，
+// 避免每请求新建 Transport 导致空闲 keep-alive 连接与 goroutine 泄漏（issue #1184）。
+func (waf *WafEngine) getOrCreatePathRuleTransportWithGRPC(r *http.Request, host string, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe, scheme string, grpcMode string) *http.Transport {
+	transportKey := waf.generatePathRuleTransportKey(host, rule, hostTarget, scheme, grpcMode)
+
+	waf.TransportMux.RLock()
+	if transport, exists := waf.TransportPool[transportKey]; exists && transport != nil {
+		waf.TransportMux.RUnlock()
+		return transport
+	}
+	waf.TransportMux.RUnlock()
+
+	waf.TransportMux.Lock()
+	defer waf.TransportMux.Unlock()
+
+	if transport, exists := waf.TransportPool[transportKey]; exists && transport != nil {
+		return transport
+	}
+
+	transport := waf.createPathRuleTransportWithGRPC(r, rule, hostTarget, scheme, grpcMode)
+	if waf.TransportPool == nil {
+		waf.TransportPool = make(map[string]*http.Transport)
+	}
+	waf.TransportPool[transportKey] = transport
+	return transport
+}
+
+// generatePathRuleTransportKey 生成路径规则 Transport 的缓存键。
+// 优先以 hostCode 归属站点（防止泛域名站点按随机子域膨胀池大小），hostCode 为空时回退 host。
+func (waf *WafEngine) generatePathRuleTransportKey(host string, rule *model.HostPathRule, hostTarget *wafenginmodel.HostSafe, scheme string, grpcMode string) string {
+	hostCode := ""
+	hostFallback := ""
+	insecureSkip := 0
+	respTimeout := 0
+	hostTransportJSON := ""
+	if hostTarget != nil {
+		hostCode = hostTarget.Host.Code
+		insecureSkip = hostTarget.Host.InsecureSkipVerify
+		respTimeout = hostTarget.Host.ResponseTimeOut
+		hostTransportJSON = hostTarget.Host.TransportJSON
+	}
+	if hostCode == "" {
+		hostFallback = host
+	}
+
+	ruleID := ""
+	remoteHost := ""
+	remoteIP := ""
+	remotePort := 0
+	ruleTransportJSON := ""
+	if rule != nil {
+		ruleID = rule.Id
+		remoteHost = rule.RemoteHost
+		remoteIP = rule.RemoteIP
+		remotePort = rule.RemotePort
+		if rule.ResponseTimeOut > 0 {
+			respTimeout = rule.ResponseTimeOut
+		}
+		ruleTransportJSON = rule.TransportJSON
+	}
+	effectiveCfg := mergeTransportConfig(hostTransportJSON, ruleTransportJSON)
+	disableComp := 0
+	if shouldDisableTransportCompression(hostTarget) {
+		disableComp = 1
+	}
+
+	return fmt.Sprintf("%s%s|%s|%s|%s|%s|%d|%d|%s|%s|%d|%d|%d_%d_%d_%d_%d_%d",
+		pathRuleTransportKeyPrefix,
+		hostCode,
+		hostFallback,
+		ruleID,
+		remoteHost,
+		remoteIP,
+		remotePort,
+		insecureSkip,
+		scheme,
+		grpcMode,
+		respTimeout,
+		disableComp,
+		effectiveCfg.MaxIdleConns,
+		effectiveCfg.MaxIdleConnsPerHost,
+		effectiveCfg.MaxConnsPerHost,
+		effectiveCfg.IdleConnTimeout,
+		effectiveCfg.TLSHandshakeTimeout,
+		effectiveCfg.ExpectContinueTimeout,
+	)
 }
 
 // resolvePathRuleScheme 计算路径规则的后端 URL 协议：显式 http/https/grpc/grpcs 覆盖，否则（空/auto）跟随客户端连接协议。
@@ -451,46 +632,11 @@ func (waf *WafEngine) createTransport(r *http.Request, host string, isEnableLoad
 		}
 	}
 
-	// 解析并应用Transport配置
+	// 解析并应用Transport配置（与路径规则代理共用同一套连接池与兜底默认值逻辑）
 	transportConfig := model.ParseTransportConfig(hostTarget.Host.TransportJSON)
-
-	// 应用Transport配置；未配置项给兜底默认值，避免裸 Transport 在高并发下
-	// 每请求新建后端连接、用完即弃（空闲只留2条），造成建连/断连抖动耗尽端口
-	if transportConfig.MaxIdleConns > 0 {
-		transport.MaxIdleConns = transportConfig.MaxIdleConns
-	} else {
-		transport.MaxIdleConns = 512
-	}
-	if transportConfig.MaxIdleConnsPerHost > 0 {
-		transport.MaxIdleConnsPerHost = transportConfig.MaxIdleConnsPerHost
-	} else {
-		transport.MaxIdleConnsPerHost = 128
-	}
-	if transportConfig.MaxConnsPerHost > 0 {
-		transport.MaxConnsPerHost = transportConfig.MaxConnsPerHost
-	}
-	if transportConfig.IdleConnTimeout > 0 {
-		transport.IdleConnTimeout = time.Duration(transportConfig.IdleConnTimeout) * time.Second
-	} else {
-		transport.IdleConnTimeout = 90 * time.Second
-	}
-	if transportConfig.TLSHandshakeTimeout > 0 {
-		transport.TLSHandshakeTimeout = time.Duration(transportConfig.TLSHandshakeTimeout) * time.Second
-	}
-	if transportConfig.ExpectContinueTimeout > 0 {
-		transport.ExpectContinueTimeout = time.Duration(transportConfig.ExpectContinueTimeout) * time.Second
-	}
+	applyTransportConfig(transport, transportConfig, hostTarget)
 
 	transport.ResponseHeaderTimeout = time.Duration(hostTarget.Host.ResponseTimeOut) * time.Second
-
-	// 若自定义头里将 Accept-Encoding 设为空值，则禁用 Transport 自动追加 gzip，
-	customHeadersConfig := model.ParseCustomHeadersConfig(hostTarget.Host.CustomHeadersJSON)
-	for _, h := range customHeadersConfig.Headers {
-		if strings.EqualFold(h.HeaderName, "Accept-Encoding") && h.HeaderValue == "" {
-			transport.DisableCompression = true
-			break
-		}
-	}
 
 	//把下面的参数一次性使用格式化实现
 	zlog.Debug(fmt.Sprintf("Transport配置信息:\nMaxIdleConns: %d\nMaxIdleConnsPerHost: %d\nMaxConnsPerHost: %d\nIdleConnTimeout: %v\nTLSHandshakeTimeout: %v\nExpectContinueTimeout: %v\nResponseHeaderTimeout: %v\nDisableKeepAlives: %v\nDisableCompression: %v",

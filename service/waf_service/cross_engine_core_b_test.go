@@ -77,17 +77,22 @@ func runCoreCRUDCasesB(t *testing.T, db *gorm.DB) {
 
 	t.Run("HostPathRule", func(t *testing.T) {
 		name := "hpr_" + sfx()
+		tjson1 := `{"max_idle_conns":128,"idle_conn_timeout":30}`
+		tjson2 := `{"max_idle_conns":256,"max_idle_conns_per_host":64,"idle_conn_timeout":45}`
 		fatalIf(t, WafHostPathRuleServiceApp.AddApi(request.WafHostPathRuleAddReq{
-			HostCode: "h1", RuleName: name, Path: "/api/", MatchType: 1, Priority: 100, TargetType: 1, RemoteHost: "backend", RemotePort: 8080,
+			HostCode: "h1", RuleName: name, Path: "/api/", MatchType: 1, Priority: 100, TargetType: 1, RemoteHost: "backend", RemotePort: 8080, TransportJSON: tjson1,
 		}))
 		var bean model.HostPathRule
 		firstBy(t, db, &bean, "rule_name = ?", name)
+		if bean.TransportJSON != tjson1 {
+			t.Fatalf("HostPathRule 新增 TransportJSON 未落库: want %s, got %s", tjson1, bean.TransportJSON)
+		}
 		fatalIf(t, WafHostPathRuleServiceApp.ModifyApi(request.WafHostPathRuleEditReq{
-			Id: bean.Id, HostCode: "h2", RuleName: name, Path: "/v2/", MatchType: 2, Priority: 50, TargetType: 1, RemoteHost: "backend2", RemotePort: 9090,
+			Id: bean.Id, HostCode: "h2", RuleName: name, Path: "/v2/", MatchType: 2, Priority: 50, TargetType: 1, RemoteHost: "backend2", RemotePort: 9090, TransportJSON: tjson2,
 		}))
 		var got model.HostPathRule
 		firstBy(t, db, &got, "id = ?", bean.Id)
-		if got.HostCode != "h2" || got.Path != "/v2/" || got.RemotePort != 9090 {
+		if got.HostCode != "h2" || got.Path != "/v2/" || got.RemotePort != 9090 || got.TransportJSON != tjson2 {
 			t.Fatalf("HostPathRule 更新未落库: %+v", got)
 		}
 		fatalIf(t, WafHostPathRuleServiceApp.DelApi(request.WafHostPathRuleDelReq{Id: bean.Id}))

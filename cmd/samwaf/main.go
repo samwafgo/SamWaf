@@ -831,6 +831,7 @@ func (m *wafSystenService) run() {
 				case enums.ChanTypeHostPathRule:
 					pathRules := msg.Content.([]model.HostPathRule)
 					globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.UpdateHost(msg.HostCode, func(h *wafenginmodel.HostSafe) { h.PathRules = pathRules })
+					globalobj.GWAF_RUNTIME_OBJ_WAF_ENGINE.PurgePathRuleTransportForHost(msg.HostCode)
 					zlog.Debug("远程配置", zap.Any("配置路径路由规则", pathRules))
 					break
 				}

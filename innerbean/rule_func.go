@@ -543,3 +543,7 @@ func (rf *RuleFunc) AllowField(module string, fields ...string) {}
 // minutes: 封禁时长（分钟），必须是正整数
 // 使用示例: then RF.Ban(10);
 func (rf *RuleFunc) Ban(minutes int64) {}
+
+// Drop 命中后直接断开连接（444，不返回响应内容；不支持劫持的协议降级为 403）
+// 使用示例: then RF.Drop();
+func (rf *RuleFunc) Drop() {}

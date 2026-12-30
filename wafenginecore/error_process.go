@@ -80,6 +80,15 @@ func enqueueBlockNotify(weblog *innerbean.WebLog, ruleName string, messageType .
 // EchoErrorInfo  ruleName 对内记录  blockInfo 对外展示  attackType 攻击类型
 // 返回值：实际下发的 HTTP 状态码（供调用方记录 weblog）
 func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean.WebLog, ruleName string, blockInfo string, hostsafe *wafenginmodel.HostSafe, globalHostSafe *wafenginmodel.HostSafe, isLog bool, attackType string, messageType ...string) int {
+	return echoErrorInfo(w, r, weblogbean, ruleName, blockInfo, hostsafe, globalHostSafe, isLog, attackType, false, messageType...)
+}
+
+// EchoErrorInfoWithDrop 强制按 444 断开连接（不支持 Hijack 的协议降级为 403 拦截页）
+func EchoErrorInfoWithDrop(w http.ResponseWriter, r *http.Request, weblogbean *innerbean.WebLog, ruleName string, blockInfo string, hostsafe *wafenginmodel.HostSafe, globalHostSafe *wafenginmodel.HostSafe, isLog bool, attackType string, messageType ...string) int {
+	return echoErrorInfo(w, r, weblogbean, ruleName, blockInfo, hostsafe, globalHostSafe, isLog, attackType, true, messageType...)
+}
+
+func echoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean.WebLog, ruleName string, blockInfo string, hostsafe *wafenginmodel.HostSafe, globalHostSafe *wafenginmodel.HostSafe, isLog bool, attackType string, forceDrop bool, messageType ...string) int {
 	var resBytes []byte
 	var responseCode int = 403
 	// 反向代理环路：未配置专属拦截页时，默认按标准 508 Loop Detected 返回（仿 444 的按类型特判）；
@@ -169,6 +178,11 @@ func EchoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean
 		} else {
 			resBytes = []byte(global.GLOBAL_DEFAULT_BLOCK_INFO)
 		}
+	}
+
+	// 规则强制断连（RF.Drop）：覆盖拦截页响应码为 444；若底层不支持 Hijack，下方会自动降级为 403 并使用已渲染好的 resBytes
+	if forceDrop {
+		responseCode = 444
 	}
 
 	// 特殊处理444状态码：直接关闭连接，不返回任何内容

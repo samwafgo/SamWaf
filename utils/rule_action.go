@@ -12,6 +12,7 @@ import (
 // 规则动作
 const (
 	RuleActionDeny  = "deny"  // 拦截（默认）
+	RuleActionDrop  = "drop"  // 直接断开连接（444）
 	RuleActionAllow = "allow" // 放行
 	RuleActionLog   = "log"   // 仅记录
 	RuleActionBan   = "ban"   // 拦截并临时封禁（RF.Ban(分钟)）
@@ -86,7 +87,7 @@ func RuleFieldSkipModules() []string {
 
 // RuleActionInfo 一条规则的动作信息
 type RuleActionInfo struct {
-	Action      string              // deny / allow / log / ban
+	Action      string              // deny / drop / allow / log / ban
 	SkipModules []string            // 仅 allow 有效，元素为大写模块名；含 "ALL" 表示跳过全部
 	SkipFields  map[string][]string // 仅 allow 有效，key 为大写模块名，value 为小写去重排序的字段名列表
 	BanMinutes  int64               // 仅 ban 有效，封禁时长（分钟）
@@ -139,8 +140,8 @@ var (
 	ruleBlockRegex = regexp.MustCompile(`(?m)\brule\s+([A-Za-z0-9_]+)`)
 	// then 关键字
 	ruleThenRegex = regexp.MustCompile(`\bthen\b`)
-	// 动作标记：RF.AllowField(...) / RF.AllowAll() / RF.Allow(...) / RF.Deny() / RF.Log() / RF.Ban(分钟)
-	ruleActionRegex = regexp.MustCompile(`RF\s*\.\s*(AllowField|AllowAll|Allow|Deny|Log|Ban)\s*\(([^)]*)\)`)
+	// 动作标记：RF.AllowField(...) / RF.AllowAll() / RF.Allow(...) / RF.Deny() / RF.Drop() / RF.Log() / RF.Ban(分钟)
+	ruleActionRegex = regexp.MustCompile(`RF\s*\.\s*(AllowField|AllowAll|Allow|Deny|Drop|Log|Ban)\s*\(([^)]*)\)`)
 	// 优先级：rule Rxxx "描述" salience 10 {
 	ruleSalienceRegex = regexp.MustCompile(`\bsalience\s+(\d+)`)
 )
@@ -456,17 +457,18 @@ func parseAllowFieldArgs(argsRaw string) (module string, fields []string, invali
 // extractBlockAction 解析单个规则块的动作
 // 只扫描 then 之后的部分，避免 when 里的内容干扰
 // banErr：Ban 的分钟数非法（非正整数）时为 true，由调用方决定宽容还是报错
-func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, count int, invalid []string, invalidFieldMods []string, fieldErr string, banErr bool, mixedActions bool) {
+// dropErr：Drop 传入了非空参数时为 true，由调用方决定宽容还是报错
+func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, count int, invalid []string, invalidFieldMods []string, fieldErr string, banErr bool, dropErr bool, mixedActions bool) {
 	info = RuleActionInfo{Action: RuleActionDeny}
 
 	thenLoc := ruleThenRegex.FindStringIndex(skeletonBlock)
 	if thenLoc == nil {
-		return info, 0, nil, nil, "", false, false
+		return info, 0, nil, nil, "", false, false, false
 	}
 	offset := thenLoc[1]
 	matches := ruleActionRegex.FindAllStringSubmatchIndex(skeletonBlock[offset:], -1)
 	if len(matches) == 0 {
-		return info, 0, nil, nil, "", false, false
+		return info, 0, nil, nil, "", false, false, false
 	}
 
 	skipModSet := make(map[string]bool)
@@ -484,6 +486,12 @@ func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, co
 		case "Deny":
 			allAllow = false
 			cur = RuleActionInfo{Action: RuleActionDeny}
+		case "Drop":
+			allAllow = false
+			if strings.TrimSpace(argsRaw) != "" {
+				dropErr = true
+			}
+			cur = RuleActionInfo{Action: RuleActionDrop}
 		case "Log":
 			allAllow = false
 			cur = RuleActionInfo{Action: RuleActionLog}
@@ -533,7 +541,7 @@ func extractBlockAction(skeletonBlock, rawBlock string) (info RuleActionInfo, co
 		}
 		sort.Strings(info.SkipModules)
 	}
-	return info, len(matches), invalid, invalidFieldMods, fieldErr, banErr, mixedActions
+	return info, len(matches), invalid, invalidFieldMods, fieldErr, banErr, dropErr, mixedActions
 }
 
 // ExtractRuleActions 从规则文本中解析出每条规则的动作
@@ -544,7 +552,7 @@ func ExtractRuleActions(ruleText string) map[string]RuleActionInfo {
 	result := make(map[string]RuleActionInfo)
 	skeleton := BuildGrlSkeleton(ruleText)
 	for _, block := range splitRuleBlocks(skeleton) {
-		info, count, _, _, _, banErr, mixedActions := extractBlockAction(skeleton[block.Start:block.End], ruleText[block.Start:block.End])
+		info, count, _, _, _, banErr, _, mixedActions := extractBlockAction(skeleton[block.Start:block.End], ruleText[block.Start:block.End])
 		if count == 0 {
 			continue
 		}
@@ -565,6 +573,7 @@ func ExtractRuleActions(ruleText string) map[string]RuleActionInfo {
 //   - 声明了多个不同的动作标记（多条 AllowField / Allow 组合除外）
 //   - Allow / AllowField 的参数里有不认识的模块名或非法字段名
 //   - Ban 的分钟数不是正整数
+//   - Drop 传入了多余参数
 func ExtractRuleActionForCheck(ruleText string) (RuleActionInfo, error) {
 	skeleton := BuildGrlSkeleton(ruleText)
 	blocks := splitRuleBlocks(skeleton)
@@ -575,7 +584,7 @@ func ExtractRuleActionForCheck(ruleText string) (RuleActionInfo, error) {
 	info := RuleActionInfo{Action: RuleActionDeny}
 	for _, block := range blocks {
 		skeletonBlock := skeleton[block.Start:block.End]
-		blockInfo, count, invalid, invalidFieldMods, fieldErr, banErr, mixedActions := extractBlockAction(skeletonBlock, ruleText[block.Start:block.End])
+		blockInfo, count, invalid, invalidFieldMods, fieldErr, banErr, dropErr, mixedActions := extractBlockAction(skeletonBlock, ruleText[block.Start:block.End])
 		if len(invalid) > 0 {
 			return info, fmt.Errorf("规则动作 RF.Allow 参数中存在无法识别的检测模块: %s，可用模块: %s",
 				strings.Join(invalid, ", "), strings.Join(ruleSkipModules, ", "))
@@ -590,10 +599,13 @@ func ExtractRuleActionForCheck(ruleText string) (RuleActionInfo, error) {
 		if blockInfo.Action == RuleActionBan && banErr {
 			return info, fmt.Errorf("规则 %s 中 RF.Ban 的封禁时长必须是正整数分钟且不超过 %d，例如 RF.Ban(10)", block.Name, int64((1<<63-1)/time.Minute))
 		}
+		if blockInfo.Action == RuleActionDrop && dropErr {
+			return info, fmt.Errorf("规则 %s 中 RF.Drop() 不接受参数，请写为 RF.Drop()", block.Name)
+		}
 		if count > 1 && mixedActions {
 			// 多个标记：只要动作语义不完全一致就报错
 			if !hasSingleAction(skeletonBlock) {
-				return info, fmt.Errorf("规则 %s 中声明了多个不同的动作，一条规则只能有一个动作(RF.Deny/RF.Allow/RF.AllowField/RF.Log/RF.Ban)", block.Name)
+				return info, fmt.Errorf("规则 %s 中声明了多个不同的动作，一条规则只能有一个动作(RF.Deny/RF.Drop/RF.Allow/RF.AllowField/RF.Log/RF.Ban)", block.Name)
 			}
 		}
 		info = blockInfo

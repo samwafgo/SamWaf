@@ -52,8 +52,9 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 	var skipFields map[string][]string
 
 	rank := map[string]int{
+		utils.RuleActionBan:   5,
+		utils.RuleActionDrop:  4,
 		utils.RuleActionDeny:  3,
-		utils.RuleActionBan:   3, // 封禁与拦截同档：都是最强动作，差别只在额外写封禁
 		utils.RuleActionAllow: 2,
 		utils.RuleActionLog:   1,
 	}
@@ -72,7 +73,6 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 		if final.Action == "" || rank[info.Action] > rank[final.Action] {
 			final = info
 		} else if rank[info.Action] == rank[final.Action] && info.Action == utils.RuleActionBan {
-			final.Action = utils.RuleActionBan
 			if info.BanMinutes > final.BanMinutes {
 				final.BanMinutes = info.BanMinutes
 			}
@@ -176,10 +176,10 @@ func matchRules(ruleHelper *utils.RuleHelper, weblogbean *innerbean.WebLog, titl
 // salience 只在单个 KnowledgeBase 内排序，而站点和全局是两个独立的规则引擎，
 // 所以跨作用域的优先级必须在这里显式仲裁，否则用户在界面上填的"优先级"跨作用域就是空的。
 //
-//	1. 只有一侧命中 → 用那一侧
-//	2. 两侧都命中 → salience 高的一侧胜出
-//	3. salience 相同 → 按 拦截 > 放行 > 仅记录 取，保证偏安全，也和历史行为一致
-//	   （老配置站点和全局默认都是 salience 10，此时全局拦截依旧压过站点放行）
+//  1. 只有一侧命中 → 用那一侧
+//  2. 两侧都命中 → salience 高的一侧胜出
+//  3. salience 相同 → 按 拦截 > 放行 > 仅记录 取，保证偏安全，也和历史行为一致
+//     （老配置站点和全局默认都是 salience 10，此时全局拦截依旧压过站点放行）
 //
 // 两侧同为放行且同优先级时，跳过模块取并集、Title 拼接。
 func arbitrate(local, globalR ruleMatchResult) ruleMatchResult {
@@ -197,10 +197,11 @@ func arbitrate(local, globalR ruleMatchResult) ruleMatchResult {
 		return globalR
 	}
 
-	// 同优先级：按动作强弱兜底
+	// 同优先级：按动作强弱兜底（Ban > Drop > Deny > Allow > Log）
 	rank := map[string]int{
+		utils.RuleActionBan:   5,
+		utils.RuleActionDrop:  4,
 		utils.RuleActionDeny:  3,
-		utils.RuleActionBan:   3, // 封禁与拦截同档：都是最强动作，差别只在额外写封禁
 		utils.RuleActionAllow: 2,
 		utils.RuleActionLog:   1,
 	}
@@ -275,11 +276,14 @@ func (waf *WafEngine) CheckRule(r *http.Request, weblogbean *innerbean.WebLog, f
 	}
 
 	switch final.Action.Action {
-	case utils.RuleActionDeny, utils.RuleActionBan:
+	case utils.RuleActionDeny, utils.RuleActionBan, utils.RuleActionDrop:
 		weblogbean.RISK_LEVEL = 1
 		result.IsBlock = true
 		result.Title = final.Title
 		result.Content = "您的访问被阻止触发规则"
+		if final.Action.Action == utils.RuleActionDrop {
+			result.ForceDrop = true
+		}
 		if final.Action.Action == utils.RuleActionBan {
 			// 已封禁不刷新 TTL；仅记录模式不写入封禁。
 			if global.GCACHE_WAFCACHE != nil && hostTarget != nil && hostTarget.Host.LogOnlyMode != 1 {

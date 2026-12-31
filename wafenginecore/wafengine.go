@@ -953,14 +953,15 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// 获取请求报文的内容长度（chunked 时 Go 给 -1，先归一，避免统计出现负数）
 		contentLength := sanitizeContentLength(r.ContentLength)
 
-		//server_online[8081].Svr.Close()
+		// 未匹配站点的请求只需记录日志。未知长度归零仅用于统计，实际读取仍须限长。
 		var bodyByte []byte
-
-		// 拷贝一份request的Body ,控制不记录大文件的情况 ，先写死的
-		if r.Body != nil && r.Body != http.NoBody && contentLength < (global.GCONFIG_RECORD_MAX_BODY_LENGTH) {
-			bodyByte, _ = io.ReadAll(r.Body)
-			// 把刚刚读出来的再写进去，不然后面解析表单数据就解析不到了
-			r.Body = io.NopCloser(bytes.NewBuffer(bodyByte))
+		limit := global.GCONFIG_RECORD_MAX_BODY_LENGTH
+		if r.Body != nil && r.Body != http.NoBody && contentLength < limit {
+			var readErr error
+			bodyByte, readErr = io.ReadAll(io.LimitReader(r.Body, limit))
+			if readErr != nil {
+				zlog.Debug("读取未匹配站点的请求体日志失败", readErr)
+			}
 		}
 		cookies, _ := json.Marshal(r.Cookies())
 		header, _ := json.Marshal(r.Header)

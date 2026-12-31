@@ -36,6 +36,11 @@ notes:
         2. Defense rules add a per-rule "Safe Bot Protection" toggle (only strong-verified bots bypass the blocking rule while spoofed UAs remain blocked and deeper SQLi/XSS checks stay active); new geo-blocking rules enable it by default while existing rules keep their current behavior;
         3. The rules table adds a dedicated Safe Bot Protection switch column, a banner to one-click protect existing unprotected geo-blocking rules, batch enable support, and quick links to the Search Engine Bot Library.
       revert: Existing rules keep their previous behavior by default; to block crawlers on a specific rule, simply toggle off Safe Bot Protection for that rule.
+    i18n:
+      ru:
+        title: "Идентификация ботов вынесена до правил, в правила защиты добавлено «Автоматически пропускать проверенных безопасных ботов» и массовое включение для существующих правил"
+        detail: "Чтобы правила блокировки по странам/регионам не блокировали легальные поисковые краулеры (Googlebot, Bingbot и т.п.), а IsSafeBot() корректно работал в режиме «сначала правила» (rule_chain_mode=1), обновление вносит три улучшения: 1. Движок выносит read-only идентификацию краулеров (сначала официальные CIDR за 0 мс, затем кэш FCrDNS) до пользовательских правил и полностью отделяет её от блокировки поддельных ботов — IsSafeBot() и защита безопасных ботов работают одинаково в обоих режимах, независимо от включения блокировки поддельных ботов; 2. В правилах защиты появился пер-правиловый переключатель «Защита безопасных ботов (автоматически пропускать проверенных безопасных ботов)» — он освобождает только строго проверенных настоящих ботов, не пропуская последующие проверки SQLi/XSS, а поддельный UA по-прежнему блокируется; для новых правил блокировки по регионам он включён по умолчанию, существующие правила остаются выключенными, чтобы не ослаблять защиту; 3. В списке правил добавлены отдельная колонка-переключатель «Защита безопасных ботов», баннер о незащищённых существующих правилах блокировки по регионам (с включением всех или отмеченных одним нажатием) и быстрый переход в «Библиотеку поисковых ботов»."
+        revert: "Существующие правила по умолчанию сохраняют прежнее поведение; чтобы конкретное правило блокировало и поисковых краулеров, просто выключите «Защиту безопасных ботов» для этого правила в списке или на странице редактирования."
   - id: v1_3_26_health_probe_no_redirect
     version: v1.3.26-beta.3
     kind: notice
@@ -56,6 +61,11 @@ notes:
         Backend health probes (scheduled checks and manual tests in the host editor) now stop at the first response instead of following 3xx redirects, fixing `http: server gave HTTP response to HTTPS client` errors when an HTTP backend redirects to an HTTPS URL (such as OAuth/login redirects).
         If an existing site's check path returns 301/302 and previously relied on following the redirect to a 200 page, add `301`/`302` to Expected Status Codes or point Check Path to a non-redirecting health endpoint.
       revert: No downgrade needed; add `301,302` to Expected Status Codes or update the site's Check Path.
+    i18n:
+      ru:
+        title: "Проверка доступности бэкенда больше не следует за перенаправлениями и оценивает код первого ответа"
+        detail: "Проверки доступности бэкенда (плановые проверки и ручные тесты в редакторе сайта) теперь останавливаются на первом ответе и не следуют за перенаправлениями 3xx, что исправляет ошибку `http: server gave HTTP response to HTTPS client`, когда HTTP-бэкенд перенаправляет на HTTPS-адрес (например, при входе или OAuth). Если путь проверки существующего сайта возвращает 301/302 и раньше зависел от перехода к странице 200, добавьте `301`/`302` в «Ожидаемые коды ответа» или укажите в «Пути проверки» эндпоинт, который не перенаправляет."
+        revert: "Понижение версии не требуется; добавьте `301,302` в «Ожидаемые коды ответа» или измените «Путь проверки» сайта."
   - id: v1_3_26_webcache_isolation_and_host_del_tx
     version: v1.3.26-beta.2
     kind: notice
@@ -80,6 +90,11 @@ notes:
         2. Responses with Vary: Accept-Encoding only remain cacheable using normalized client encoding buckets (br/gzip/deflate/zstd/identity); POST/PUT body hashes are frozen prior to body cleanup and cache keys move to the v2- namespace so legacy entries expire naturally;
         3. Host deletion now cascades all host-scoped child tables (including load balancing, cache rules, path rules, tamper rules, and custom blocking pages) inside a single database transaction with full rollback on error.
       revert: No breaking config changes; legacy cache entries expire naturally by TTL and require no manual rollback.
+    i18n:
+      ru:
+        title: "Усилена изоляция веб-кэша с разделением по Accept-Encoding и атомарным удалением сайта в транзакции"
+        detail: "Это обновление укрепляет границы изоляции веб-кэша и атомарность удаления сайта: 1. HTTP Basic Auth и Access Gate теперь одинаково выполняются до отдачи веб-кэша и статики; запросы с Cookie, Authorization, Access-сессией или Range/If-Range, а также ответы с Set-Cookie, Cache-Control (private/no-store/no-cache), Content-Range, статусом не 200 или Vary-заголовками с полями кроме Accept-Encoding исключаются из общего кэша; 2. Ответы только с Vary: Accept-Encoding по-прежнему кэшируются, но с разбиением по нормализованным кодировкам клиента (br/gzip/deflate/zstd/identity); хеши тела POST/PUT фиксируются до очистки тела, а ключи кэша получают префикс v2-, поэтому старые записи кэша постепенно истекают по TTL и пересоздаются при обращении к источнику; 3. При удалении сайта все связанные дочерние таблицы (включая балансировку нагрузки, правила кэша, правила путей, правила защиты от изменений и пользовательские страницы блокировки) удаляются в рамках одной транзакции БД с полным откатом при ошибке, что предотвращает появление осиротевших настроек."
+        revert: "Изменений конфигурации с нарушением совместимости нет; старые записи кэша истекают по TTL, ручной откат не требуется."
   - id: v1_3_26_rule_regex_and_owasp_custom_ext
     version: v1.3.26-beta.2
     kind: notice
@@ -104,6 +119,14 @@ notes:
         2. System Settings -> OWASP Rules adds a "Custom Extensions" tab and surfaces custom rules in the Rules list, allowing online creation, editing, toggling, and deletion of 30-*.conf ~ 99-*.conf with validate-before-commit compilation and directive/ID guardrails;
         3. Migration note: overrides/20-custom-rules.conf is system-managed for built-in CRS overrides. If you previously hand-edited it to add custom rules, move them into 30-*.conf so they are never overwritten.
       revert: Zero database migrations and full backward compatibility with existing rules; no rollback needed.
+    i18n:
+      ru:
+        title: "Встроенные правила защиты поддерживают регулярные выражения Go RE2, а расширения OWASP настраиваются через веб-интерфейс"
+        detail: "Для удобства виртуального патчинга и управления пользовательскими правилами OWASP добавлены две возможности: 1. В разделе «Защита сайтов -> Правила защиты» добавлены RF.RegexMatch и RF.RegexMatchIgnoreCase на базе Go stdlib RE2 (линейное время выполнения, защита от ReDoS, ограниченный кэш скомпилированных выражений); они доступны в визуальном конструкторе, вручную в GRL-скриптах, в ИИ-промптах и при пакетной быстрой проверке URL и не зависят от режима DetectionOnly в OWASP; 2. В «Настройках системы -> Правила OWASP» появилась вкладка «Пользовательские расширения», а пользовательские правила включены в список правил: можно создавать, редактировать, включать/выключать и удалять файлы 30-*.conf ~ 99-*.conf с обязательной проверкой компиляции перед записью и защитой от запрещённых директив и конфликтов ID CRS; 3. Важно: файл overrides/20-custom-rules.conf управляется системой для встроенных переопределений CRS. Если вы раньше вручную дописывали в него свои правила, перенесите их в 30-*.conf, чтобы они не были перезаписаны."
+        effect_on: ""
+        effect_off: ""
+        revert: "Миграций базы данных нет, существующие правила и пользовательские расширения полностью совместимы; откат не требуется."
+
   - id: v1_3_26_log_retention_dual_tab_and_shard_seq_fix
     version: v1.3.26-beta.2
     kind: notice
@@ -128,6 +151,14 @@ notes:
         2. Added "Clean Expired Now" and (SQLite-only) "Compact & Reclaim Space" actions for the Log DB, along with last cleanup summary and error/skip visibility;
         3. Fixed nextPeriodSeq using COUNT(*)+1, which could collide with existing physical partition tables after early same-month shards expired. It now uses MAX(seq)+1 with physical table/file checks and skips inserting share_dbs metadata when primary table swap fails.
       revert: Fully compatible with existing archive partition tables and Visit Log settings; no rollback needed.
+    i18n:
+      ru:
+        title: "Единая консоль хранения данных для БД журналов и статистики, исправление конфликта номеров сегментов в одном месяце"
+        detail: "Чтобы сделать понятным срок жизни архивных сегментов при коротком сроке хранения (например, 7 дней), дать инструменты немедленной очистки и исключить конфликты имён сегментов: 1. В «Настройках системы -> Сроки хранения данных» теперь две вкладки — для БД журналов (samwaf_log) и БД статистики (samwaf_stats); обе используют единый источник настроек со сроками хранения журнала посещений и показывают фактический диапазон времени каждого сегмента (start_time ~ end_time), оставшееся время до истечения и предупреждения об осиротевших сегментах; 2. Добавлены действия «Очистить просроченные сейчас» и (только SQLite) «Уплотнить и освободить место» для БД журналов, а также сводка последней очистки с причинами ошибок и пропусков; 3. Исправлен расчёт nextPeriodSeq через COUNT(*)+1, из-за которого номер нового сегмента мог совпасть с существующей физической таблицей после раннего удаления других сегментов того же месяца. Теперь используется MAX(seq)+1 с проверкой физических таблиц/файлов, а при сбое замены основной таблицы запись в метаданные share_dbs не вставляется."
+        effect_on: ""
+        effect_off: ""
+        revert: "Полная совместимость с существующими таблицами архивных сегментов и настройками хранения журнала посещений; откат не требуется."
+
   - id: v1_3_26_owasp_body_inspect_and_scantool_fp
     version: v1.3.26-beta.2
     kind: notice
@@ -149,9 +180,17 @@ notes:
       detail: >-
         To resolve false positives on NAS, cloud-drive, and file-sync uploads (such as OWASP:0 on large multipart uploads and scan-tool collisions on high-entropy headers):
         1. When OWASP body_inspect_limit is unset (0), SamWaf now defaults to inspecting the first 1 MB in Coraza while forwarding the full request body untouched to the upstream, preventing >12.5 MB uploads from hitting OWASP:0. Users who require full-body inspection can explicitly choose "Unlimited (-1)" in OWASP Tuning;
-        2. OWASP:0 body-limit interruptions are now labeled "OWASP:0(请求体超限)" with structured attribution, and the attack log detail page adds direct navigation to OWASP Tuning plus one-click module-level skip rules (preserving CC and IP blocklists);
+        2. OWASP:0 body-limit interruptions are now labeled "OWASP:0(Request body too large)" with structured attribution, and the attack log detail page adds direct navigation to OWASP Tuning plus one-click module-level skip rules (preserving CC and IP blocklists);
         3. Scan-tool detection (IsScan) now skips high-entropy auth header values (Authorization, Cookie, X-User-Token, etc.), enforces word boundaries on short signatures to prevent Base64 collisions, and records structured MatchDetail.
       revert: To restore full-body OWASP inspection, open OWASP Management -> Tuning, set body_inspect_limit to Unlimited (-1), and save.
+    i18n:
+      ru:
+        title: "Для больших загрузок OWASP по умолчанию проверяет первые 1 МБ, снижено число ложных срабатываний на инструменты сканирования"
+        detail: "Для устранения ложных срабатываний при загрузках на NAS, в облачные диски и синхронизацию файлов (например, OWASP:0 на больших multipart-запросах и срабатываний на высокоэнтропийных заголовках): 1. Если параметр OWASP body_inspect_limit не задан (0), SamWaf по умолчанию проверяет первые 1 МБ в Coraza и передаёт полное тело запроса на upstream без изменений — это предотвращает OWASP:0 при загрузках больше 12,5 МБ. Для полной проверки тела явно выберите «Без ограничений (-1)» в настройках OWASP Tuning; 2. Прерывания по лимиту тела OWASP:0 теперь помечаются отдельной причиной превышения лимита с структурированной классификацией, а страница деталей атаки содержит прямой переход к настройке OWASP и создание правила пропуска на уровне модуля одним кликом (при этом правила CC и списки блокировки IP сохраняются); 3. Определение сканеров (IsScan) теперь пропускает значения высокоэнтропийных заголовков аутентификации (Authorization, Cookie, X-User-Token и др.), проверяет границы слов для коротких сигнатур во избежание совпадений в Base64 и записывает структурированный MatchDetail."
+        effect_on: ""
+        effect_off: ""
+        revert: "Чтобы вернуть проверку полного тела в OWASP, откройте «Управление OWASP -> Настройка», установите body_inspect_limit в «Без ограничений (-1)» и сохраните."
+
   - id: v1_3_26_sqlite_wal_query_cancel
     version: v1.3.26-beta.1
     kind: notice
@@ -174,6 +213,14 @@ notes:
         1. Encrypted SQLite live databases now propagate connection-level performance parameters via DSN with bounded connection pools and run on-demand lightweight WAL checkpoints every 5 minutes (non-blocking PASSIVE above 64MB, TRUNCATE above 128MB when unblocked);
         2. Admin statistics and log list queries now propagate request context cancellation with a 15-second server timeout and batch Top-IP tag lookups into a single query; the web console automatically aborts in-flight read requests on route navigation to free browser connection slots.
       revert: These are underlying performance and stability improvements with no change to default logging or protection behavior.
+    i18n:
+      ru:
+        title: "Повышена параллельная работа зашифрованного SQLite, добавлен лёгкий периодический checkpoint WAL и отмена запросов администратора"
+        detail: "Чтобы устранить подтормаживания и таймауты веб-консоли при сильном росте зашифрованной БД SQLite и файлов WAL из-за потока атак: 1. Рабочие БД зашифрованного SQLite теперь передают параметры производительности на уровне соединений через DSN с ограничением пула соединений и каждые 5 минут выполняют лёгкий checkpoint WAL по требованию (неблокирующий PASSIVE при размере свыше 64 МБ, TRUNCATE свыше 128 МБ при отсутствии блокировок); 2. Запросы статистики и списков журналов в консоли теперь учитывают отмену контекста запроса с серверным таймаутом 15 секунд, а пакетный поиск меток Top-IP выполняется одним запросом; при переходе между страницами веб-консоль автоматически отменяет незавершённые запросы чтения, освобождая слоты соединений браузера."
+        effect_on: ""
+        effect_off: ""
+        revert: "Это низкоуровневые улучшения производительности и стабильности, не меняющие поведение журналирования и защиты по умолчанию."
+
   - id: v1_3_26_grpc_passthrough
     version: v1.3.26-beta.1
     kind: notice
@@ -198,6 +245,14 @@ notes:
         2. Extended path-rule backend protocol with grpc (cleartext h2c) and grpcs (TLS HTTP/2), enabling hybrid domains where Web/API paths keep full WAF inspection while gRPC paths stream through;
         3. Strictly gated to HTTPS (HTTP/2) ingress with Content-Type: application/grpc*, bypassing request/response buffering and short header timeouts while keeping IP lists, geo-blocking, CC rate limiting, header checks, and access logs active. Normal HTTP/1.1 or non-gRPC requests on the same site remain under full WAF protection.
       revert: Disable "gRPC Streaming" in the site editor and switch path-rule protocols back to auto/http/https to restore previous behavior immediately.
+    i18n:
+      ru:
+        title: "Добавлено проксирование двусторонних потоков gRPC (h2c и HTTP/2 поверх TLS к upstream)"
+        detail: "Нативное проксирование двусторонних потоков gRPC теперь доступно на уровне сайта и на уровне правил путей для приложений вроде NetBird, Headscale и микросервисов gRPC: 1. Добавлен переключатель сайта «Потоковая передача gRPC» (по умолчанию выключен, хранится в transport_json без изменения схемы БД и с полной обратной совместимостью OpenAPI) и выбор режима upstream (Авто / открытый h2c / HTTP/2 по TLS); 2. В протоколы backend правил путей добавлены grpc (открытый h2c) и grpcs (HTTP/2 по TLS), что позволяет на одном домене сохранять полную проверку WAF для путей Web/API и пропускать потоки gRPC; 3. Строго ограничено входящими HTTPS (HTTP/2) с Content-Type: application/grpc*: отключаются буферизация тела запроса/ответа и короткие таймауты заголовков, но продолжают работать списки IP, геоблокировка, ограничение частоты CC, проверка заголовков и журнал посещений. Обычные запросы HTTP/1.1 или запросы не-gRPC на том же сайте остаются под полной защитой WAF."
+        effect_on: ""
+        effect_off: ""
+        revert: "Отключите «Потоковую передачу gRPC» в редакторе сайта и верните протоколы правил путей в auto/http/https, чтобы немедленно восстановить прежнее поведение."
+
   - id: v1_3_26_special_rule
     version: v1.3.26-beta.1
     kind: notice
@@ -222,6 +277,14 @@ notes:
         2. Supports a global default policy with per-site overrides and 3-state actions (Off / Observe / Block, with format-preserving safe masking for response rules). Rules take effect independently of global body observe mode and can also be configured in-place from the site edit dialog;
         3. Rule packs are extracted to data/samwafspecrule/ and support online update checks with local-diff change details (Added/Updated/Deprecated and CVEs), Ed25519 + SHA256 verification, and atomic hot reload. Place a lock.txt file in data/samwafspecrule/ to lock local rules against automatic updates.
       revert: If a specific rule causes false positives on a site, switch that rule to Observe or Off for that site in Built-in Special Protection Rules or the site edit dialog for immediate hot reload.
+    i18n:
+      ru:
+        title: "Добавлены встроенные специальные правила защиты с трёхрежимным управлением глобально/по сайтам и подписанным горячим обновлением"
+        detail: "В разделе «Защита сайтов» появился модуль «Встроенные специальные правила защиты» для точечной защиты от критических уязвимостей и утечек в ответах: 1. Используются ID правил вида SAMWAF-XXYYYY и пакеты правил YAML с 7 стартовыми правилами (Fastjson/Jackson, JNDI/Log4Shell, SpEL/OGNL, инъекция PHP upload progress, нормализация путей IIS/ASP.NET и утечка стектрейсов/учётных данных в ответе), сгруппированные в «Журнале рисков -> Специальная защита»; 2. Поддерживается глобальная политика по умолчанию с переопределением для отдельных сайтов и три режима действия (Выкл / Наблюдение / Блокировка, для правил ответов — безопасное маскирование с сохранением формата). Правила действуют независимо от глобального режима наблюдения тела и настраиваются прямо в диалоге редактирования сайта; 3. Пакеты извлекаются в data/samwafspecrule/ и поддерживают проверку онлайн-обновлений с показом локальных изменений (добавлено/обновлено/устарело и CVE), проверку Ed25519 + SHA256 и атомарную горячую перезагрузку. Файл lock.txt в data/samwafspecrule/ блокирует автоматическое обновление локальных правил."
+        effect_on: ""
+        effect_off: ""
+        revert: "Если конкретное правило даёт ложные срабатывания на сайте, переключите его в «Наблюдение» или «Выкл» для этого сайта во встроенных специальных правилах защиты или в диалоге редактирования сайта — изменения применяются горячей перезагрузкой."
+
   - id: v1_3_26_rule_allow_field
     version: v1.3.25
     kind: notice
@@ -243,6 +306,14 @@ notes:
         1. SQLi and XSS inspection now splits query strings by parameter before per-parameter normalization, preserving encoded delimiters (%26/%3D) while falling back to full-string inspection on malformed queries;
         2. Custom rules add RF.AllowField("MODULE", "field", ...) supporting SQLI, XSS, RCE, and DIR so you can exempt specific query, form, multipart, or JSON fields (case-insensitive) under a URL condition without disabling protection for the whole site or other parameters in the same request;
         3. As with RF.Allow, set system parameter rule_chain_mode=1 (rule-first chain order) so RF.AllowField runs before built-in detectors.
+    i18n:
+      ru:
+        title: "Проверка SQLi по отдельным параметрам query и исключение полей в пользовательских правилах RF.AllowField"
+        detail: "Чтобы снизить число ложных срабатываний на сложных паролях и высокоэнтропийных полях (например, в API входа): 1. Проверка SQLi и XSS теперь разбивает строку запроса на отдельные параметры перед нормализацией каждого, сохраняя кодированные разделители (%26/%3D); при некорректной строке запроса выполняется резервная проверка всей строки целиком; 2. В пользовательские правила добавлена функция RF.AllowField(\"MODULE\", \"field\", ...) для SQLI, XSS, RCE и DIR: она позволяет исключить конкретные поля query, form, multipart или JSON (без учёта регистра) при заданном условии URL, не отключая защиту всего сайта и других параметров того же запроса; 3. Как и для RF.Allow, установите системный параметр rule_chain_mode=1 (цепочка «сначала пользовательские правила»), чтобы RF.AllowField выполнялась раньше встроенных детекторов."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_26_config_backup
     version: v1.3.25
     kind: notice
@@ -268,6 +339,14 @@ notes:
         3. Before each import, SamWaf automatically saves a local encrypted rollback snapshot under data/config_backups/ (keeping the latest 5), executes all writes in a single transaction, and performs a zero-gap hot reload across subsystems;
         4. Admin accounts/2FA/sessions/API keys, logs and stats databases, application management, and conf/config.yml are excluded from .samwafconfig; for a 100% full server clone, stop SamWaf and copy the entire SamWaf directory to the same path on the new server.
       revert: To undo an import, open Config Backup -> Local Rollback Snapshots and roll back to the automatic pre-import snapshot in one click.
+    i18n:
+      ru:
+        title: "Добавлена резервная копия конфигурации: зашифрованный экспорт .samwafconfig и импорт на другое устройство в один клик"
+        detail: "В «Настройках системы» появилась страница «Резервная копия конфигурации» (только для браузерных сессий супер-администратора; ключи OpenAPI не принимаются): 1. Экспортирует сайты, пользовательские правила, мультиправила CC, списки разрешений/блокировок, системные настройки, туннели, сертификаты, конфигурации уведомлений и единую аутентификацию доступа — всего 7 групп по пресетам или выбранным модулям — в единый архив .samwafconfig с шифрованием Argon2id + AES-256-GCM; 2. Импорт на новое устройство или между СУБД (SQLite / MySQL / PostgreSQL) выполняется мастером из трёх шагов (Загрузка и разблокировка, Предпросмотр без применения, Атомарный импорт) с режимами «Замена» и «Слияние», автоматическим переносом user_code и сопоставлением хостов, а также повторным шифрованием секретных полей ключом целевого экземпляра; 3. Перед каждым импортом SamWaf автоматически сохраняет локальный зашифрованный снимок для отката в data/config_backups/ (хранятся последние 5), выполняет все записи в одной транзакции и проводит горячую перезагрузку подсистем без простоя; 4. Учётные записи администраторов/2FA/сессии/ключи API, БД журналов и статистики, управление приложениями и conf/config.yml в .samwafconfig не входят; для полного клонирования сервера остановите SamWaf и скопируйте весь каталог SamWaf по тому же пути на новый сервер."
+        effect_on: ""
+        effect_off: ""
+        revert: "Чтобы отменить импорт, откройте «Резервная копия конфигурации -> Локальные снимки для отката» и восстановите автоматический снимок, сделанный перед импортом, одним кликом."
+
   - id: v1_3_26_blocking_page_waf_only
     version: v1.3.25
     kind: notice
@@ -289,6 +368,14 @@ notes:
         1. Content Priority under Custom Blocking Pages adds a "WAF Blocks Only" (waf_only) option: the template is rendered only when SamWaf itself blocks a request, while matching status codes returned by the origin (such as IIS/Nginx 403 or application authorization errors, including empty bodies) are always passed through unchanged;
         2. New general 403 templates default to "WAF Blocks Only", new non-403 templates default to "Backend Response First", and attack-specific templates are always restricted to WAF blocks and never override origin responses;
         3. Existing saved 403 templates keep their configured Content Priority (rows that also override origin 403 responses are highlighted with a badge in the list). If requests logged as Allowed ever displayed a WAF block page, edit the matching 403 template and switch it to "WAF Blocks Only".
+    i18n:
+      ru:
+        title: "В пользовательские страницы блокировки добавлен режим «Только блокировки WAF»: шаблоны 403 по умолчанию больше не перекрывают ответы источника"
+        detail: "В этом выпуске страницы блокировки WAF отделены от подмены HTTP-ошибок источника: 1. В настройках «Приоритет содержимого» пользовательских страниц блокировки добавлен вариант «Только блокировки WAF» (waf_only): шаблон выводится только когда запрос блокирует сам SamWaf, а ответы источника с тем же кодом (например, 403 от IIS/Nginx или ошибки авторизации приложения, включая пустое тело) всегда передаются без изменений; 2. Новые общие шаблоны 403 по умолчанию используют «Только блокировки WAF», новые шаблоны с другими кодами — «Сначала ответ backend», а шаблоны для конкретных атак всегда ограничены блокировками WAF и никогда не подменяют ответы источника; 3. Ранее сохранённые шаблоны 403 сохраняют настроенный приоритет содержимого (строки, которые также подменяют 403 источника, выделены значком в списке). Если в журнале запрос помечен как разрешённый, но отображалась страница блокировки WAF, отредактируйте соответствующий шаблон 403 и переключите его в «Только блокировки WAF»."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_26_notify_dedup_title_location
     version: v1.3.25
     kind: notice
@@ -310,6 +397,14 @@ notes:
         1. Startup migration deduplicates duplicate subscriptions sharing the same channel and message type (keeping the most recently updated entry) and adds a unique index, alongside sender-side channel deduplication and UI click guards so each event is delivered once per channel;
         2. DingTalk Markdown messages now include the rendered title template (including instance prefix and aggregation count) at the top of the message body, matching preview and other IM channels;
         3. Built-in attack notifications include IP geolocation in default messages and expose a new {{.Location}} template variable while keeping {{.Ip}} as a plain IP address; users with custom attack templates can insert {{.Location}} as needed. Exclude-IP filtering also normalizes addresses that carry a location suffix.
+    i18n:
+      ru:
+        title: "Дедупликация подписок на уведомления, вывод заголовка в DingTalk и геолокация IP в оповещениях об атаках"
+        detail: "В этом выпуске улучшены доставка и читаемость уведомлений: 1. Миграция при запуске удаляет дубликаты подписок с одинаковым каналом и типом сообщения (оставляя самую недавно обновлённую запись) и добавляет уникальный индекс; вместе с дедупликацией каналов на стороне отправителя и защитой от повторных кликов в интерфейсе каждое событие доставляется в канал один раз; 2. Markdown-сообщения DingTalk теперь включают отрисованный шаблон заголовка (с префиксом экземпляра и числом объединённых событий) в начале текста, совпадая с предпросмотром и другими мессенджерами; 3. Встроенные уведомления об атаках включают геолокацию IP в текст по умолчанию и предоставляют новую переменную шаблона {{.Location}}, а {{.Ip}} остаётся просто IP-адресом; при использовании собственных шаблонов атак добавьте {{.Location}} по необходимости. Фильтр исключённых IP также корректно обрабатывает адреса с суффиксом местоположения."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_26_threat_ip_tag_source
     version: v1.3.25
     kind: notice
@@ -329,12 +424,20 @@ notes:
       title: Threat-intel tags now include the source feed, and IP policy lookup adds historical and system-layer diagnostics
       detail: >-
         When a threat-intel IP is blocked at the WAF layer, the log rule name and IP tag now record
-        "威胁情报IP:<feed name>" instead of a generic label, so dashboard rankings and risk logs identify
+        "Threat intelligence IP:<feed name>" instead of a generic label, so dashboard rankings and risk logs identify
         which subscription feed matched and group entries by feed. Existing historical tags remain readable
-        and removable; notification exclusion rules set to "威胁情报IP" still match all threat-intel feeds,
+        and removable; notification exclusion rules set to "Threat intelligence IP" still match all threat-intel feeds,
         and individual feeds can also be excluded precisely. IP Policy Match Lookup now covers system-firewall-only
         feeds and displays disabled-feed snapshots, built-in auto-exclusion matches for snapshot entries, and
         historical threat-intel tag records when an IP is no longer on any active feed.
+    i18n:
+      ru:
+        title: "Метки threat-intel содержат источник ленты, а проверка применения IP-политики показывает историю и уровень системного брандмауэра"
+        detail: "Когда IP из ленты угроз блокируется на уровне WAF, название правила в журнале и метка IP записываются в формате метки источника с указанием названия ленты вместо общей метки — так в рейтингах панели и журналах рисков видно, какая подписка сработала, и записи группируются по лентам. Ранее сохранённые метки остаются читаемыми и удаляемыми; правила исключения из уведомлений по общей категории threat-intel по-прежнему срабатывают для всех лент, а также можно исключать отдельные ленты точечно. Поиск совпадений IP-политики теперь охватывает ленты, действующие только в системном брандмауэре, и показывает снимки отключённых лент, совпадения со встроенными автоисключениями по снимкам, а также исторические записи меток threat-intel, когда IP уже не входит ни в одну активную ленту."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: acme_directory_retry
     version: v1.3.25
     kind: notice
@@ -354,6 +457,14 @@ notes:
         Other certificate jobs remain queued during retries. Existing certificates and proxied traffic are unaffected.
         To change these defaults, set acme.directory_timeout_seconds (5–120 seconds) and acme.directory_max_retries (0–5, where 0 disables retries) in conf/config.yml, then restart.
         For locally tested or privately hosted ACME CAs, acme.trusted_cas can match a directory URL to a PEM trust file in conf/acme-ca. Unconfigured CAs are unchanged.
+    i18n:
+      ru:
+        title: "Выпуск и продление сертификатов повторяют запросы при временных сбоях каталога CA"
+        detail: "По умолчанию каждый запрос к каталогу ACME имеет таймаут 30 секунд и до пяти дополнительных попыток после временных сбоев. На время повторов остальные задачи сертификатов остаются в очереди. Существующие сертификаты и проксируемый трафик не затрагиваются. Чтобы изменить значения по умолчанию, задайте acme.directory_timeout_seconds (5–120 секунд) и acme.directory_max_retries (0–5, где 0 отключает повторы) в conf/config.yml и перезапустите службу. Для локально тестируемых или частных ACME CA параметр acme.trusted_cas позволяет сопоставить URL каталога с PEM-файлом доверенных сертификатов в conf/acme-ca. Для ненастроенных CA поведение не меняется."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_26_host_role_static_root
     version: v1.3.25
     kind: notice
@@ -383,6 +494,14 @@ notes:
         SamWaf's configuration, data and key files are not served through static sites.
         At startup, existing static directories and static file lists are reviewed; items to check are recorded in Security Audit as "Static directory review". Nothing is changed.
       revert: To keep using an existing directory, add it to security.static_site_allowed_dirs and restart. If a System Admin needs to manage sites, change that account to Security Admin.
+    i18n:
+      ru:
+        title: "Изменение конфигурации сайтов требует роли безопасности; статические каталоги должны находиться в разрешённых путях"
+        detail: "Изменения сайтов, правил путей, балансировки нагрузки, групп сайтов, пакетных задач и импорта сайтов требуют роли Администратор безопасности или Супер-администратор. Учётные записи Аудитора только читают данные и получают 403 на операции записи. Отклонённые запросы записываются в Аудит безопасности с причиной отказа по роли. При добавлении или изменении каталога статического сайта или каталога правила пути он должен находиться внутри встроенного каталога data/static_site либо в каталоге из списка security.static_site_allowed_dirs в conf/config.yml (абсолютные пути через запятую) и не может быть собственным каталогом conf или data SamWaf. Ранее сохранённые каталоги, которые не изменяются, продолжают работать, редактирование остальных полей сайта не затрагивается. Конфигурационные файлы, данные и ключи SamWaf не отдаются через статические сайты. При запуске проверяются существующие статические каталоги и списки статических файлов; требующие проверки элементы записываются в Аудит безопасности, но ничего не изменяется."
+        effect_on: ""
+        effect_off: ""
+        revert: "Чтобы продолжить использовать существующий каталог, добавьте его в security.static_site_allowed_dirs и перезапустите службу. Если системному администратору нужно управлять сайтами, измените его роль на Администратор безопасности."
+
 
   - id: v1_3_26_tunnel_access_protection
     version: v1.3.25
@@ -408,6 +527,14 @@ notes:
         Review configuration and resolution changes in Security Audit under System Settings.
         Only public addresses resolved from a dynamic domain enter the allowlist; for intranet deployments, list intranet addresses in the fixed allowlist.
       revert: Turn off country rules or disable dynamic bindings. Review the fixed allowlist before disabling the last binding so the tunnel does not open more broadly than intended.
+    i18n:
+      ru:
+        title: "Страновые правила для туннелей и динамические списки разрешённых IP по DNS"
+        detail: "Страновые правила и привязки динамического DNS настраиваются отдельно для каждого туннеля. После обновления существующие туннели сохраняют прежнее поведение. После включения динамической привязки источники, не входящие в фиксированный список разрешённых адресов, не пройдут проверку списка, пока адрес не разрешится или пока срок его адресов не истечёт. Изменение адресов применяется к новым соединениям TCP и последующим датаграммам UDP. Изменения конфигурации и результатов разрешения DNS можно просматривать в Аудите безопасности в разделе системных настроек. В динамический список разрешённых адресов попадают только публичные IP-адреса, полученные из динамического домена; для развёртывания во внутренней сети укажите внутренние адреса в фиксированном списке разрешённых."
+        effect_on: ""
+        effect_off: ""
+        revert: "Отключите страновые правила или выключите динамические привязки. Перед отключением последней привязки проверьте фиксированный список разрешённых адресов, чтобы туннель не оказался открыт шире, чем требуется."
+
 
   - id: v1_3_26_log_event_fold
     version: v1.3.25
@@ -442,6 +569,14 @@ notes:
         the queue has a backlog; insert statements are split into fixed-size chunks). Instances still on
         the old default 100 are migrated to 500 on next startup; instances with a user-tuned value are left untouched.
       revert: Set "Fold repeated security events" to 0 in system config for full per-minute detail; for high-write scenarios set it to 5 together with batch insert 500.
+    i18n:
+      ru:
+        title: "Новая настройка свёртывания повторяющихся событий безопасности; потребитель журнала больше не простаивает"
+        detail: "Добавлена системная настройка свёртывания повторяющихся событий безопасности: для событий с одинаковыми сайтом, IP-источником и сработавшим правилом в минуту сохраняется не более K полных записей (с полезной нагрузкой), а дополнительные события не пишутся в таблицы деталей. Свёрнутые события по-прежнему учитываются в статистике посещений, метках IP, счётчиках CC и решениях о блокировке, а запись в файловый журнал и экспорт в Kafka не меняются — показатели панели и блокировки работают ровно как прежде; при включении настройки сокращается только число строк деталей в списках журналов. Значение по умолчанию — 0 (выключено), поэтому после обновления поведение не отличается от прежнего; при массовых одинаковых запросах или очереди журналирования установите небольшое значение, например 5, чтобы ограничить запись деталей K записями в минуту на источник. Размер пакетной вставки по умолчанию увеличен со 100 до 500 (потребитель больше не спит при наличии очереди, а операторы INSERT разбиваются на чанки фиксированного размера). Экземпляры со старым значением по умолчанию 100 при следующем запуске переводятся на 500; значения, изменённые пользователем вручную, не меняются."
+        effect_on: ""
+        effect_off: ""
+        revert: "Установите параметр свёртывания повторяющихся событий безопасности в 0 в системных настройках для полной записи деталей в минуту; для сценариев с интенсивной записью используйте значение 5 вместе с размером пакетной вставки 500."
+
 
   - id: v1_3_26_account_session_state
     version: v1.3.25
@@ -467,6 +602,14 @@ notes:
         Self-service password changes keep the current session; initial and reset passwords still require a password change first.
         Temporary database or cache failures ask for a retry and preserve the client login state so work can continue after recovery.
       revert: No configuration or schema changes are required. Sign in with the current login name after account changes.
+    i18n:
+      ru:
+        title: "Сеансы управления синхронизированы с изменениями учётной записи"
+        detail: "Удаление учётной записи администратора или изменение её роли, логина либо статуса требует повторного входа для её веб- и мобильных сессий; сброс пароля администратором также требует повторного входа. Изменение только примечания не завершает активные сессии. Проверка аутентификации проверяет и текущее состояние учётной записи, и сохранённую сессию, в том числе после перезапуска службы. Значения статуса 0 и 1 сохраняют прежнюю логику входа. Самостоятельная смена пароля пользователем сохраняет текущую сессию; начальный и сброшенный пароли по-прежнему требуют сначала сменить пароль. При временных сбоях БД или кэша предлагается повторить попытку, а состояние входа клиента сохраняется, чтобы работа продолжилась после восстановления."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменения конфигурации или схемы БД не требуются. После изменения учётной записи войдите заново с актуальным логином."
+
 
   - id: v1_3_26_security_report
     version: v1.3.25
@@ -494,6 +637,14 @@ notes:
         A scheduled report completion is delivered through the existing Daily/Weekly/Monthly Report subscriptions; nothing is sent when subscriptions or channels are not configured, and no subscription is created automatically.
         Generation runs only in the active local Worker and resumes unfinished work after restart without duplicating blue-green upgrades.
       revert: Turning off any schedule or the master switch only stops automatic generation; manual creation and existing artifacts remain. Reducing retention or quota applies the new caps during cleanup.
+    i18n:
+      ru:
+        title: "Добавлен центр отчётов по безопасности"
+        detail: "Суточные, недельные и месячные отчёты по безопасности формируются в виде автономного однофайлового HTML в локальном часовом поясе сервера после начала нового закрытого периода; также поддерживаются ручное создание, предпросмотр и скачивание. Отчёты агрегируют только данные слоя статистики и текущий снимок конфигурации — тела запросов не сканируются. После первого включения периоды, закрывшиеся до включения, автоматически не формируются; более ранние периоды можно создать вручную. Отчёты хранятся в фиксированном локальном каталоге и очищаются по сроку хранения в днях и дисковой квоте. О завершении отчёта по расписанию отправляется уведомление через существующие подписки на дневной/недельный/месячный отчёт; если подписки или каналы не настроены, ничего не отправляется, и подписки автоматически не создаются. Формирование выполняется только в активном локальном Worker и после перезапуска продолжает незавершённые задачи без дублирования при blue-green обновлении."
+        effect_on: ""
+        effect_off: ""
+        revert: "Отключение любого расписания или общего переключателя лишь останавливает автоматическое формирование; ручное создание и уже созданные файлы сохраняются. При уменьшении срока хранения или квоты новые лимиты применяются при очистке."
+
 
   - id: v1_3_25_large_upload_body
     version: v1.3.25
@@ -514,6 +665,14 @@ notes:
         request body and inspection byte limits. For larger uploads, check those settings against the size of the entire
         multipart form, along with the site and origin limits.
       revert: Existing upload limits are controlled by their respective settings.
+    i18n:
+      ru:
+        title: "Разрешённые большие загрузки передаются источнику без потери тела"
+        detail: "Разрешённые загрузки достигают источника с полным телом запроса. При включённом OWASP для multipart-форм применяются его лимиты тела запроса и объёма проверяемых данных. Для более крупных загрузок сверьте эти параметры с размером всей multipart-формы, а также с ограничениями сайта и источника."
+        effect_on: ""
+        effect_off: ""
+        revert: "Действующие ограничения на загрузку управляются соответствующими настройками."
+
 
   - id: v1_3_25_custom_origin_host
     version: v1.3.25
@@ -536,6 +695,14 @@ notes:
         Pass backend domain setting. Enter a concrete domain name or IP with an optional port, ${host} to keep
         the visitor Host, or ${hostname} to send only the visitor hostname. Check saved values against your origin virtual host settings.
       revert: Remove the custom Host entry or leave it empty to use the Pass backend domain setting again.
+    i18n:
+      ru:
+        title: "Пользовательский заголовок Host для источника теперь действует"
+        detail: "После обновления корректное значение Host во включённых пользовательских заголовках запроса имеет приоритет над настройкой «Передавать домен backend». Укажите конкретное доменное имя или IP с необязательным портом, ${host} для сохранения Host посетителя или ${hostname} для передачи только имени хоста посетителя без порта. Сверьте сохранённые значения с настройками виртуальных хостов вашего источника."
+        effect_on: ""
+        effect_off: ""
+        revert: "Удалите пользовательскую запись Host или оставьте её пустой, чтобы снова использовать настройку передачи домена backend."
+
 
   - id: v1_3_25_https_redirect_bound_domains
     version: v1.3.25
@@ -556,6 +723,14 @@ notes:
         When an HTTPS site has its port 80 redirect enabled, HTTP requests for bound domains also redirect
         to HTTPS on the requested domain. Check that your TLS certificate covers each domain in use before upgrading.
       revert: To allow access over a configured HTTP listener, turn off the HTTPS redirect for that site.
+    i18n:
+      ru:
+        title: "Привязанные домены следуют настройке HTTPS-перенаправления сайта"
+        detail: "Если для HTTPS-сайта включено перенаправление с порта 80, HTTP-запросы к привязанным доменам также перенаправляются на HTTPS на запрошенное доменное имя. Перед обновлением убедитесь, что ваш TLS-сертификат покрывает каждый используемый домен."
+        effect_on: ""
+        effect_off: ""
+        revert: "Чтобы разрешить доступ по настроенному HTTP-листенеру, выключите HTTPS-перенаправление для этого сайта."
+
 
   - id: v1_3_25_log_record_bounds
     version: v1.3.25
@@ -586,6 +761,14 @@ notes:
         Client responses and original log exports remain unchanged.
         Previously missing payloads are not backfilled.
       revert: No schema changes are required. Adjust payload limits in system settings. Retain complete responses at the origin when needed; log details may contain only a body prefix.
+    i18n:
+      ru:
+        title: "Сохранение полезной нагрузки журнала использует фактические лимиты содержимого"
+        detail: "При включённой записи ответов слишком большие тела сохраняют начальный фрагмент вместо пропуска по транспортной длине. Для сохраняемых тел и форм запроса используется положительный record_max_req_body_length, для тел ответов — положительный record_max_res_body_length. Каждое поле дополнительно ограничивается 65535 байтами, остальные текстовые поля журнала учитывают вместимость своих столбцов. Сохранённый текст содержит только полные символы UTF-8 и очищен от неподдерживаемых байтов; сокращённые или очищенные записи помечаются как усечённые. Действующие политики записи событий безопасности сохраняются. Неположительный лимит ответа отключает обычную запись тела ответа. Неположительный лимит запроса сохраняет прежнее поведение записи запросов, но записанные данные ограничены пределом столбца БД. Ответы клиентам и экспорт исходных журналов не меняются. Ранее отсутствовавшие тела задним числом не дописываются."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменений схемы БД не требуется. Настройте лимиты содержимого в системных настройках. Для сохранения полных ответов настраивайте их хранение на источнике: в деталях журнала может оказаться только префикс тела."
+
 
   - id: v1_3_25_notify_detection_classification
     version: v1.3.25
@@ -609,6 +792,14 @@ notes:
         Enable an Attack Info subscription to receive built-in detection notifications; review your
         subscriptions if you previously enabled only Rule Trigger.
       revert: Enable Attack Info and Rule Trigger as needed in notification subscriptions, and check each category's channels, filters and throttling.
+    i18n:
+      ru:
+        title: "Уведомления встроенных детекторов относятся к категории «Данные атаки»"
+        detail: "Встроенные обнаружения ботов, SQL-инъекций, XSS, сканеров, RCE и обхода каталогов отправляют уведомления типа «Данные атаки»; политики чувствительных слов в запросе/ответе, пользовательские правила, чёрные списки и другие политики защиты отправляют «Срабатывание правила». Каждое срабатывание попадает только в свою категорию уведомлений, к которой по-прежнему применяются ограничение частоты, фильтры и шаблоны. Включите подписку на «Данные атаки», чтобы получать уведомления встроенных детекторов; проверьте подписки, если раньше вы включили только «Срабатывание правила»."
+        effect_on: ""
+        effect_off: ""
+        revert: "Включите подписки «Данные атаки» и «Срабатывание правила» по необходимости в настройках уведомлений и проверьте каналы, фильтры и ограничение частоты каждой категории."
+
 
   - id: v1_3_25_cli_site_automation
     version: v1.3.25
@@ -633,6 +824,14 @@ notes:
         expiry and whitelist checks; keep the Key file private. Existing service, maintenance and
         data key command names are unchanged. Unknown commands now return exit code 2 instead of 0;
         review exit code handling in command-line scripts.
+    i18n:
+      ru:
+        title: "Добавлено локальное управление сайтами из CLI; неизвестные команды теперь завершаются с кодом 2"
+        detail: "Новые команды apikey init и site list/get/apply/delete/start/stop используют локальный API-ключ для просмотра, создания, слияния настроек, запуска и остановки сайтов с выводом JSON и поддержкой пакетной конфигурации. Локальные ключи работают независимо от глобального переключателя Open Platform, но сохраняют проверки статуса, срока действия и белого списка; храните файл ключа в тайне. Имена существующих команд службы, обслуживания и ключей данных не изменились. Неизвестные команды теперь возвращают код завершения 2 вместо 0 — проверьте обработку кодов возврата в скриптах командной строки."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_log_unified_export
     version: v1.3.25
@@ -662,6 +861,14 @@ notes:
         "export the whole log database" endpoints are replaced by the task API (waflog/exports);
         the old endpoints return EXPORT_API_CHANGED with migration guidance. If you integrate via
         scripts, please switch to the task API.
+    i18n:
+      ru:
+        title: "Экспорт журнала посещений стал фоновой задачей с форматами JSONL / CSV / зашифрованный SQLite"
+        detail: "На странице журнала посещений появилась кнопка «Экспорт журналов»: выберите формат (по умолчанию JSONL / CSV / зашифрованный SQLite) и диапазон времени, чтобы создать фоновую задачу экспорта. Поддерживаются БД журналов SQLite, MySQL и PostgreSQL; после завершения задачи скачайте ZIP-пакет (с манифестом и README) из списка задач по короткоживущему билету. Операция доступна только супер-администратору и по-прежнему зависит от глобального переключателя разрешения экспорта. В экспорт попадают только таблицы access_log и security_event — без тел запросов/ответов и без старой таблицы web_logs. Прежние эндпоинты «экспорта всей БД журналов» заменены API задач (waflog/exports); старые эндпоинты возвращают код EXPORT_API_CHANGED с инструкцией по переходу. Если вы используете интеграцию скриптами, переведите их на API задач."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_hosts_excel_integer_import
     version: v1.3.25
@@ -678,6 +885,14 @@ notes:
       title: Website Excel import supports all integer widths
       detail: Website Excel import supports integer fields including the emergency-mode expiry time. Conversion errors identify the row and field, with at most one failure per row. A complete column header is still required; if an older file lacks new columns, export a fresh file from the current version before filling it in.
       revert: No configuration changes are needed. Check that the file has all columns before import, then review the success count and failure reasons.
+    i18n:
+      ru:
+        title: "Импорт сайтов из Excel поддерживает целочисленные поля любой разрядности"
+        detail: "Импорт сайтов из Excel поддерживает целочисленные поля, включая время окончания режима чрезвычайной защиты. Ошибки преобразования указывают строку и поле — не более одной ошибки на строку. Полный заголовок столбцов по-прежнему обязателен; если в старом файле нет новых столбцов, экспортируйте свежий файл текущей версией перед заполнением."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменений конфигурации не требуется. Перед импортом проверьте наличие всех столбцов, затем проверьте число успешно обработанных строк и причины ошибок."
+
 
   - id: v1_3_25_website_access_diagnostic
     version: v1.3.25
@@ -694,6 +909,14 @@ notes:
       title: Website access diagnostics added to the site list
       detail: The Website Access Diagnostic action in the site-list toolbar selects a saved website and visitor URL, then independently checks configuration matching, the local ingress, origins and the access URL from the server. It shows request, response, connection and certificate evidence with handling suggestions. GET/HEAD probes make real business requests that pass through authentication, protection and access logs; website settings are not changed.
       revert: Simply do not use this page; diagnostics neither save nor change website settings.
+    i18n:
+      ru:
+        title: "В список сайтов добавлена диагностика доступности сайта"
+        detail: "Действие «Диагностика доступности сайта» на панели инструментов списка сайтов позволяет выбрать сохранённый сайт и URL посетителя, после чего независимо проверяет сопоставление конфигурации, локальный входной узел, источники и URL доступа с сервера. Отображаются данные запроса, ответа, соединения и сертификата с рекомендациями по устранению проблем. Пробы GET/HEAD выполняют реальные бизнес-запросы, проходящие через аутентификацию, защиту и запись в журнал доступа; настройки сайта при этом не меняются."
+        effect_on: ""
+        effect_off: ""
+        revert: "Достаточно не использовать эту страницу: диагностика не сохраняет и не изменяет настройки сайта."
+
 
   - id: v1_3_25_app_manage_setup_guide
     version: v1.3.25
@@ -710,6 +933,14 @@ notes:
       title: Setup guidance when application management is disabled
       detail: The application management page checks the feature status first. When disabled, it shows the configuration location, setup steps and restart reminder; when enabled, it displays the application list. Administrators still enable the feature and set the application operation password in conf/config.yml. The page does not edit configuration online.
       revert: No additional action is required. After changing application_manage and restarting, the page reflects the current feature status.
+    i18n:
+      ru:
+        title: "Подсказки по настройке, когда управление приложениями отключено"
+        detail: "Страница управления приложениями сначала проверяет статус функции. Если она выключена, показывается местоположение конфигурации, шаги настройки и напоминание о перезапуске; если включена — список приложений. Администраторы по-прежнему включают функцию и задают пароль операций над приложениями в conf/config.yml. Страница не редактирует конфигурацию онлайн."
+        effect_on: ""
+        effect_off: ""
+        revert: "Дополнительных действий не требуется. После изменения параметра application_manage и перезапуска страница отобразит актуальный статус функции."
+
 
   - id: v1_3_25_app_file_permissions
     version: v1.3.25
@@ -726,6 +957,14 @@ notes:
       title: First application uploads receive owner execute permission, with application operations audited
       detail: On Linux, first uploads add the owner's execute bit to the initial file permissions while read and write permissions remain subject to umask. File overwrites and upgrades preserve existing ordinary permissions; new backups retain source permissions, and rollback restores backup permissions. Application creation, uploads, upgrades, rollback and other operations appear under Application Management in Security Audit with the operator and result, and are no longer written to the system log. Submitting a start command does not confirm that the application is running normally; check its status and logs. Files and older backups that have already lost execute bits still require permission checks and correction.
       revert: No configuration changes are required. Maintain permissions for the application's runtime account; historical backup permissions are not repaired automatically.
+    i18n:
+      ru:
+        title: "При первой загрузке приложения владельцу добавляется бит исполнения, а операции над приложениями аудируются"
+        detail: "В Linux при первой загрузке файла к начальным правам добавляется бит исполнения владельца, а права чтения и записи по-прежнему зависят от umask. Перезапись и обновление файлов сохраняют текущие обычные права; новые резервные копии наследуют права источника, а откат восстанавливает права из копии. Создание приложения, загрузка, обновление, откат и другие операции отображаются в разделе «Управление приложениями» в Аудите безопасности с указанием оператора и результата и больше не пишутся в системный журнал. Отправка команды запуска не гарантирует, что приложение работает нормально — проверяйте его статус и журналы. Для ранее загруженных файлов и старых копий, у которых уже отсутствует бит исполнения, права всё ещё нужно проверить и исправить вручную."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменений конфигурации не требуется. Поддерживайте права для учётной записи, от имени которой запускается приложение; права старых резервных копий автоматически не восстанавливаются."
+
 
   - id: v1_3_25_app_dir_preview_and_start_feedback
     version: v1.3.25
@@ -742,6 +981,14 @@ notes:
       title: Application working directory now shows the server-resolved path, with direct save/start failure feedback
       detail: When adding or editing an application, the working directory field now shows the server-resolved absolute path, allowed directory roots and the relative-path base in real time; leaving it blank uses the server default. Save or start failures are shown directly on the page with the specific reason instead of only reporting that the command was sent. If the initial file upload fails, the application record is kept and can be edited and retried in the same dialog without creating a duplicate application.
       revert: No configuration changes are required. To keep the old interaction, you may stay on the previous frontend or backend build, but the new directory preview and failure feedback will not be available.
+    i18n:
+      ru:
+        title: "Рабочий каталог приложения показывает путь, вычисленный сервером, а ошибки сохранения/запуска выводятся сразу"
+        detail: "При добавлении или редактировании приложения поле рабочего каталога в реальном времени показывает вычисленный сервером абсолютный путь, разрешённые корневые каталоги и базу относительных путей; если поле оставить пустым, используется каталог по умолчанию. Ошибки сохранения или запуска теперь сразу выводятся на странице с конкретной причиной вместо сообщения, что команда только отправлена. Если первая загрузка файла не удалась, запись приложения сохраняется: её можно отредактировать и повторить отправку в том же диалоге без создания дубликата."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменений конфигурации не требуется. Для прежнего интерфейса можно остаться на старой сборке фронтенда или backend, но новый предпросмотр каталога и детальные сообщения об ошибках будут недоступны."
+
 
   - id: v1_3_25_list_entry_switches
     version: v1.3.25
@@ -766,6 +1013,14 @@ notes:
         corresponding website (global entries likewise) but remain in the list and can be
         re-enabled at any time; batch import and editing behave as before.
       revert: Turn the entry switch back on in the corresponding list page to restore its effect.
+    i18n:
+      ru:
+        title: "Переключатели включения для каждой записи в белых и чёрных списках IP/URL"
+        detail: "Каждая запись в белом списке IP, белом списке URL, чёрном списке IP и чёрном списке URL получила переключатель, который меняется прямо в списке. Новые записи по умолчанию включены, существующие записи после обновления тоже остаются включёнными. Отключённые записи перестают действовать для соответствующего сайта (глобальные — глобально), но остаются в списке и могут быть включены снова в любой момент; пакетный импорт и редактирование работают как прежде."
+        effect_on: ""
+        effect_off: ""
+        revert: "Включите переключатель записи обратно на странице соответствующего списка, чтобы вернуть её действие."
+
 
   - id: v1_3_25_rule_ban
     version: v1.3.25
@@ -782,6 +1037,14 @@ notes:
       title: Temporarily ban IPs with custom rules
       detail: Use RF.Ban(10) in an enabled rule to block the current request and ban the client IP on the current website for 10 minutes. No separate switch is required. The ban list supports inspection and removal. Choose a blocking page or connection closure for subsequent banned requests. Existing bans are not renewed, and log-only mode does not create bans. When using failure counts as a condition, configure count retention and ban duration separately.
       revert: Change the rule action back to RF.Deny() or disable the rule, then remove existing entries from the rule ban list. Disabling a rule alone does not immediately remove existing bans.
+    i18n:
+      ru:
+        title: "Временная блокировка IP с помощью пользовательских правил"
+        detail: "Используйте RF.Ban(10) во включённом правиле, чтобы заблокировать текущий запрос и забанить IP клиента на текущем сайте на 10 минут. Отдельный переключатель не требуется. Список банов поддерживает просмотр и удаление записей. Выберите страницу блокировки или закрытие соединения для последующих запросов забаненного IP. Существующие баны не продлеваются автоматически, а режим только журналирования не создаёт баны. При использовании счётчика неудачных попыток как условия настраивайте срок хранения счётчика и длительность бана отдельно."
+        effect_on: ""
+        effect_off: ""
+        revert: "Измените действие правила обратно на RF.Deny() или отключите правило, затем удалите существующие записи из списка банов правил. Одно отключение правила не удаляет уже выданные баны немедленно."
+
 
   - id: v1_3_25_log_url_keyword
     version: v1.3.25
@@ -798,6 +1061,14 @@ notes:
       title: Search access logs by URL keyword
       detail: Enter a path or keyword in the Access URL field and combine it with website, date, source IP and other filters. The search matches the stored path and query string, treating percent signs and underscores literally. Use the website filter to select a domain. Both access and security event views, including archived logs, support this filter; URL content beyond the narrow-row storage limit is unavailable for matching.
       revert: Clear the Access URL field and search again to restore the previous scope.
+    i18n:
+      ru:
+        title: "Поиск в журнале доступа по ключевому слову в URL"
+        detail: "Введите путь или ключевое слово в поле «URL доступа» и скомбинируйте с фильтрами по сайту, дате, IP источника и другим условиям. Поиск выполняется по сохранённому пути и строке запроса, причём знаки процента и подчёркивания обрабатываются буквально. Для выбора домена используйте фильтр по сайту. Фильтр поддерживается как в представлении доступа, так и в представлении событий безопасности, включая архивные журналы; часть URL за пределом ограничения длины узких строк для поиска недоступна."
+        effect_on: ""
+        effect_off: ""
+        revert: "Очистите поле «URL доступа» и повторите поиск, чтобы вернуть прежнюю область выборки."
+
 
   - id: v1_3_25_admin_titles
     version: v1.3.25
@@ -814,6 +1085,14 @@ notes:
       title: Customize a shared admin title
       detail: Set one Admin Title under System Settings > Management Configuration > Admin Titles to use the same text on the login page and browser tab. Saving applies immediately without restart. Leave it blank to use each location's default text for the current language; refresh other open pages to load the new title.
       revert: Clear the Admin Title and save to restore the default text in both locations.
+    i18n:
+      ru:
+        title: "Настройка общего заголовка панели администрирования"
+        detail: "Задайте один общий заголовок в «Настройках системы > Конфигурация управления > Заголовки админки», чтобы использовать один и тот же текст на странице входа и во вкладке браузера. Сохранение применяется сразу без перезапуска. Оставьте поле пустым для использования стандартного текста каждого места на текущем языке интерфейса; обновите другие открытые страницы, чтобы загрузить новый заголовок."
+        effect_on: ""
+        effect_off: ""
+        revert: "Очистите заголовок и сохраните, чтобы вернуть стандартный текст в обоих местах."
+
 
   - id: v1_3_25_unmatched_website_response
     version: v1.3.25
@@ -830,6 +1109,14 @@ notes:
       title: Setup guidance and a global custom page for unmatched websites
       detail: Requests that do not match a website return a 403 page. The built-in page guides administrators to add a host under Website Protection. Edit the dedicated global HTML under Custom Blocking Response Pages > Unmatched Website Response, or leave it blank to use the built-in page. Blocking templates for configured websites remain separate.
       revert: Clear the dedicated HTML and save to restore the built-in guidance page. The HTTP status remains 403.
+    i18n:
+      ru:
+        title: "Подсказка по настройке и глобальная пользовательская страница для несовпавших сайтов"
+        detail: "Запросы, не сопоставленные ни с одним сайтом, получают страницу 403. Встроенная страница подсказывает администратору добавить хост в «Защите сайтов». Отредактируйте выделенный глобальный HTML в разделе «Страницы блокировки > Ответ для несовпавшего сайта» или оставьте его пустым для использования встроенной страницы. Шаблоны блокировки для настроенных сайтов остаются независимыми."
+        effect_on: ""
+        effect_off: ""
+        revert: "Очистите выделенный HTML и сохраните, чтобы вернуть встроенную страницу с подсказкой. HTTP-статус остаётся 403."
+
 
   - id: v1_3_26_backend_unavailable_response
     version: v1.3.25
@@ -846,6 +1133,14 @@ notes:
       title: Customize the page shown when the origin is unavailable
       detail: Set a global HTML template under Custom Blocking Response Pages > Origin Unavailable Response. Proxy failures use the page with their original 502, 503, or 504 status. Existing pages and settings require no migration.
       revert: Clear the dedicated HTML and save to restore the built-in page.
+    i18n:
+      ru:
+        title: "Настройка страницы, отображаемой при недоступности источника"
+        detail: "Задайте глобальный HTML-шаблон в разделе «Страницы блокировки > Ответ при недоступности источника». При сбоях проксирования эта страница отдаётся с исходным статусом 502, 503 или 504. Существующие страницы и настройки не требуют миграции."
+        effect_on: ""
+        effect_off: ""
+        revert: "Очистите выделенный HTML и сохраните, чтобы вернуть встроенную страницу."
+
 
   - id: v1_3_25_health_check_status_refresh
     version: v1.3.25
@@ -864,6 +1159,14 @@ notes:
       revert: No action needed; saving the host applies the new behavior.
 
   # ---------------- 全新安装建议 ----------------
+    i18n:
+      ru:
+        title: "Статус проверки работоспособности теперь сразу сбрасывается при изменении её настроек"
+        detail: "После редактирования хоста и сохранения настроек проверки доступности (переключателя или любого параметра пробы) статус проверки хоста очищается и подсчёт начинается заново. При отключении проверки в списке отображается «Проверка выкл.» без остаточных данных; повторное включение начинается с состояния «Данных пока нет». Раньше в списке бессрочно сохранялось состояние, бывшее до отключения."
+        effect_on: ""
+        effect_off: ""
+        revert: "Действий не требуется: новое поведение применяется при сохранении хоста."
+
   - id: fresh_change_default_password
     version: v1.3.21
     kind: action
@@ -885,6 +1188,14 @@ notes:
       effect_on: After changing it the initial password stops working immediately, so the string in data/initial_password.txt and in the startup log can no longer be used to log in.
       effect_off: If you skip this, anyone who has ever seen the install log, a backup archive or the server filesystem can log into the console - effectively handing over control of the WAF.
       revert: You can change the password again at any time; if you forget it, reset it from the command line.
+    i18n:
+      ru:
+        title: "Смените начальный пароль для входа сейчас"
+        detail: "При чистой установке генерируется одноразовый пароль, который записывается в data/initial_password.txt в каталоге установки и дополнительно выводится в журнал запуска."
+        effect_on: "После смены начальный пароль сразу перестаёт работать — войти с помощью строки из data/initial_password.txt или журнала запуска будет уже нельзя."
+        effect_off: "Если пропустить этот шаг, войти в консоль сможет любой, кто когда-либо видел журнал установки, резервный архив или файловую систему сервера — фактически контроль над WAF передаётся посторонним."
+        revert: "Пароль можно сменить повторно в любой момент; если вы его забудете, сбросьте его из командной строки."
+
 
   - id: fresh_manage_trusted_proxies
     version: v1.3.21
@@ -907,6 +1218,14 @@ notes:
       effect_on: Once configured, the console IP allowlist, login failure banning and login history all work off the real client IP.
       effect_off: Left unset, all of those decisions are made against the proxy's IP - the IP allowlist becomes meaningless and a single brute-force burst can lock everyone out at once.
       revert: Clearing the setting restores the "direct peer only" behaviour.
+    i18n:
+      ru:
+        title: "Укажите доверенные диапазоны прокси, если консоль находится за обратным прокси"
+        detail: "Если перед консолью (порт 26666 по умолчанию) стоит Nginx, облачный балансировщик или CDN, SamWaf доверяет только адресу непосредственного пира — то есть IP прокси. Задайте security.manage_trusted_proxies в conf/config.yml (список CIDR через запятую) или на странице «Параметры». Если консоль опубликована напрямую, ничего делать не нужно."
+        effect_on: "После настройки белый список IP консоли, блокировка за неудачные входы и история входов работают с реальным IP клиента."
+        effect_off: "Если параметр не задан, все эти решения принимаются по IP прокси: белый список IP теряет смысл, а одна серия подбора паролей может заблокировать сразу всех пользователей."
+        revert: "Очистка этого параметра возвращает поведение «учитывается только непосредственный пир»."
+
 
   - id: fresh_enable_otp
     version: v1.3.21
@@ -929,6 +1248,14 @@ notes:
       effect_on: Once enabled, logging in requires a 6-digit code in addition to the password, so a leaked password alone is not enough. Keep the enrolment QR code or secret - you will need it when changing phones.
       effect_off: Left off, a leaked password (credential stuffing, a screenshot, a stray backup) is enough for an attacker to log straight into the console.
       revert: Unbind it on the two-factor page; if you lose the secret, reset it from the command line.
+    i18n:
+      ru:
+        title: "Включите двухфакторную аутентификацию для консоли"
+        detail: "Добавляет к входу в консоль одноразовый код TOTP, совместимый с любыми стандартными приложениями-аутентификаторами."
+        effect_on: "После включения для входа потребуется 6-значный код в дополнение к паролю, поэтому одной утечки пароля недостаточно. Сохраните QR-код регистрации или секрет — они понадобятся при смене телефона."
+        effect_off: "Если функция выключена, утечки пароля (credential stuffing, скриншот или случайная резервная копия) достаточно для немедленного входа злоумышленника в консоль."
+        revert: "Отвяжите двухфакторную аутентификацию на странице двухфакторной защиты; если секрет утерян, сбросьте её из командной строки."
+
 
   - id: fresh_notify_channel
     version: v1.3.21
@@ -953,6 +1280,14 @@ notes:
       revert: Disable or delete the channel on the Notification Channel page; no related outbound request is made once it is off.
 
   # ---------------- 版本升级须知 ----------------
+    i18n:
+      ru:
+        title: "Настройте хотя бы один канал уведомлений"
+        detail: "Выберите DingTalk, Feishu, WeCom, ServerChan, электронную почту или собственный webhook, чтобы получать оповещения об атаках, истечении срока сертификатов и аномальных входах."
+        effect_on: "После настройки оповещения отправляются на указанный вами адрес. Это создаёт исходящие запросы по этому адресу — URL, заголовки и шаблон полезной нагрузки полностью задаёте вы."
+        effect_off: "Без канала все оповещения остаются только внутри консоли и видны лишь после входа в неё — именно так пропускают истекающие сертификаты и продолжающиеся атаки."
+        revert: "Отключите или удалите канал на странице «Каналы уведомлений»; после отключения связанные исходящие запросы больше не выполняются."
+
   - id: v1_3_21_password_bcrypt
     version: v1.3.21
     kind: notice
@@ -967,6 +1302,14 @@ notes:
     en:
       title: Console passwords are now stored with bcrypt instead of MD5
       detail: Upgrading is transparent - the login flow and your password are unchanged. Note that if you roll back to a build older than v1.3.21-beta.8, that build cannot verify the new hash format and you will have to reset the password from the command line.
+    i18n:
+      ru:
+        title: "Пароли консоли теперь хранятся в виде bcrypt вместо MD5"
+        detail: "Обновление проходит прозрачно — порядок входа и ваш пароль не меняются. Учтите: при откате на сборку старше v1.3.21-beta.8 эта сборка не сможет проверить новый формат хеша, и пароль придётся сбросить из командной строки."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_22_postgresql
     version: v1.3.22
@@ -982,6 +1325,14 @@ notes:
     en:
       title: PostgreSQL is now supported as a database backend
       detail: From v1.3.22 you can set database.driver to postgres in conf/config.yml. Existing SQLite and MySQL deployments are unaffected and need no action.
+    i18n:
+      ru:
+        title: "Добавлена поддержка PostgreSQL в качестве СУБД"
+        detail: "Начиная с v1.3.22 можно задать database.driver в значение postgres в conf/config.yml. Существующие развёртывания на SQLite и MySQL не затрагиваются и не требуют действий."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_data_key
     version: v1.3.24
@@ -997,6 +1348,14 @@ notes:
     en:
       title: Sensitive credentials are now encrypted with a per-instance key
       detail: On first start this version creates a data/.keys directory under the install path, and credentials such as unified access accounts, CDN provider keys and console two-factor secrets are migrated to the new format automatically - the upgrade is transparent. Two things to note. First, when backing up or moving the installation, data/.keys must travel together with the database files; without it those credentials cannot be read and must be re-entered. Second, before rolling back to an older build, run ./SamWaf --rekey-legacy once and then swap the binary, or simply restore the full pre-upgrade backup. Advanced - security.data_key_file in conf/config.yml lets you point to a self-managed key file.
+    i18n:
+      ru:
+        title: "Чувствительные учётные данные теперь шифруются ключом конкретного экземпляра"
+        detail: "При первом запуске эта версия создаёт каталог data/.keys в пути установки, а учётные данные — такие как аккаунты единого доступа, ключи CDN-провайдеров и секреты двухфакторной аутентификации консоли — автоматически переносятся в новый формат, обновление проходит прозрачно. Обратите внимание на два момента. Во-первых, при резервном копировании или переносе установки каталог data/.keys должен копироваться вместе с файлами базы данных: без него эти данные невозможно прочитать, и их придётся ввести заново. Во-вторых, перед откатом на старую сборку выполните один раз ./SamWaf --rekey-legacy, а затем замените бинарный файл — либо просто восстановите полный резервный архив, созданный до обновления. Расширенный вариант: параметр security.data_key_file в conf/config.yml позволяет указать собственный файл ключа."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_secret_not_echo
     version: v1.3.24
@@ -1012,6 +1371,14 @@ notes:
     en:
       title: Secret-type settings no longer display their stored values
       detail: Settings such as the GPT API key, ZeroSSL keys, the debug password and notification channel tokens now only show a "configured" state instead of echoing the stored value. Editing rules - saving with the field left blank keeps the current value (editing remarks or other fields never touches a stored secret); type a new value to replace it; use the explicit clear action to remove it.
+    i18n:
+      ru:
+        title: "Настройки секретного типа больше не отображают сохранённые значения"
+        detail: "Такие параметры, как ключ API GPT, ключи ZeroSSL, отладочный пароль и токены каналов уведомлений, теперь показывают только состояние «настроено» вместо вывода сохранённого значения. Правила редактирования: сохранение с пустым полем оставляет текущее значение (изменение примечаний или других полей никогда не затрагивает сохранённый секрет); ввод нового значения заменяет его; для удаления используйте явное действие очистки."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_transport_session_key
     version: v1.3.24
@@ -1027,6 +1394,14 @@ notes:
     en:
       title: Console traffic now uses a key negotiated per session
       detail: Messages between the console page and the backend are now encrypted with a key negotiated per instance and per browser tab. A comm_key file is generated under data/.keys on first start and no configuration is required. Separately deployed older frontends and the mobile app keep using the previous channel and are unaffected. Note that this key protects the messages themselves and prevents offline recovery from captured traffic, but it is not a replacement for HTTPS - protecting against an active man-in-the-middle still requires enabling TLS on the console. Advanced - security.comm_key_file in conf/config.yml points to a self-managed key file, and once no older frontend or app connects any more you can set security.comm_legacy_key to false to close the previous channel (it stays enabled by default and is never turned off automatically).
+    i18n:
+      ru:
+        title: "Трафик консоли теперь шифруется ключом, согласуемым для каждой сессии"
+        detail: "Сообщения между страницей консоли и backend шифруются ключом, согласуемым отдельно для каждого экземпляра и вкладки браузера. Файл comm_key создаётся в data/.keys при первом запуске, настраивать ничего не нужно. Отдельно развёрнутые старые фронтенды и мобильное приложение продолжают использовать прежний канал и не затрагиваются. Учтите, что этот ключ защищает сами сообщения и исключает восстановление содержимого из перехваченного трафика офлайн, но не заменяет HTTPS — защита от активной атаки «человек посередине» по-прежнему требует включения TLS на консоли. Расширенный вариант: security.comm_key_file в conf/config.yml указывает на собственный файл ключа, а когда перестанут подключаться старые фронтенды или приложение, можно установить security.comm_legacy_key в false, чтобы закрыть прежний канал (по умолчанию он остаётся включённым и никогда не отключается автоматически)."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_manager_local_cert
     version: v1.3.24
@@ -1042,6 +1417,14 @@ notes:
     en:
       title: The console can now generate a local certificate and renew it automatically
       detail: System Settings - Management SSL gains a Local certificate section. When you have no domain (or prefer not to use ACME), SamWaf can generate a long-lived CA on the machine and sign a console certificate with it; importing the root CA once on the computers you browse from is enough for the long run. List every domain and IP you actually use when filling in the access addresses - browsers only accept the addresses in that list. The certificate is reissued automatically when fewer than 30 days remain, and the CA stays the same so computers that already imported it need no further action. Deployments that do have a domain are better served by requesting a certificate with DNS validation and binding the certificate folder, which also avoids opening port 80. In addition, accessing the console over plain HTTP now shows a banner at the top of the page (local access via localhost or 127.0.0.1 is exempt); it can be hidden for the current session and reappears at the next login.
+    i18n:
+      ru:
+        title: "Консоль умеет выпускать локальный сертификат и автоматически продлевать его"
+        detail: "В разделе «Настройки системы - SSL управления» появился блок «Локальный сертификат». Если у вас нет домена (или вы не хотите использовать ACME), SamWaf может сгенерировать долгоживущий CA на этой машине и подписать им сертификат консоли: достаточно один раз импортировать корневой CA на компьютеры, с которых вы открываете консоль. В списке адресов доступа укажите все домены и IP, которые реально используете, — браузеры принимают только адреса из этого списка. Сертификат автоматически перевыпускается, когда до истечения остаётся меньше 30 дней, при этом CA не меняется, поэтому компьютерам с уже импортированным корнем ничего дополнительно делать не нужно. Для развёртываний с доменом лучше выпустить сертификат с проверкой DNS и привязать каталог сертификата — это ещё и не требует открытия порта 80. Кроме того, при входе в консоль по обычному HTTP теперь сверху страницы показывается плашка-предупреждение (локальный доступ через localhost или 127.0.0.1 освобождён); её можно скрыть на текущую сессию, при следующем входе она появится снова."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_force_https_fail_closed
     version: v1.3.24
@@ -1057,6 +1440,14 @@ notes:
     en:
       title: With Force HTTPS enabled, an unusable certificate no longer falls back to HTTP
       detail: Previously the console fell back to plain HTTP whenever its certificate was missing or failed to load, even with Force HTTPS enabled. From this version on, that switch means the console refuses to be served in the clear - the port keeps listening but no console functionality is mounted, and every request returns a 503 notice explaining how to recover. The reason is that an expired or broken certificate is the most common failure, and silently switching to HTTP would let the console accept logins in the clear without anyone noticing. Deployments that do not enable the switch are unaffected and still fall back automatically. If the console does not open after upgrading and shows that 503 notice, follow one of the three options it lists - fix the certificate, set security.ssl_force_https to false in conf/config.yml, or set security.ssl_enable to false - then restart.
+    i18n:
+      ru:
+        title: "При включённом Force HTTPS нерабочий сертификат больше не приводит к откату на HTTP"
+        detail: "Раньше консоль возвращалась на обычный HTTP всякий раз, когда сертификат отсутствовал или не загружался, даже если был включён Force HTTPS. Начиная с этой версии переключатель означает, что консоль отказывается работать в открытом виде: порт продолжает слушать, но функции консоли не подключаются, а на каждый запрос возвращается уведомление 503 с инструкцией по восстановлению. Причина проста: истёкший или повреждённый сертификат — самый частый сбой, и незаметный переход на HTTP позволил бы консоли принимать входы открытым текстом без ведома владельца. Развёртывания без этого переключателя не затрагиваются и по-прежнему автоматически переходят на HTTP. Если после обновления консоль не открывается и показывает это уведомление 503, выполните один из трёх вариантов, перечисленных в нём: исправьте сертификат, установите security.ssl_force_https в false в conf/config.yml или установите security.ssl_enable в false — затем перезапустите службу."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_24_run_diagnostic
     version: v1.3.24
@@ -1072,6 +1463,14 @@ notes:
     en:
       title: New Run Diagnostic page for troubleshooting high CPU or memory usage
       detail: System - Run Diagnostic shows resource usage from the SamWaf process perspective - process CPU and memory, the Go runtime, internal queues and component gauges, plus a 1-hour usage trend (sampled every 10 seconds, kept in memory only, cleared on restart, with no noticeable overhead). When usage looks high you can generate a diagnostic package in one click and send it to the developers; it contains only runtime metrics and call-stack information - no passwords, tokens, certificate keys or any business request data. The optional 30-second CPU profiling runs only when triggered manually and adds slight overhead while sampling. The page is visible to system administrators only.
+    i18n:
+      ru:
+        title: "Новая страница «Диагностика выполнения» для поиска причин высокой нагрузки на CPU или память"
+        detail: "Раздел «Система - Диагностика выполнения» показывает использование ресурсов с точки зрения процесса SamWaf: CPU и память процесса, состояние Go runtime, внутренние очереди и показатели компонентов, а также динамику за 1 час (опрос каждые 10 секунд, хранение только в памяти, очистка при перезапуске, без заметных накладных расходов). Когда нагрузка выглядит повышенной, можно одним кликом сформировать диагностический пакет и отправить его разработчикам: в него входят только метрики времени выполнения и стеки вызовов — никаких паролей, токенов, ключей сертификатов или бизнес-данных запросов. Необязательный 30-секундный профилировщик CPU запускается только при ручном нажатии и создаёт небольшую дополнительную нагрузку во время сбора. Страница видна только системным администраторам."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_host_group
     version: v1.3.25
@@ -1087,6 +1486,14 @@ notes:
     en:
       title: Website groups added to the list, with group filtering and bulk move
       detail: A group navigation bar now sits below the toolbar on the Website Protection list page. You can classify websites by your own criteria - production, test, intranet, by customer, by data center and so on - click a group to filter, and hover a group to rename it, change its color, reorder it or delete it. The table gains a Group column, and after ticking several websites you can move them into a group in bulk from the navigation bar; the add and edit website form also lets you pick a group directly. To be clear, a group is only an organizing and filtering dimension in the console. It applies no protection configuration to a website and does not affect how the WAF handles requests, so moving websites in and out of groups changes nothing about protection behavior. Deleting a group does not delete its websites - they fall back to Ungrouped. After upgrading, every website starts out Ungrouped, which behaves exactly as before and requires no action from you. This version also condenses the row actions into a single line of Edit, Auto Cert and More, moving Copy and Delete under More, and pins the action column and the selection column to the right and left edges of the table so narrow screens no longer need scrolling to the end.
+    i18n:
+      ru:
+        title: "В список сайтов добавлены группы с фильтрацией по группе и массовым переносом"
+        detail: "Под панелью инструментов на странице «Защита сайтов» появилась панель навигации по группам. Вы можете классифицировать сайты по своим признакам — продакшен, тестирование, внутренняя сеть, по заказчикам, по дата-центрам и т. д. — нажмите на группу для фильтрации, а наведение курсора позволяет переименовать её, сменить цвет, изменить порядок или удалить. В таблицу добавлен столбец «Группа», а после выбора нескольких сайтов их можно массово перенести в группу с панели навигации; форма добавления и редактирования сайта тоже позволяет сразу выбрать группу. Важно: группа — это только способ группировки и фильтрации в консоли. Она не применяет к сайту никаких настроек защиты и не влияет на обработку запросов WAF, поэтому перенос сайтов между группами не меняет поведение защиты. Удаление группы не удаляет входящие в неё сайты — они переходят в «Без группы». После обновления все сайты изначально находятся в «Без группы», что работает ровно как прежде и не требует действий с вашей стороны. В этой же версии действия в строке таблицы компактно собраны в одну строку: «Изменить», «Автосертификат» и «Ещё» (туда перенесены копирование и удаление), а столбец действий и столбец выбора закреплены соответственно у правого и левого краёв таблицы, чтобы на узких экранах не приходилось прокручивать до конца."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_port_protocol
     version: v1.3.25
@@ -1102,6 +1509,14 @@ notes:
     en:
       title: Per-port protocol selection - port 80 is no longer forced to HTTPS by the SSL switch
       detail: Listening ports are now declared one by one. When editing a website each port takes its own row where you pick HTTP or HTTPS directly, and optionally restrict it to IPv4 or IPv6 only (both are accepted by default, same as before the upgrade). Previously the protocol was derived from the SSL switch as a whole, and the most typical problem was that a site with main port 80 plus SSL enabled turned port 80 of the whole machine into HTTPS, so every plaintext site on the same machine and any CDN origin-pull over plain HTTP got a 400. The upgrade itself changes nothing - websites whose port settings were never touched keep their exact previous behavior, including the port-80-as-HTTPS phenomenon above, which is deliberately not auto-corrected. A new declaration only takes effect after you open the website editor, adjust the port protocols and save. If you are hitting the CDN plaintext origin-pull 400 - edit that website and switch port 80 to HTTP; the certificate is unaffected and keeps serving 443. A given port can only speak one protocol per machine - saving validates this and names the conflicting website, existing conflicts are flagged in red on the website list and reported in the system log and message push, and the new Port Overview page shows which websites occupy each port with which protocol.
+    i18n:
+      ru:
+        title: "Выбор протокола для каждого порта: порт 80 больше не переводится на HTTPS переключателем SSL принудительно"
+        detail: "Порты прослушивания теперь объявляются по одному. При редактировании сайта каждый порт занимает отдельную строку, где напрямую выбирается HTTP или HTTPS и при желании ограничение только IPv4 или только IPv6 (по умолчанию принимаются оба, как и до обновления). Раньше протокол определялся общим переключателем SSL: типичная проблема возникала у сайта с основным портом 80 и включённым SSL — порт 80 всей машины становился HTTPS, поэтому все сайты по открытому HTTP на этом же сервере и получение контента CDN по обычному HTTP получали ошибку 400. Само обновление ничего не меняет: сайты, настройки портов которых не редактировались, сохраняют прежнее поведение в точности, включая описанное поведение порта 80 как HTTPS — оно намеренно не исправляется автоматически. Новое объявление вступает в силу только после того, как вы откроете редактор сайта, скорректируете протоколы портов и сохраните их. Если вы столкнулись с ошибкой 400 при получении контента CDN по HTTP — откройте этот сайт и переключите порт 80 на HTTP: сертификат не затрагивается и продолжает обслуживать 443. На одной машине конкретный порт может обслуживать только один протокол: при сохранении это проверяется с указанием конфликтующего сайта, существующие конфликты подсвечиваются красным в списке сайтов и сообщаются в системном журнале и push-уведомлениях, а новая страница «Обзор портов» показывает, какие сайты занимают каждый порт и по какому протоколу."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_cc_multi_rule
     version: v1.3.25
@@ -1152,6 +1567,14 @@ notes:
       effect_on: Keeping the defaults is fine - existing configuration has been converted into an equivalent rule and behaves as before. It is worth reviewing the converted rule under Website Protection - CC Protection and switching the count scope to Exclude static assets and the ban scope to This site only, so the threshold reflects real activity and one website no longer affects the others.
       effect_off: If you change nothing, protection keeps working, but the count scope still includes js/css/images, so the same threshold tolerates far fewer real user actions and can only be made safe by loosening it; bans also still apply to all websites, so one site triggering affects every other site on the same instance.
       revert: Converted rules can be edited or disabled at any time; disabling every rule returns to having no CC limiting.
+    i18n:
+      ru:
+        title: "Защита CC теперь основана на правилах; исправлено несоответствие порога в режиме средней скорости"
+        detail: "Защита CC переходит от одной конфигурации на сайт к нескольким правилам на сайт, которые проверяются сверху вниз по приоритету и прекращают проверку при первом совпадении. Появились три новые возможности. Во-первых, область подсчёта может исключать статические ресурсы: одна загрузка страницы порождает десятки запросов js/css/изображений, которые раньше учитывались все, из-за чего порог приходилось ставить очень мягким. Во-вторых, помимо IP клиента попадания можно группировать по IP+URL, cookie, заголовку запроса, параметру строки запроса или всему сайту. В-третьих, помимо блокировки запроса и бана доступны режим «Наблюдение» (только запись в журнал без блокировки) и проверка человека, а бан можно ограничить текущим сайтом. Обновление не меняет действующее поведение защиты: старая конфигурация преобразуется в эквивалентное правило с названием «Правило защиты CC по умолчанию» с сохранением области подсчёта «Все запросы», области бана «Все сайты» и исходного алгоритма ограничения частоты, и в интерфейсе оно помечается как унаследованное. Улучшенные новые значения по умолчанию (исключать статические ресурсы, проверка человека, бан только текущего сайта) применяются только к правилам, которые вы создадите начиная с этого момента. Важный нюанс: если вы используете режим средней скорости, в этой версии исправлен дефект, при котором сохранение формы в интерфейсе давало другой эффективный порог, чем действовавший после запуска (например, 60 секунд / 100 раз после сохранения превращались примерно в 100 раз в секунду, а после перезапуска значение снова возвращалось обратно). Теперь сохранение и перезапуск дают одинаковый результат, поэтому вы можете заметить, что фактическая строгость отличается от прежней. Это не новое ограничение, а восстановление порога, который вы задавали."
+        effect_on: "Можно оставить настройки как есть — существующая конфигурация уже преобразована в эквивалентное правило и работает как раньше. Рекомендуется проверить преобразованное правило в разделе «Защита сайтов - Защита CC» и переключить область подсчёта в «Исключать статические ресурсы», а область бана — в «Только этот сайт», чтобы порог отражал реальную активность и один сайт не влиял на остальные."
+        effect_off: "Если ничего не менять, защита продолжит работать, но в область подсчёта по-прежнему будут входить js/css/изображения, поэтому тот же порог допускает гораздо меньше реальных действий пользователя и его приходится ослаблять; баны также продолжают распространяться на все сайты, так что срабатывание на одном сайте затрагивает все остальные сайты экземпляра."
+        revert: "Преобразованные правила можно редактировать или отключать в любой момент; отключение всех правил возвращает состояние без ограничения CC."
+
   - id: v1_3_25_bot_verify_and_cc_exempt
     version: v1.3.25
     kind: check
@@ -1195,6 +1618,14 @@ notes:
       effect_on: In Website protection - CC protection, turn on "Exempt verified crawlers" for rules that should not block search engines, such as a site-wide fallback. Existing rules have it off after the upgrade, so you need to enable it yourself.
       effect_off: Leaving it off is fine - protection keeps working, but search-engine crawlers are counted like ordinary visitors and may be rate-limited or banned during heavy crawling, which can affect indexing.
       revert: The switch can be turned off at any time; that rule immediately goes back to counting crawlers along with everyone else.
+    i18n:
+      ru:
+        title: "Проверка поисковых роботов дополнена прямым DNS-запросом, а правила CC умеют исключать проверенных роботов"
+        detail: "Раньше при определении того, является ли посещающий IP настоящим поисковым роботом, использовался только обратный DNS-запрос и сравнение суффикса домена. Документация производителей (Google, Baidu и др.) описывает два шага: после того как обратный запрос вернул имя хоста, это имя разрешается прямым запросом, и проверяется, что оно снова указывает на исходный IP посетителя. В этой версии добавлен второй шаг. Кроме того, в правила CC добавлена опция «Не учитывать проверенных роботов»: когда она включена, поисковые роботы, прошедшие полную проверку подлинности, не учитываются этим правилом. Раньше защита CC вообще не учитывала принадлежность к роботам, поэтому активно индексирующий поисковик мог попасть под ограничение частоты или даже бан. Обратите внимание на два момента. Во-первых, робот, чей прямой DNS-запрос не подтвердился, по-прежнему обрабатывается как раньше и не классифицируется как поддельный: замеры показали, что для части старых диапазонов некоторых производителей нет прямых DNS-записей, и строгое требование заблокировало бы настоящих роботов и ухудшило бы индексацию в поиске. Полная проверка обязательна только для исключения из подсчёта, где нужна более сильная гарантия. Во-вторых, исключение по умолчанию включено только для новых правил; для ваших существующих правил оно выключено, поэтому защита работает точно так же, как до обновления."
+        effect_on: "В разделе «Защита сайтов - Защита CC» включите «Не учитывать проверенных роботов» для правил, которые не должны блокировать поисковые системы (например, общего правила сайта). У существующих правил после обновления эта опция выключена, поэтому включите её самостоятельно."
+        effect_off: "Оставить её выключенной допустимо — защита продолжает работать, но поисковые роботы считаются как обычные посетители и при интенсивном обходе могут попасть под ограничение частоты или бан, что скажется на индексации."
+        revert: "Переключатель можно выключить в любой момент — правило сразу вернётся к подсчёту роботов наравне с остальными посетителями."
+
   - id: v1_3_25_captcha_capability_split
     version: v1.3.25
     kind: check
@@ -1242,6 +1673,14 @@ notes:
       effect_on: Open Website protection - edit a website - Human verification and review "Never challenge these paths". Paths listed there are never challenged by any source, CC rules included; remove the entries you no longer need. If you tuned capJs challenge count or difficulty, confirm the values now in effect are the ones you want.
       effect_off: Skipping the review is fine - behavior is identical to before the upgrade, the settings are simply no longer hidden. But if you configured human verification on a CC rule and never saw a challenge page, this list is the most likely reason.
       revert: The regrouping and renaming do not change any saved configuration; the underlying fields are unchanged.
+    i18n:
+      ru:
+        title: "Настройки проверки человека больше не скрыты за общим переключателем, а список исключений переименован"
+        detail: "Раньше настройки капчи в редакторе сайта целиком находились за переключателем «Включить капчу»: его отключение скрывало из интерфейса тип проверки, префикс пути, время жизни пропуска и список исключений. Однако эти настройки используются не только этим переключателем — их также применяет действие «Проверка человека» в правилах CC, отсюда возникала запутанная ситуация: правило срабатывало, в журнале записывалась проверка человека, но страница проверки не появлялась из-за невидимого пользователю списка исключений. В этой версии настройки разделены на две части: верхняя часть — возможности проверки, которые видны и редактируются всегда независимо от переключателя; нижняя часть — источники срабатывания, где старый переключатель переименован в «Проверка человека для всего сайта» и стал лишь одним из источников. Список исключений переименован в «Никогда не проверять эти пути», и явно указано, что он действует для всех источников срабатывания. Исправлен также дефект разбора числовых полей конфигурации капчи (время жизни, число задач capJs и сложность и т. д.): в существующих данных они хранятся строками и раньше молча игнорировались с незаметным возвратом к значениям по умолчанию. Теперь они читаются корректно — если вы раньше настраивали эти значения и не видели эффекта, они начнут действовать только после этого обновления. Аналогичный класс проблемы исправлен для типа проверки: в существующих данных могло оказаться значение, которое эта версия не распознаёт, из-за чего страница проверки вообще не формировалась — капча всего сайта, действие «Проверка человека» в правилах CC и режим чрезвычайной защиты на таких сайтах молча не срабатывали, хотя интерфейс и журналы выглядели нормально. Нераспознанные значения теперь переводятся на классическую капчу. Добавлено и новое поле «Контакт на странице проверки»: если оно заполнено, появляется на странице проверки, а если пусто — не выводится. Заблокированный посетитель не может ни войти, ни обратиться за помощью — это поле даёт ему путь к решению."
+        effect_on: "Откройте «Защита сайтов» — отредактируйте сайт — «Проверка человека» и проверьте список «Никогда не проверять эти пути». Пути из этого списка не проверяются ни одним источником, включая правила CC; удалите больше не нужные записи. Если вы настраивали число задач или сложность capJs, убедитесь, что теперь применяются нужные значения."
+        effect_off: "Пропустить проверку допустимо — поведение остаётся таким же, как до обновления, настройки просто перестали быть скрытыми. Но если вы настроили проверку человека в правиле CC и ни разу не увидели страницу проверки, наиболее вероятная причина именно в этом списке."
+        revert: "Перегруппировка и переименование не меняют сохранённую конфигурацию — лежащие в основе поля остаются прежними."
+
   - id: v1_3_25_cc_captcha_loop
     version: v1.3.25
     kind: check
@@ -1282,6 +1721,14 @@ notes:
       effect_on: If you have CC rules using the Human verification action, walk through it yourself after upgrading - trip the threshold, complete the challenge, and you should then browse normally instead of seeing the challenge page repeatedly. Logs now include a "CC human verification - passed this round" entry.
       effect_off: No configuration changes are needed; the fix applies automatically.
       revert: This is a behavioural correction with no switch. To avoid it temporarily, set the rule action to Observe.
+    i18n:
+      ru:
+        title: "Правила CC с действием «Проверка человека» больше не проверяют повторно тех, кто уже прошёл проверку"
+        detail: "Правило CC с действием «Проверка человека» должно давать посетителю льготный период после прохождения проверки, чтобы не запрашивать её снова, пока окно подсчёта всё ещё превышает порог. На практике этот льготный период никогда не выдавался: его выдаёт шлюз капчи во второй половине цепочки проверки, когда посетитель приходит с действительным пропуском, но проверка CC выполняется раньше этого шлюза и отзывала только что полученный посетителем пропуск, поэтому шлюз его никогда не видел. Внешне это выглядело так: после каждой успешной проверки посетитель проходил её заново при каждом запросе, пока окно подсчёта само не очищалось. В этой версии передача результата завершается непосредственно на этапе проверки CC: если в предыдущем раунде запрашивалась проверка, а теперь посетитель пришёл с действительным пропуском, льготный период выдаётся сразу там. Отзыв устаревших пропусков при превышении порога не изменился: посетитель, которого раньше не просили пройти проверку и который предъявляет долгоживущий пропуск от капчи всего сайта, по-прежнему должен пройти проверку повторно."
+        effect_on: "Если у вас есть правила CC с действием «Проверка человека», после обновления проверьте их сами: превысите порог, пройдите проверку и убедитесь, что дальше просмотр идёт обычным образом без повторного появления страницы проверки. В журналах появляется запись о том, что в этом раунде проверка человека CC пройдена."
+        effect_off: "Изменений конфигурации не требуется — исправление применяется автоматически."
+        revert: "Это исправление поведения без отдельного переключателя. Чтобы временно обойти его, установите действие правила в «Наблюдение»."
+
   - id: v1_3_25_cc_emergency_mode
     version: v1.3.25
     kind: notice
@@ -1318,6 +1765,14 @@ notes:
       effect_on: Before you need it, open the website editor - Human verification and make sure "Never challenge these paths" already lists your App/API endpoints, so hitting the button does not lock those clients out. When enabling it, pick an auto turn-off time - forgetting about it costs your real visitors.
       effect_off: Leaving it alone has no effect at all. It is off by default and only applies when you turn it on yourself.
       revert: Turn it off in the same dialog; the website immediately returns to its previous behaviour.
+    i18n:
+      ru:
+        title: "Новый режим чрезвычайной защиты — одно нажатие отправляет каждого посетителя на проверку человека"
+        detail: "На странице CC появилась кнопка «Режим чрезвычайной защиты». После включения каждый посетитель сайта сначала проходит проверку человека и затем в течение 30 минут больше не проверяется. Режим не зависит от порогов, не меняет ваши существующие правила CC, а выключение сразу возвращает прежнее поведение — его безопасно включать во время атаки и выключать после её окончания. Включение на глобальном сайте распространяется на все сайты — это полезно, когда одновременно атакуют множество сайтов. Режим использует тот же шлюз и механизм пропусков, что и действие «Проверка человека» в правилах CC, поэтому к нему также применяется список «Никогда не проверять эти пути» сайта: приложения и API-клиенты не умеют выполнять JS-проверку, поэтому их пути обязательно должны быть указаны в этом списке заранее. По умолчанию режим выключен; обновление ничего не меняет ни для одного сайта."
+        effect_on: "Заранее откройте редактор сайта — «Проверка человека» и убедитесь, что «Никогда не проверять эти пути» уже содержит ваши конечные точки App/API, чтобы нажатие кнопки не отрезало этих клиентов. При включении выберите время автоматического выключения — забытый режим обойдётся дорого вашим настоящим посетителям."
+        effect_off: "Если не трогать настройку, она вообще не влияет на работу: по умолчанию она выключена и действует только после ручного включения."
+        revert: "Выключите режим в том же диалоге — сайт сразу вернётся к прежнему поведению."
+
 
   - id: v1_3_25_notify_webhook_intranet
     version: v1.3.25
@@ -1333,6 +1788,14 @@ notes:
     en:
       title: Notification channel Webhooks can now reach intranet alerting platforms when declared in config.yml
       detail: Notification channel targets (DingTalk, Feishu, WeCom, custom Webhook) still default to public addresses only. Self-hosted alerting platforms on the intranet (such as ntfy, Gotify or an internal ticketing system) were previously rejected outright; they can now be allowed by declaring the host name, IP or CIDR (comma separated) in security.outbound_allowed_hosts in conf/config.yml, then saving and restarting. That file can only be maintained by someone with access to the server configuration - the console UI and API offer no way to change it. Without this setting, behavior is exactly as before.
+    i18n:
+      ru:
+        title: "Каналы уведомлений Webhook могут обращаться к внутренним платформам оповещений при разрешении в config.yml"
+        detail: "Адреса назначения каналов уведомлений (DingTalk, Feishu, WeCom, собственный Webhook) по умолчанию по-прежнему ограничены публичными адресами. Самостоятельно размещённые во внутренней сети платформы оповещений (например, ntfy, Gotify или внутренняя система тикетов) раньше отклонялись сразу; теперь их можно разрешить, указав имя хоста, IP или CIDR (через запятую) в параметре security.outbound_allowed_hosts файла conf/config.yml, затем сохранив его и перезапустив службу. Этот файл может менять только тот, у кого есть доступ к конфигурации сервера, — в интерфейсе и API консоли способа изменить его нет. Без этого параметра поведение в точности прежнее."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_httpauth_session
     version: v1.3.25
@@ -1377,6 +1840,14 @@ notes:
         Second, visitors who are already signed in must sign in once more after the upgrade.
       effect_off: Sites that do not have Website password access enabled are not affected at all.
       revert: Set session lifetime back to 1440, idle timeout back to 0 and keep bind to login IP enabled - that is the previous behaviour.
+    i18n:
+      ru:
+        title: "Доступ к сайту по паролю получил срок жизни сессии и управление онлайн-сессиями; аутентификация использует реальный IP посетителя"
+        detail: "В редакторе сайта в разделе «Доступ к сайту по паролю» добавлены три настройки: срок жизни сессии (по умолчанию 1440 минут, как прежде), таймаут простоя (по умолчанию 0 = выключено, поддерживается только способом «Пользовательская страница») и привязка к IP входа (по умолчанию включена, как прежде). На той же странице теперь отображаются онлайн-сессии — кто вошёл, с какого IP, во сколько и сколько времени осталось — и есть возможность завершить их принудительно (одну сессию, все сессии пользователя или все сессии сайта). Успешные и неудачные входы, блокировка и принудительное завершение теперь записываются в «Настройки системы - Аудит безопасности» в категории «Пароль доступа к сайту». IP клиента, используемый этим механизмом аутентификации, также изменился с IP соединения на настроенный для сайта источник реального IP клиента — тот же, что используют журналы посещений."
+        effect_on: "На что обратить внимание. Во-первых, для сайтов за CDN или фронтальным Nginx с включённой «привязкой к IP входа»: до обновления привязка шла к адресу пограничного узла (одинаковому для всех посетителей, то есть фактически к отсутствию привязки), а теперь — к реальному IP посетителя, поэтому смена сотовой вышки или переподключение потребуют повторного входа; если это происходит слишком часто, отключите «привязку к IP входа» на той же странице. Во-вторых, уже вошедшим посетителям после обновления потребуется войти ещё раз."
+        effect_off: "Сайты, у которых доступ по паролю не включён, вообще не затрагиваются."
+        revert: "Верните срок жизни сессии на 1440, таймаут простоя на 0 и оставьте привязку к IP входа включённой — это прежнее поведение."
+
 
   - id: v1_3_25_manage_client_ip
     version: v1.3.25
@@ -1418,6 +1889,14 @@ notes:
       effect_on: With the upstream proxy's own address (or simply private in containers), the console judges the allowlist and login lockout by the real client IP, and login history and security audit record the real source.
       effect_off: With 0.0.0.0/0 or an empty value the proxy header is not honoured and every request is recorded as the same proxy or gateway address - the IP allowlist can no longer tell anyone apart, and a single brute-force burst can lock everyone out at once.
       revert: Clearing the setting restores the "direct peer only" behaviour.
+    i18n:
+      ru:
+        title: "Проверьте, не заданы ли диапазоны доверенных прокси консоли слишком широко"
+        detail: "Эта настройка определяет, какой адрес консоль считает реальным клиентом, и по ней проверяются белый список IP консоли, блокировка за неудачные входы, привязка токена к IP, история входов и аудит безопасности. В этой версии исправлен случай неверного вычисления: когда диапазоны были шире реального IP клиента (типично 10.0.0.0/8, тогда как администраторы сами подключаются из 10.x), реальный IP в заголовке прокси пропускался как очередной узел прокси и записывался предыдущий узел. Теперь в такой ситуации берётся начало цепочки прокси, а переход дальше к более позднему и более доверенному заголовку не выполняется. Диапазоны также принимают ключевое слово private, которое раскрывается в 10/8, 172.16/12, 192.168/16, loopback и fc00::/7, поэтому в контейнерных развёртываниях не нужно искать адрес шлюза. Заодно убедитесь, что значение не похоже на 0.0.0.0/0: настолько широкий диапазон не позволяет понять, какой адрес в заголовке прокси является клиентом, поэтому заголовок прокси вообще не учитывается и вместо него используется адрес сетевого уровня (адрес шлюза в контейнере, из-за чего все посетители выглядят одинаково). Об этом также предупреждает журнал запуска."
+        effect_on: "С адресом вышестоящего прокси (или просто private в контейнерах) консоль проверяет белый список и блокировку входа по реальному IP клиента, а история входов и аудит безопасности записывают реальный источник."
+        effect_off: "При 0.0.0.0/0 или пустом значении заголовок прокси не учитывается, и каждый запрос записывается с одним и тем же адресом прокси или шлюза — белый список IP перестаёт различать посетителей, а одна серия подбора паролей может заблокировать сразу всех."
+        revert: "Очистка этого параметра возвращает поведение «учитывается только непосредственный пир»."
+
 
   - id: v1_3_25_access_cookie_per_site
     version: v1.3.25
@@ -1443,6 +1922,14 @@ notes:
         "I am logged in, yet this other port keeps asking me to log in again". Each site now gets its own cookie
         name, so they no longer collide. Everyone has to authenticate once more after the upgrade; browsers
         complete that automatically on the next page load, with nothing to do by hand.
+    i18n:
+      ru:
+        title: "Учётные данные единого доступа теперь привязаны к каждому сайту отдельно"
+        detail: "Это касается только развёртываний с включённым единым доступом; всё остальное не меняется. Раньше cookie с учётными данными имела одно общее имя для всех сайтов, а браузеры не разделяют cookie по портам, поэтому два сайта на одном доменном имени, но на разных портах перезаписывали состояние входа друг друга — со стороны это выглядело как «я вошёл, а другой порт всё равно просит войти снова». Теперь у каждого сайта собственное имя cookie, и конфликтов больше нет. После обновления каждому пользователю нужно пройти аутентификацию заново; браузер делает это автоматически при следующей загрузке страницы, вручную ничего делать не требуется."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_redis_cache_error_semantics
     version: v1.3.25
@@ -1476,6 +1963,14 @@ notes:
         backend is in use, and cache errors are recorded in the log and in the diagnostic package. Token
         lifetime is now refreshed on every request, matching the "expires after this long without activity"
         wording of that setting.
+    i18n:
+      ru:
+        title: "Одиночный сбой чтения из кэша больше не вызывает повторный вход при использовании Redis"
+        detail: "Это касается только развёртываний с параметром cache.type = redis в conf/config.yml; кэш в памяти по умолчанию не затрагивается. Раньше ошибка чтения из кэша была неотличима от ситуации «токен отсутствует», поэтому консоль считала сессию истёкшей — с точки зрения пользователя его случайным образом выбрасывало на страницу входа вскоре после входа. Теперь эти два случая разделены: повторный вход требуется только когда токена действительно нет, а временно недоступный backend кэша сообщает «служба временно недоступна, повторите попытку» и сохраняет сессию, чтобы работа продолжилась после восстановления. Аутентификация консоли сократилась с четырёх обращений к Redis на запрос до одного, пул соединений Redis теперь масштабируется по числу ядер CPU (для фиксации задайте cache.redis.pool_size), журнал запуска показывает используемый backend кэша, а ошибки кэша записываются в журнал и в диагностический пакет. Срок действия токена теперь продлевается при каждом запросе, что соответствует смыслу настройки «истекает через столько-то без активности»."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_25_weblog_payload_truncate_and_index
     version: v1.3.25
     kind: notice
@@ -1510,6 +2005,14 @@ notes:
         this can take several minutes, the startup log prints the time each index took, and the process should
         not be killed while it runs. IP tag counters are now written with a single batched statement, cutting
         database round trips considerably under load.
+    i18n:
+      ru:
+        title: "Слишком большие полезные нагрузки обрезаются при записи; добавлены новые индексы журнала доступа для поиска по IP и правилам"
+        detail: "Когда столбцы полезной нагрузки запроса (тело запроса, тело ответа, данные формы, заголовки, cookies, заголовки ответа) превышают 64 КБ, сохраняются только первые 64 КБ, а запись помечается как усечённая — страница деталей использует эту пометку, чтобы предупредить о неполноте данных. Обрезка происходит только при записи в базу: движок обнаружения, пользовательские правила и поток Kafka по-прежнему получают полную нагрузку, поэтому решения и экспортируемые записи не меняются. До этого ограничения на запись не существовало вовсе, и один большой ответ мог породить гигантскую строку. В этом выпуске в журнал доступа добавлены три индекса: по IP источника, по сработавшему правилу и по дате для ботового трафика. Раньше каждый существующий индекс начинался со столбца времени, поэтому эти три поиска вынуждены были сканировать весь временной диапазон и фильтровать строки по одной, что на больших объёмах работает медленно. Индексы строятся при первом запуске после обновления; на экземплярах с большим объёмом журналов это может занять несколько минут, журнал запуска выводит затраченное время для каждого индекса, и процесс нельзя завершать принудительно во время построения. Счётчики меток IP теперь записываются одним пакетным оператором, что заметно сокращает число обращений к БД под нагрузкой."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
   - id: v1_3_25_weblog_payload_split_and_iptag_merge
     version: v1.3.25
     kind: notice
@@ -1546,6 +2049,14 @@ notes:
         longer happens. The page shows a merging indicator and refreshes itself when it finishes. New
         installations store tags in the stats database by default; existing installations keep their current
         setting.
+    i18n:
+      ru:
+        title: "Полезные нагрузки вынесены в отдельную таблицу, а смена места хранения меток IP теперь объединяет историю"
+        detail: "Полезные нагрузки журнала доступа (тело запроса, тело ответа, данные формы, cookies, заголовки ответа, необработанные байты) больше не хранятся в одной таблице с записью журнала. Они записываются в новую таблицу нагрузок по одной строке на ID запроса. Получение списков журналов, поиск по IP или правилу и сканирования статистики больше не подтягивают эти крупные столбцы — нагрузка читается по первичному ключу только при её открытии. Таблица создаётся при первом запуске после обновления, переноса истории не выполняется: нагрузки, записанные до обновления, остаются на прежнем месте, видны в детальном просмотре и удаляются по сроку хранения в обычном порядке. Отображение и фильтры страницы журнала не меняются. Отдельно смена «места хранения данных меток» на странице журнала рисков теперь объединяет метки, уже накопленные в другой базе данных: счётчики одинаковой пары IP и метки суммируются, время первого появления берётся наиболее ранним, время последнего — наиболее поздним, а объединённые строки удаляются из источника. Раньше смена хранилища делала историю меток будто бы пропавшей (хотя данные оставались в старой БД); теперь этого не происходит. На странице во время объединения показывается индикатор, а по завершении она обновляется сама. Новые установки по умолчанию хранят метки в БД статистики; существующие установки сохраняют текущую настройку."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_log_tiered_storage
     version: v1.3.25
@@ -1584,6 +2095,14 @@ notes:
         "Export log database" no longer copies the whole database; it exports a chosen time range and tiers
         (access log / security events / payloads / legacy) into a fresh encrypted SQLite file.
         Tables are created on the first start after upgrading; existing data is untouched and stays readable.
+    i18n:
+      ru:
+        title: "Многоуровневое хранение журналов, список наблюдения за IP и экспорт журналов за выбранный период"
+        detail: "Журналы теперь хранятся по уровням в зависимости от назначения: запросы, сработавшие по правилу или заблокированные, попадают в таблицу событий безопасности с полной полезной нагрузкой (хранятся в течение срока хранения журналов); каждый записываемый запрос также создаёт узкую строку в таблице журнала доступа (по умолчанию хранится 30 дней, настраивается в параметрах журналирования). Режим по умолчанию «сохранять всё» работает ровно как прежде. Очень нагруженные сайты могут переключить режим журнала доступа в настройках журналирования на «только события безопасности» или «выборочно», заплатив за это возможностью рекомендаций порогов CC, отрицательными примерами для обучения ИИ и возможностью посмотреть обычный трафик подозрительного IP за прошлое время; панель рекомендаций CC объясняет, почему она недоступна в режиме «только события безопасности». Метки IP больше не записывают метку «нормальный» для каждого IP — счётчики проходов в рейтинге разрешённых берутся из данных статистики, благодаря чему список меток остаётся чистым. Страница журнала рисков позволяет поставить подозрительный IP под наблюдение: пока наблюдение активно, каждый запрос с этого IP захватывается с полной полезной нагрузкой (по умолчанию 7 дней). «Экспорт БД журналов» больше не копирует всю базу: он экспортирует выбранный диапазон времени и уровни (журнал доступа / события безопасности / нагрузки / архивные) в новый зашифрованный файл SQLite. Таблицы создаются при первом запуске после обновления; существующие данные не меняются и остаются читаемыми."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_log_source_path_analysis
     version: v1.3.25
@@ -1629,6 +2148,14 @@ notes:
         yesterday only once a full day has passed.
         The new rollup tables are listed on the Data Retention page with automatic cleanup off by default,
         matching every other table there; turn it on yourself if the space matters to you.
+    i18n:
+      ru:
+        title: "Новая страница «Анализ источников и путей» — трафик в разрезе источников и путей"
+        detail: "«Анализ данных — Анализ источников и путей» — новая самостоятельная страница этой версии. Она агрегирует журналы доступа по дням и представляет их под двумя углами: по источникам — какие IP или посетители отправляют больше всего запросов (число запросов, срабатывания правил, различные пути, распределение UA), и по путям — какие конечные точки запрашивают чаще всего (число запросов, различные источники, распределение правил). Оба разреза фильтруются по сайту и числу дней, а в таблице можно заблокировать или разрешить IP источника напрямую — сначала вы выбираете сайт, поскольку списки блокировки и разрешения применяются к каждому сайту отдельно. Данные берутся из новых дневных агрегирующих таблиц, которые накапливаются по мере записи журналов, а не сканированием исходных таблиц журналов, поэтому страница сохраняет данные даже при выборочном режиме или режиме «только события безопасности» журнала доступа. Пути перед агрегированием сводятся к шаблонам: числовые сегменты, UUID и шестнадцатеричные строки заменяются заполнителями, поэтому /user/1001 и /user/1002 объединяются в одну строку. Для каждого сайта за день допускается не более 5000 шаблонов, а всё, что сверх этого, попадает в одну строку {overflow}, поэтому случайные пути не смогут переполнить таблицу. Полезно знать: накопление в агрегатах начинается только с трафика после обновления и исторические журналы не пересчитываются задним числом — сразу после обновления страница пуста, а полная картина за вчера появится только после того, как пройдут полные сутки. Новые агрегирующие таблицы перечислены на странице «Сроки хранения данных» с выключенной по умолчанию автоматической очисткой, как и остальные таблицы там; включите её сами, если важно место на диске."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_weblog_exclude_ip
     version: v1.3.25
@@ -1676,6 +2203,14 @@ notes:
         Both lists are empty by default, so behavior after upgrading is exactly as before and nothing needs to
         be done. As a side note, SamWaf's own access-authentication probe endpoint (`/<access prefix>/ping`,
         always 204) never produces an access log, so there is nothing to exclude for it.
+    i18n:
+      ru:
+        title: "Исключение записи в журнал по IP источника — выходы офисов и проверки не засоряют журнал"
+        detail: "До этого версии исключать записи можно было только по префиксу URL в редакторе сайта. Теперь добавлено исключение по IP источника с отдельным списком для каждой области: глобальный список находится в «Настройках журналирования» на странице «Журналы защиты - Журнал доступа», а список сайта — в редакторе сайта как «Исключать IP при записи журнала». Синтаксис полностью совпадает со списками блокировки и разрешения: одиночный IP, CIDR, маска, диапазон или group:CODE со ссылкой на IP-группу (изменение состава группы сразу действует для всех сайтов, которые её используют). Записи разделяются запятыми или переносами строк, символ # начинает комментарий. Некорректный шаблон отклоняется при сохранении с указанием проблемной строки, а не молча игнорируется, и ни один из списков не требует перезапуска — достаточно сохранить. Приглушаются только обычные запросы: события безопасности от исключённого IP (срабатывания правил, заблокированные запросы) по-прежнему записываются. Это сделано намеренно — выход офиса часто представляет собой один общий адрес NAT, и его полное отключение от журналирования сделало бы настоящую атаку из-за него невидимой. Для исключённых запросов не пишется строка журнала, они не учитываются в статистике запросов и не попадают в новые суточные агрегаты по источникам и путям. Их входящий и исходящий трафик в байтах по-прежнему учитывается, поскольку подсчёт байтов происходит в движке и не проходит через очередь журналов, поэтому на графиках трафика они остаются видны — это ожидаемо, а не пропуск исключения. Оба списка по умолчанию пусты, поэтому после обновления поведение в точности прежнее и ничего делать не нужно. Дополнительно: собственная конечная точка проверки аутентификации доступа SamWaf (`/<access prefix>/ping`, всегда 204) никогда не создаёт запись в журнале доступа, поэтому её исключать не нужно."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_log_time_partition
     version: v1.3.25
@@ -1741,6 +2276,14 @@ notes:
         partition whose record still exists but whose file is gone (for example deleted by hand) is marked
         "file missing" and cannot be selected in the archive dropdown; queries say which partitions were
         skipped, and the record can be removed under Partitions.
+    i18n:
+      ru:
+        title: "Архивы журналов теперь режутся по месяцам и удаляются целыми сегментами (архивные таблицы MySQL/PostgreSQL начинают очищаться)"
+        detail: "Раньше архивы журналов разрезались при превышении порога по числу строк или размеру файла. Теперь они режутся **по месяцам**: один сегмент на месяц, а дополнительный нумерованный сегмент создаётся только как запасной вариант при реальном переполнении внутри одного месяца. Благодаря этому сегмент с нужным диапазоном времени можно вычислить, а не угадывать: выпадающий список архивов на странице журнала доступа показывает **диапазон времени**, а не имя файла или таблицы — 2026-09 для месячных сегментов и записанные даты начала и окончания для сегментов, нарезанных по размеру до обновления. При наведении по-прежнему видно исходное имя. По истечении срока теперь удаляется целый сегмент: SQLite удаляет весь файл архива, а MySQL/PostgreSQL — таблицу архива вместо удаления отдельных строк с последующим VACUUM. Срок жизни считается по фактической максимальной метке времени данных, записанных в этом сегменте, поэтому простой в несколько дней или два разрезания внутри одного месяца никогда не пометят данные, ещё входящие в окно хранения, как просроченные. **Пользователям MySQL/PostgreSQL в первую очередь стоит прочесть этот абзац**: раньше архивные таблицы вообще не очищались, поэтому у вас уже могло накопиться много исторических таблиц с именами access_log_ или web_logs_. Первый запуск ежедневной очистки истории в 05:00 после обновления удалит те из них, которые **старше срока хранения**, записав в журнал по одной строке на таблицу с её именем, применённым сроком хранения в днях и граничной датой данных. Это именно то, что всегда обещала настройка срока хранения, и теперь оба типа развёртывания ведут себя одинаково. Чтобы сохранить конкретный участок истории, сначала увеличьте число дней хранения журналов или скопируйте эту таблицу в другое место средствами вашей СУБД, а затем дайте очистке выполниться. В MySQL/PostgreSQL каждый уровень — отдельная таблица, поэтому уровни истекают по собственным расписаниям: узкие строки журнала доступа следуют «дням хранения журнала доступа» (30 по умолчанию), а события безопасности и нагрузки — «удалением истории журнала (дней)». В SQLite один сегмент — один файл со всеми уровнями внутри, поэтому он может быть переработан целиком только по более длинному сроку «удаление истории журнала (дней)». Сегменты, нарезанные до обновления, включая самые ранние, где лежит только web_logs, **остаются доступными для запросов** без миграции с вашей стороны: чтение адаптируется к тем таблицам и столбцам, которые реально есть в сегменте, а удаляются они целиком по истечении срока. Файлы архивной истории всегда открываются **только для чтения**: запросы никогда их не меняют (не добавляются таблицы, столбцы или индексы), а одновременное открытие нескольких исторических сегментов требует заметно меньше памяти. Сегмент, запись о котором есть, а файла уже нет (например, удалён вручную), помечается как «файл отсутствует» и не выбирается в списке архивов; при запросах указывается, какие сегменты были пропущены, а удалить запись можно в разделе «Сегменты»."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_log_auto_partition_and_uuid
     version: v1.3.25
@@ -1789,6 +2332,14 @@ notes:
         (2026-08-19 13:51~14:40) with counts written as readable numbers instead of seven identical dates, and
         the Access IP Details dialog on the risk log page gained a time range (last 30 days by default) so it
         no longer takes going through archives one by one.
+    i18n:
+      ru:
+        title: "Выбирать сегмент больше не нужно — диапазон времени сам определяет, где искать, а идентификатор посещения ищется по всем сегментам"
+        detail: "Выпадающий список архивов теперь по умолчанию стоит в режиме **«Авто (по диапазону времени)»**: сегменты определяются выбранным вами диапазоном времени, постраничная навигация автоматически проходит по ним, а строка над списком перечисляет сегменты, охваченные этим запросом. Раньше дата и архив были двумя независимыми условиями, поэтому выбор дат прошлого месяца при архиве на рабочем сегменте всегда давал пустой результат. При диагностике или экспорте можно по-прежнему зафиксировать конкретный сегмент из списка; записи сгруппированы на рабочие, месячные сегменты и сегменты, нарезанные по размеру до обновления. Когда запрос охватывает несколько сегментов, список сортируется по времени — это единственная величина, сопоставимая между ними. **Ввод идентификатора посещения игнорирует и диапазон времени, и выбранный сегмент и ищет по всем сразу**, останавливаясь на первом совпадении и указывая сегмент, откуда оно получено. Идентификатор является первичным ключом таблиц журналов, поэтому каждая проверка — одно обращение по индексу. Это ровно тот частый случай, когда посетитель сообщает идентификатор со страницы блокировки: администратор знает только эту строку и не знает ни даты, ни сегмента. Если ничего не найдено, называются три возможные причины: запись вышла за срок хранения и была удалена, идентификатор введён с ошибкой или обрезан, либо запрос вообще не записывался (его IP в списке исключений или журнал доступа работает в режиме «только события безопасности», а запрос был обычным). Вместе с этим исправлены ещё две мелочи: несколько старых сегментов, нарезанных в один день, теперь показывают время (2026-08-19 13:51~14:40), а счётчики записываются читаемыми числами вместо семи одинаковых дат; в диалог «Детали IP доступа» на странице журнала рисков добавлен диапазон времени (по умолчанию последние 30 дней), так что перебирать архивы по одному больше не требуется."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_cc_ban_request_logging
     version: v1.3.25
@@ -1818,6 +2369,14 @@ notes:
         The built-in block page also shows the visitor IP. Existing custom templates can add [[.SAMWAF_IP]], using the same source IP as the logs.
         The top visit-identifier lookup ignores the date range and selected partition while other filters still apply.
         Request details and request-copy actions report missing records or read errors.
+    i18n:
+      ru:
+        title: "Запросы, заблокированные во время бана CC, можно найти по идентификатору посещения"
+        detail: "Каждый запрос, заблокированный во время бана CC, сохраняет собственный идентификатор посещения и узкую строку журнала с IP источника, сайтом, путём, методом, статусом ответа и длительностью. Эти события появляются и в журнале доступа, и в событиях безопасности без повторного сохранения полных полезных нагрузок. Запрос, изначально вызвавший бан, сохраняет свою полезную нагрузку по действующим правилам. Число запросов, число блокировок и дисковое место узких строк соответственно растут; уведомления о банах сохраняют своё ограничение частоты. Журналы пишутся асинхронно и требуют включённого сохранения на диск, успешной записи и непросроченной записи в выбранном представлении. Встроенная страница блокировки также показывает IP посетителя. Существующие пользовательские шаблоны могут добавить [[.SAMWAF_IP]] — используется тот же IP источника, что и в журналах. Поиск по идентификатору посещения сверху игнорирует диапазон дат и выбранный сегмент, тогда как остальные фильтры продолжают действовать. Детали запроса и действия копирования запроса сообщают об отсутствии записи или ошибках чтения."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_health_manual_test
     version: v1.3.25
@@ -1843,6 +2402,14 @@ notes:
         Load-balanced sites use their saved backend list and check it in batches. Manual check timeouts range from 1 to 120 seconds.
         You can test while scheduled checks are disabled. Testing does not save settings, increment consecutive counters or change runtime health status.
         Scheduled checks continue to use their existing configuration and consecutive thresholds.
+    i18n:
+      ru:
+        title: "Проверка работоспособности сайта до сохранения настроек"
+        detail: "Нажмите «Проверить работоспособность» в редакторе сайта, чтобы проверить источник по текущим ещё не сохранённым настройкам источника и проверки. Ручные и плановые проверки используют общую логику запроса и оценки кодов статуса. Для каждого источника показываются его результат, адрес подключения, сведения о запросе и длительность. Сайты с балансировкой нагрузки используют сохранённый список backend и проверяют его пакетами. Таймаут ручной проверки задаётся в диапазоне от 1 до 120 секунд. Проверку можно запускать даже когда плановые проверки выключены. Проверка не сохраняет настройки, не увеличивает счётчики подряд идущих результатов и не меняет текущий рабочий статус здоровья. Плановые проверки продолжают использовать свою существующую конфигурацию и пороги подряд идущих результатов."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_httpauth_path_scope
     version: v1.3.25
@@ -1882,6 +2449,14 @@ notes:
         requirement. One fallback to know: if the scope is set to "only listed paths" but the list is
         empty, protection falls back to the whole site with a note in the system log - an incomplete
         configuration never silently disables the gate.
+    i18n:
+      ru:
+        title: "Парольный доступ к сайту теперь может защищать только заданные пути, с вариантом группы IP без пароля"
+        detail: "Для парольного доступа к сайту добавлена настройка **области защиты** на вкладке пароля в редакторе сайта с тремя вариантами: весь сайт (прежнее поведение и значение по умолчанию), только перечисленные пути требуют пароль (защитить, например, консоли и API вроде /admin или /api/manage) и весь сайт, кроме перечисленных путей (например, открыть только /healthz для проверки мониторингом). Существующие сайты сохраняют точно прежнее поведение, пока вы не измените настройку. Список путей задаётся по одной записи в строке (можно и через запятую): обычный путь совпадает со всем деревом каталога, поэтому /admin защищает /admin и всё, что ниже, не затрагивая /adminconsole; запись с символом * — это маска, где * пересекает и каталоги, как в *.php или /api/*/private. Вместе с этим появилась **группа IP без пароля**: источники из выбранной IP-группы полностью пропускают проверку пароля, что подходит для внутренних мониторов и проверок здоровья, не умеющих входить под учётной записью. Группами управляют на странице «IP-группы», а удаление группы просто возвращает требование пароля. Важный резервный случай: если область защиты установлена в «только перечисленные пути», но список пуст, защита переходит на весь сайт с записью в системном журнале — незавершённая конфигурация никогда молча не отключает защитный барьер."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_api_query_param_case
     version: v1.3.25
@@ -1915,6 +2490,14 @@ notes:
         A set of endpoints whose documented method or path was wrong has also been corrected
         (IP/URL block and allow lists, SSL certificates, host firewall IP blocking, statistics and
         system logs) - use the updated descriptions on the page.
+    i18n:
+      ru:
+        title: "Имена параметров строки запроса API теперь полностью в нижнем регистре"
+        detail: "Имена параметров строки запроса следующих эндпоинтов теперь точно совпадают с документацией — все в нижнем регистре; проверьте свои интеграционные скрипты: детали сайта / удаление / переключение защиты / запуск-остановка (wafhost/host/detail, host/del, host/guardstatus, host/startstatus), детали правила / удаление / переключение включения (wafhost/rule/detail, rule/del, rule/rulestatus), а также детали журнала атак и HTTP-копирование-маскирование (waflog/attack/detail, waflog/attack/httpcopymask). Иными словами CODE стало code, REQ_UUID стало req_uuid, GUARD_STATUS стало guard_status, а START_STATUS стало start_status; rule_status и раньше был в нижнем регистре и не изменился. Также исправлен ряд эндпоинтов, чей задокументированный метод или путь был неверным (чёрные и белые списки IP/URL, SSL-сертификаты, блокировка IP в системном брандмауэре хостов, статистика и системные журналы) — ориентируйтесь на обновлённые описания на странице."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_ssl_order_apply_method_value
     version: v1.3.25
@@ -1944,6 +2527,14 @@ notes:
         Earlier documentation listed the method as http/dns, which is easy to copy by mistake;
         the Open Platform documentation now states the accepted values.
         Nothing changes in the console itself, which already submits http01/dns01.
+    i18n:
+      ru:
+        title: "Заказы SSL-сертификатов через API принимают в apply_method только http01 или dns01"
+        detail: "Эндпоинты создания (wafhost/sslorder/add) и продления (wafhost/sslorder/edit) теперь проверяют apply_method до сохранения заказа и принимают только http01 (проверка HTTP-файлом) или dns01 (проверка DNS); любое другое значение отклоняется вместо создания заказа. Раньше любое значение создавало заказ, который затем срывался при выпуске с ошибкой ACME «could not determine solvers», никак не указывающей на ошибочный параметр. В ранней документации метод был указан как http/dns, и его легко было скопировать по ошибке; в документации Open Platform теперь явно указаны допустимые значения. В самой консоли ничего не меняется — она и раньше отправляла http01/dns01."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_ipblock_layer_removed
     version: v1.3.25
@@ -1978,6 +2569,14 @@ notes:
         confirmation before saving. Enabled IP allowlists take precedence; URL allowlists and
         other allow rules also remain effective. Check the selected website scope.
         0.0.0.0/0 covers IPv4 only, and ::/0 covers IPv6 only.
+    i18n:
+      ru:
+        title: "Чёрный список IP действует только на уровне WAF; блокировка на уровне системы перенесена на страницу «Блокировка IP в системном брандмауэре»"
+        detail: "При добавлении записей в чёрный список IP выбор уровня блокировки больше не предлагается — они всегда действуют на уровне приложения WAF (для конкретного сайта). Для блокировки системным брандмауэром (DROP в ядре, действует на всех портах машины) используйте страницу «Защита сайтов - Блокировка IP в системном брандмауэре», чей список правил является полным представлением блокировок уровня системы. Ранее добавленные записи с уровнем «Оба» продолжают работать: запись уровня WAF управляется на этой странице, а запись уровня системы — на странице «Блокировка IP в системном брандмауэре», и друг от друга они независимы. Добавление или редактирование CIDR всей сети (например, 0.0.0.0/0 или ::/0) требует второго подтверждения перед сохранением. Включённые белые списки IP имеют приоритет; белые списки URL и другие правила разрешения также остаются действующими. Проверяйте выбранную область сайтов. 0.0.0.0/0 охватывает только IPv4, а ::/0 — только IPv6."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_firewall_ip_global_nocatchall
     version: v1.3.25
@@ -2008,6 +2607,14 @@ notes:
         address space (0.0.0.0/0, ::/0, full wildcards, full-space ranges): a system-firewall
         block applies to every port of the machine, and blocking the whole network would lock
         out the console along with everything else, leaving you unable to sign in.
+    i18n:
+      ru:
+        title: "Блокировки IP в системном брандмауэре больше не привязаны к сайту, а блокировки всей сети отклоняются"
+        detail: "Диалоги добавления, редактирования и пакетного добавления на странице «Блокировка IP в системном брандмауэре» больше не запрашивают сайт. Блокировка системным брандмауэром по природе действует на всю машину (на всех портах, включая консоль), поэтому она никак не относится к одному конкретному сайту. Столбец сайта и фильтр по сайту тоже удалены. Существующие записи, у которых указана метка сайта, не требуют действий — одно сохранение при редактировании нормализует их в «Глобально». Эта страница отклоняет записи блокировки, охватывающие всё адресное пространство IP (0.0.0.0/0, ::/0, полные маски, диапазоны всего пространства): блокировка системным брандмауэром применяется ко всем портам машины, и блокировка всей сети закрыла бы консоль вместе со всем остальным, не оставив вам возможности войти."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_iptag_index_check
     version: v1.3.25
@@ -2033,6 +2640,14 @@ notes:
         settle when it finishes; a restart resumes from where it stopped. Counts of the same IP and tag
         are added together, and the "normal" tags that are no longer recorded are not merged back.
         IP tag write failures are now logged at Warn level (once per 10 minutes for the same error).
+    i18n:
+      ru:
+        title: "Индексы таблицы меток IP теперь проверяются и восстанавливаются при запуске"
+        detail: "После завершения миграций базы данных при каждом запуске проверяется уникальный индекс таблицы меток IP (ip_tags) и перестраивается, если он отсутствует. Для небольших таблиц без дубликатов индекс создаётся сразу; для больших таблиц или таблиц с дублирующимися строками старые данные сохраняются под именем ip_tags__heal и затем в фоне порциями сливаются обратно. Счётчики меток на странице журнала рисков в это время меняются постепенно и стабилизируются по завершении слияния; перезапуск продолжает с места остановки. Счётчики одинаковой пары IP и метки суммируются, а метки «нормальный», которые больше не записываются, обратно не переносятся. Сбои записи меток IP теперь пишутся в журнал на уровне Warn (не чаще одного раза в 10 минут для одной и той же ошибки)."
+        effect_on: ""
+        effect_off: ""
+        revert: ""
+
 
   - id: v1_3_25_acme_challenge_file_guard
     version: v1.3.25
@@ -2063,6 +2678,14 @@ notes:
         with an error and a log entry. Normal use (Let's Encrypt, ZeroSSL and standard internal CAs)
         is unaffected.
       revert: No configuration change is required. To let another role manage CA servers or certificate orders, assign that account the system admin role.
+    i18n:
+      ru:
+        title: "Операции записи для серверов CA и заказов SSL ограничены системными администраторами; ужесточена проверка имени файла проверки ACME"
+        detail: "Добавление, редактирование и удаление в «Серверах CA», а также создание, продление и удаление в «Заказах SSL-сертификатов» теперь доступны только роли системного администратора; остальные роли по-прежнему могут просматривать списки и детали. Адрес сервера CA при добавлении или редактировании должен быть корректно разбираемым URL с https. В деталях и списке «Заказов SSL-сертификатов» закрытый ключ и материалы ключа заявки больше не выводятся ролям, отличным от системного администратора. Для файловой проверки ACME http-01 имя файла проверки теперь принимает только латинские буквы, цифры, подчёркивания и дефисы и после разрешения пути должно находиться внутри каталога проверки сайта; иначе запись или очистка завершается ошибкой с записью в журнал. Обычное использование (Let's Encrypt, ZeroSSL и стандартные внутренние CA) не затрагивается."
+        effect_on: ""
+        effect_off: ""
+        revert: "Изменений конфигурации не требуется. Чтобы разрешить другой роли управлять серверами CA или заказами сертификатов, назначьте этой учётной записи роль системного администратора."
+
 
   - id: v1_3_25_request_body_detect_coverage
     version: v1.3.25
@@ -2099,6 +2722,14 @@ notes:
         and file export is now truncated at the same 'max recorded request body size' limit before
         enqueue.
       revert: No switch is provided. If an occasional large-body request is blocked by mistake, whitelist its path for the site or tune the rule as usual.
+    i18n:
+      ru:
+        title: "Проверка тела запроса теперь охватывает chunked-передачу и большие тела"
+        detail: "Любой запрос с телом читается для встроенного обнаружения — например, SQL-инъекций, выполнения команд и правил чувствительных слов: в качестве входа детектора используется не более первого 1 МБ, а запись тела в журнал обрезается по существующему лимиту — эти два предела независимы. Непрочитанный остаток потока возвращается обратно без изменений, поэтому пересылка обратного прокси и разбор форм остаются побайтово идентичными. Следовательно, передачи chunked и запросы с большими телами теперь тоже проверяются встроенными правилами, и небольшая доля запросов, которые раньше проходили, может теперь совпасть с правилом — это и есть предполагаемое закрытие пробела в покрытии. Очень большие загрузки (например, крупных файлов) добавляют лишь чтение префикса 1 МБ; пересылаемое содержимое не меняется. Тело запроса, передаваемое в очередь журналов в памяти, Kafka и экспорт в файлы, теперь перед постановкой в очередь обрезается по тому же лимиту «максимальный размер записываемого тела запроса»."
+        effect_on: ""
+        effect_off: ""
+        revert: "Отдельного переключателя не предусмотрено. Если отдельный запрос с большим телом иногда блокируется по ошибке, добавьте его путь в белый список сайта или скорректируйте правило обычным способом."
+
 
   - id: v1_3_25_multipart_binary_body_sqli
     version: v1.3.25
@@ -2127,6 +2758,14 @@ notes:
         bodies follow body_detect_mode (observe, block or off). A new sqli_fp_exclude setting under Parameter Settings accepts
         a comma-separated, case-sensitive list of SQLi fingerprints (empty by default) to exempt specific fingerprints when needed.
       revert: No configuration change is required by default. Clear sqli_fp_exclude and save to restore all built-in fingerprints.
+    i18n:
+      ru:
+        title: "Проверка с учётом Content-Type для загрузок файлов и бинарных тел, плюс исключения ложных отпечатков SQLi"
+        detail: "Для запросов multipart/form-data проверки SQL-инъекций, XSS, выполнения команд и обхода каталогов теперь извлекают и проверяют нефайловые текстовые поля (включая вложенные строковые значения JSON): части загружаемых файлов с указанным filename обрабатываются модулем «Безопасность загрузок», вместо того чтобы скармливать сырые байты изображений или вложений текстовым сканерам. Тела запросов, объявленные и подтверждённые как бинарные форматы (например, image/jpeg или application/octet-stream, за исключением SVG), аналогично пропускают текстовое сопоставление всего тела. Строки запроса и стандартные поля форм по-прежнему блокируются напрямую, а неклассифицированные текстовые тела следуют параметру body_detect_mode (наблюдение, блокировка или выкл.). В разделе «Параметры» добавлена настройка sqli_fp_exclude — принимающая список отпечатков SQLi через запятую с учётом регистра (по умолчанию пустой), позволяющая при необходимости исключать конкретные отпечатки."
+        effect_on: ""
+        effect_off: ""
+        revert: "По умолчанию изменений конфигурации не требуется. Очистите sqli_fp_exclude и сохраните, чтобы вернуть все встроенные отпечатки."
+
 
   - id: v1_3_26_bot_pack_and_threat_exclude
     version: v1.3.26
@@ -2153,6 +2792,14 @@ notes:
       effect_on: Active by default after upgrade with zero manual CIDR maintenance; you can check for signed pack updates, append extra CIDRs, or define custom bots on the Bot Pack page.
       effect_off: Turning off the Threat IP exclusion link restores the previous exclusion scope (loopback, LAN, management, and manual entries only).
       revert: Toggle off the switch in Search Engine Bot Pack or Threat IP Exclusions, or set threat_exclude_verified_bots to 0 in System Settings.
+
+    i18n:
+      ru:
+        title: "Новый пакет поисковых роботов с автоматическим исключением Threat IP против ложных блокировок Bing/Google"
+        detail: "Добавлена страница «Защита сайтов - Пакет поисковых роботов», использующая тот же офлайн-встроенный пакет плюс схему онлайн-обновлений с подписью Ed25519, что и встроенные специальные правила (хранится в data/samwafbotpack с поддержкой lock.txt). Проверка роботов теперь сначала сверяется с официальными/заданными вручную CIDR в памяти (строгая проверка за 0 мс без задержек DNS) и при необходимости переходит к FCrDNS; добавлены недостающие варианты UA BingPreview/adidxbot/MicrosoftPreview и исправлено отравление кэша обычных IP на общих адресах исходящего трафика. Новый переключатель «Автоматически исключать официальные диапазоны IP проверенных поисковых роботов» (включён по умолчанию, переключается на странице пакета роботов или в «Исключениях Threat IP») автоматически удаляет включённые официальные CIDR роботов — включая вычитание подсетей из надсети — из лент угроз одновременно на уровнях WAF и системного брандмауэра, продолжая при этом блокировать вредоносные IP, подделывающие User-Agent роботов."
+        effect_on: "Активно по умолчанию сразу после обновления без ручного сопровождения списков CIDR; на странице «Пакет поисковых роботов» можно проверять подписанные обновления пакета, дописывать собственные CIDR или задавать пользовательских роботов."
+        effect_off: "Отключение связки с исключением Threat IP возвращает прежнюю область исключений (только loopback, LAN, адреса управления и введённые вручную записи)."
+        revert: "Выключите переключатель в разделе «Пакет поисковых роботов» или в «Исключениях Threat IP», либо установите threat_exclude_verified_bots в 0 в «Настройках системы»."
 
   - id: v1_3_26_url_list_normalized_path_match
     version: v1.3.26-beta.2
@@ -2187,3 +2834,8 @@ notes:
         at least as much as before.
         If an allow-list rule relies on the query string, include ? in the rule (for example "Equals /callback?token=xxx").
       revert: No switch is provided. If a request that used to be allowed is now inspected after upgrading, adjust the matching rule on the URL Allow List page as described above.
+    i18n:
+      ru:
+        title: "Белый и чёрный списки URL теперь сопоставляются по декодированному пути; строка запроса сравнивается только если правило содержит ?"
+        detail: "Белый и чёрный списки URL теперь сопоставляются с декодированным путём запроса; регистр по-прежнему не учитывается, значения «равно / префикс / суффикс / содержит» не изменились. Белый список URL: правило срабатывает, только если ему соответствуют и буквальная форма пути, и её нормализованная форма (с раскрытием сегментов . и .., повторных слешей, обратных слешей и параметров сегментов ;xxx). Если правило не содержит ?, сравнивается только путь, содержимое строки запроса больше не участвует в проверке белого списка; если правило содержит ?, сравнивается «путь?запрос». Правила белого списка, записанные в экранированном виде (например, /files/%E4%B8%AD/), продолжают работать. Чёрный список URL помимо исходного адреса запроса теперь также сравнивает декодированный адрес запроса и нормализованный путь; правило «равно» также срабатывает на тот же путь с завершающим /, поэтому область действия существующих правил чёрного списка не уменьшается. Если ваши правила белого списка зависят от строки запроса, укажите ? в правиле (например, «равно /callback?token=xxx»)."
+        revert: "Переключателя конфигурации нет. Если после обновления ранее разрешённые запросы стали проверяться, настройте соответствующее правило на странице белого списка URL согласно описанию выше."

@@ -104,7 +104,8 @@ func normalizeNoticeLangBase(lang string) string {
 	return s
 }
 
-// Text 按语言取文案：targetLang -> en -> zh（兼容旧版顶层 zh/en 与新版 i18n Map）
+// Text 按语言取文案：zh 返回内置中文；en 及 ru 等其他语言按 targetLang -> en 回退，绝不回落中文。
+// 兼容旧版顶层 zh/en 与新版 i18n Map。
 func (n Note) Text(lang string) Text {
 	base := normalizeNoticeLangBase(lang)
 	if base == "zh" {
@@ -122,18 +123,21 @@ func (n Note) Text(lang string) Text {
 			}
 		}
 	}
+	if base == "en" {
+		return en
+	}
 	var target Text
-	if base != "en" && len(n.I18n) > 0 {
+	if len(n.I18n) > 0 {
 		if v, ok := n.I18n[base]; ok {
 			target = v
 		}
 	}
 	return Text{
-		Title:     pickTextField(target.Title, en.Title, n.ZH.Title),
-		Detail:    pickTextField(target.Detail, en.Detail, n.ZH.Detail),
-		EffectOn:  pickTextField(target.EffectOn, en.EffectOn, n.ZH.EffectOn),
-		EffectOff: pickTextField(target.EffectOff, en.EffectOff, n.ZH.EffectOff),
-		Revert:    pickTextField(target.Revert, en.Revert, n.ZH.Revert),
+		Title:     pickTextField(target.Title, en.Title),
+		Detail:    pickTextField(target.Detail, en.Detail),
+		EffectOn:  pickTextField(target.EffectOn, en.EffectOn),
+		EffectOff: pickTextField(target.EffectOff, en.EffectOff),
+		Revert:    pickTextField(target.Revert, en.Revert),
 	}
 }
 

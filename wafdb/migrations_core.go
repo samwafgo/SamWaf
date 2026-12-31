@@ -2630,6 +2630,22 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 			},
 			Rollback: func(*gorm.DB) error { return nil },
 		},
+		// rules 表新增 exempt_safe_bot 列（规则级自动放行已验证安全蜘蛛，存量默认 0）
+		{
+			ID: "202612300004_add_rules_exempt_safe_bot",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&model.Rules{}) && !tx.Migrator().HasColumn(&model.Rules{}, "exempt_safe_bot") {
+					return tx.Migrator().AddColumn(&model.Rules{}, "ExemptSafeBot")
+				}
+				return nil
+			},
+			Rollback: func(tx *gorm.DB) error {
+				if tx.Migrator().HasTable(&model.Rules{}) && tx.Migrator().HasColumn(&model.Rules{}, "exempt_safe_bot") {
+					return tx.Migrator().DropColumn(&model.Rules{}, "ExemptSafeBot")
+				}
+				return nil
+			},
+		},
 	})
 
 	// 执行迁移

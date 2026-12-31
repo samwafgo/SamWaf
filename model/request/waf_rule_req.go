@@ -3,11 +3,12 @@ package request
 import "SamWaf/model/common/request"
 
 type WafRuleAddReq struct {
-	RuleCode     string `json:"rule_code"` //规则编号v4
-	RuleJson     string `json:"rule_json"`
-	IsManualRule int    `json:"is_manual_rule"` // 0 是界面  1是纯代码
-	RuleContent  string `json:"rule_content"`   //规则内容
-	RuleStatus   int    `json:"rule_status"`    //规则状态 1 是开启 0 是关闭
+	RuleCode      string `json:"rule_code"` //规则编号v4
+	RuleJson      string `json:"rule_json"`
+	IsManualRule  int    `json:"is_manual_rule"`  // 0 是界面  1是纯代码
+	RuleContent   string `json:"rule_content"`    //规则内容
+	RuleStatus    int    `json:"rule_status"`     //规则状态 1 是开启 0 是关闭
+	ExemptSafeBot int    `json:"exempt_safe_bot"` //是否自动放行已验证的安全蜘蛛 1：开启 0：关闭
 }
 type WafRuleDelReq struct {
 	CODE string `json:"code" form:"code" binding:"required"`
@@ -16,11 +17,12 @@ type WafRuleDetailReq struct {
 	CODE string `json:"code" form:"code" binding:"required"`
 }
 type WafRuleEditReq struct {
-	CODE         string `json:"code"`
-	RuleJson     string `json:"rule_json"`
-	IsManualRule int    `json:"is_manual_rule"`
-	RuleContent  string `json:"rule_content"` //规则内容
-	RuleStatus   int    `json:"rule_status"`  //规则状态 1 是开启 0 是关闭
+	CODE          string `json:"code"`
+	RuleJson      string `json:"rule_json"`
+	IsManualRule  int    `json:"is_manual_rule"`
+	RuleContent   string `json:"rule_content"`    //规则内容
+	RuleStatus    int    `json:"rule_status"`     //规则状态 1 是开启 0 是关闭
+	ExemptSafeBot int    `json:"exempt_safe_bot"` //是否自动放行已验证的安全蜘蛛 1：开启 0：关闭
 }
 type WafRuleSearchReq struct {
 	HostCode string `json:"host_code" form:"host_code"` //主机码
@@ -78,4 +80,20 @@ type WafQuickAllowFieldReq struct {
 	Salience           int      `json:"salience"`             // 可选：优先级，默认 10
 	DryRun             bool     `json:"dry_run"`              // true 仅返回预览与合并判定，不写库不重载
 	EnableRulePriority bool     `json:"enable_rule_priority"` // 当 rule_chain_mode=0 时，是否同时切换为 1（规则优先）
+}
+
+// WafRuleExemptSafeBotReq 单条或批量设置规则的「自动放行已验证安全蜘蛛」开关
+type WafRuleExemptSafeBotReq struct {
+	Codes         []string `json:"codes" binding:"required"` // 规则编码列表
+	ExemptSafeBot int      `json:"exempt_safe_bot"`          // 1 开启 / 0 关闭
+}
+
+// WafRuleExemptSafeBotGeoAllReq 一键为存量地区拦截规则开启「自动放行已验证安全蜘蛛」
+type WafRuleExemptSafeBotGeoAllReq struct {
+	HostCode string `json:"host_code"` // 可选：仅作用于指定站点；留空表示当前租户全部站点
+}
+
+// WafRuleUnprotectedGeoCountReq 查询未开启安全蜘蛛保护的存量地区拦截规则数量
+type WafRuleUnprotectedGeoCountReq struct {
+	HostCode string `json:"host_code" form:"host_code"` // 可选：按站点筛选
 }

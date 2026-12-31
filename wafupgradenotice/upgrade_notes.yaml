@@ -12,6 +12,30 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_rule_safe_bot_exempt_and_chain_fix
+    version: v1.3.26-beta.3
+    kind: notice
+    level: normal
+    page: /waf-host/wafrule
+    doc: https://doc.samwaf.com/guide/Rule.html
+    apply:
+      type: navigate
+    zh:
+      title: 爬虫身份识别前置解耦，防御规则新增「自动放行已验证安全蜘蛛」与存量一键开启
+      detail: >-
+        针对用户配置海外/地区封禁规则时担心误杀 Googlebot、Bingbot 等搜索引擎收录，以及开启「规则优先（rule_chain_mode=1）」后自定义规则里 IsSafeBot() 尚未识别的问题，本次更新做了三项改进：
+        1. 引擎将只读爬虫身份识别（0ms 官方 CIDR 优先 + FCrDNS 缓存兜底）前置到自定义规则之前，与伪爬虫拦截处置彻底解耦；无论处于默认编排还是规则优先编排、也无论是否启用伪爬虫拦截，IsSafeBot() 与安全蜘蛛保护均准确生效；
+        2. 防御规则新增规则级「安全蜘蛛保护（自动放行已验证的安全蜘蛛）」开关（仅豁免强验证的真蜘蛛且不跳过后续 SQLi/XSS 检测，伪造 UA 仍照常拦截），新建地区类拦截规则默认开启，存量规则默认保持关闭不擅自放宽；
+        3. 规则列表新增独立「安全蜘蛛保护」开关列、存量地区拦截未保护预警横幅（支持一键全部开启或勾选批量开启）及「搜索引擎爬虫库」快捷跳转入口。
+      revert: 存量规则默认保持原行为不变；若某条拦截规则希望一并拦截搜索引擎爬虫，直接在规则列表或编辑页关闭该条规则的「安全蜘蛛保护」开关即可。
+    en:
+      title: Pre-rule verified bot identification and one-click Safe Bot Protection for defense rules
+      detail: >-
+        To prevent geo-blocking rules from accidentally blocking legitimate search crawlers (such as Googlebot/Bingbot) and to fix IsSafeBot() being empty under Rule-First mode (rule_chain_mode=1):
+        1. Read-only bot identification (0ms official CIDR first + cached FCrDNS fallback) now runs before custom rules, decoupled from fake-bot blocking so IsSafeBot() and Safe Bot Protection work consistently across both chain modes;
+        2. Defense rules add a per-rule "Safe Bot Protection" toggle (only strong-verified bots bypass the blocking rule while spoofed UAs remain blocked and deeper SQLi/XSS checks stay active); new geo-blocking rules enable it by default while existing rules keep their current behavior;
+        3. The rules table adds a dedicated Safe Bot Protection switch column, a banner to one-click protect existing unprotected geo-blocking rules, batch enable support, and quick links to the Search Engine Bot Library.
+      revert: Existing rules keep their previous behavior by default; to block crawlers on a specific rule, simply toggle off Safe Bot Protection for that rule.
   - id: v1_3_26_health_probe_no_redirect
     version: v1.3.26-beta.3
     kind: notice

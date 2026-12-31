@@ -42,6 +42,8 @@ func runCoreCases(t *testing.T, db *gorm.DB) {
 	runUpgradeNoticeCases(t, db)
 	// ————— 安全报告任务表与唯一键 —————
 	runReportCases(t, db)
+	// ————— 规则级安全蜘蛛保护（exempt_safe_bot）三库回归 —————
+	runRuleExemptSafeBotCases(t, db)
 }
 
 // ========================= 修改类（保留原有覆盖）=========================

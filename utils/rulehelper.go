@@ -26,9 +26,10 @@ type RuleHelper struct {
 	ruleActions map[string]RuleActionInfo
 	// grule 的 KnowledgeBase 含可变 WorkingMemory，并发复用会产生求值串值与竞态；
 	// kbPool 为在途请求按需提供独立克隆实例，cloneMu 仅在池未命中时保护蓝图克隆。
-	kbPool    *sync.Pool
-	cloneMu   sync.Mutex
-	ruleCount int
+	kbPool      *sync.Pool
+	cloneMu     sync.Mutex
+	ruleCount   int
+	usesBotInfo bool // 当前已加载的启用规则中，是否有规则开启安全蜘蛛豁免或引用了爬虫条件
 }
 
 func (rulehelper *RuleHelper) InitRuleEngine() {
@@ -39,6 +40,12 @@ func (rulehelper *RuleHelper) InitRuleEngine() {
 	rulehelper.KnowledgeBase = nil
 	rulehelper.kbPool = nil
 	rulehelper.ruleCount = 0
+	rulehelper.usesBotInfo = false
+}
+
+// UsesBotInfo 返回当前规则集是否依赖爬虫身份识别信息（O(1) 只读）
+func (rulehelper *RuleHelper) UsesBotInfo() bool {
+	return rulehelper != nil && rulehelper.usesBotInfo
 }
 
 // resetKnowledgePool 重建并发复用的 KnowledgeBase 池，并同步有效规则计数。
@@ -102,11 +109,17 @@ func (rulehelper *RuleHelper) GetRuleAction(ruleName string) RuleActionInfo {
 }
 
 // mergeRuleActions 把规则文本里解析出的动作并入动作表
-func (rulehelper *RuleHelper) mergeRuleActions(ruleContent string) {
+func (rulehelper *RuleHelper) mergeRuleActions(ruleContent string, exemptSafeBot bool) {
 	if rulehelper.ruleActions == nil {
 		rulehelper.ruleActions = make(map[string]RuleActionInfo)
 	}
+	if exemptSafeBot || UsesBotCondition(ruleContent) {
+		rulehelper.usesBotInfo = true
+	}
 	for name, info := range ExtractRuleActions(ruleContent) {
+		if exemptSafeBot && info.IsBlockAction() {
+			info.ExemptSafeBot = true
+		}
 		rulehelper.ruleActions[name] = info
 	}
 }
@@ -115,12 +128,13 @@ func (rulehelper *RuleHelper) LoadRuleString(ruleContent string) error {
 	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
 	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
+	rulehelper.usesBotInfo = false
 	byteArr := pkg.NewBytesResource([]byte(ruleContent))
 	err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr)
 	if err != nil {
 		zlog.Error("LoadRule", err)
 	}
-	rulehelper.mergeRuleActions(ruleContent)
+	rulehelper.mergeRuleActions(ruleContent, false)
 	kb, err := rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
 	rulehelper.resetKnowledgePool(kb)
 	return err
@@ -129,12 +143,13 @@ func (rulehelper *RuleHelper) LoadRule(ruleconfig model.Rules) error {
 	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
 	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
+	rulehelper.usesBotInfo = false
 	byteArr := pkg.NewBytesResource([]byte(ruleconfig.RuleContent))
 	err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr)
 	if err != nil {
 		zlog.Error("LoadRule", err)
 	}
-	rulehelper.mergeRuleActions(ruleconfig.RuleContent)
+	rulehelper.mergeRuleActions(ruleconfig.RuleContent, ruleconfig.ExemptSafeBot == 1)
 	kb, err := rulehelper.knowledgeLibrary.NewKnowledgeBaseInstance("Region", "0.0.1")
 	rulehelper.resetKnowledgePool(kb)
 	return err
@@ -152,6 +167,7 @@ func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error
 	rulehelper.knowledgeLibrary = ast.NewKnowledgeLibrary()
 	rulehelper.ruleBuilder = builder.NewRuleBuilder(rulehelper.knowledgeLibrary)
 	rulehelper.ruleActions = make(map[string]RuleActionInfo)
+	rulehelper.usesBotInfo = false
 
 	//先建一个空的资源，保证即使一条规则都没有(或全部编译失败)，KnowledgeBase 依然存在
 	if err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", pkg.NewBytesResource([]byte(""))); err != nil {
@@ -170,7 +186,7 @@ func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error
 			zlog.Error("LoadRules 规则编译失败，已跳过该条规则", "ruleCode", v.RuleCode, "ruleName", v.RuleName, "err", err.Error())
 			continue
 		}
-		rulehelper.mergeRuleActions(v.RuleContent)
+		rulehelper.mergeRuleActions(v.RuleContent, v.ExemptSafeBot == 1)
 		rulestr = rulestr + v.RuleContent + " \n"
 	}
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/hyperjumptech/grule-rule-engine/ast"
@@ -155,6 +156,19 @@ func (rulehelper *RuleHelper) LoadRule(ruleconfig model.Rules) error {
 	return err
 }
 
+// validateSingleRuleCompile 在独立沙箱中预编译并克隆单条规则，
+// 防止语法错误或异常表达式在报错前残留进主 KnowledgeLibrary 的 WorkingMemory，
+// 进而导致整站 NewKnowledgeBaseInstance 克隆失败（全部规则归零）。
+func validateSingleRuleCompile(ruleContent string) error {
+	lib := ast.NewKnowledgeLibrary()
+	rb := builder.NewRuleBuilder(lib)
+	if err := rb.BuildRuleFromResource("Sandbox", "0.0.1", pkg.NewBytesResource([]byte(ruleContent))); err != nil {
+		return err
+	}
+	_, err := lib.NewKnowledgeBaseInstance("Sandbox", "0.0.1")
+	return err
+}
+
 func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error) {
 
 	defer func() {
@@ -175,16 +189,43 @@ func (rulehelper *RuleHelper) LoadRules(ruleconfig []model.Rules) (string, error
 	}
 
 	rulestr := ""
-	//逐条编译：单条规则语法有问题只跳过这一条，不能把整个网站的规则都带崩（否则等于防护被清零）
+	seenRuleNames := make(map[string]string, len(ruleconfig))
+	//逐条编译：单条规则重名或语法有问题只跳过这一条，绝不能污染主 WorkingMemory 把整个网站的规则带崩
 	for _, v := range ruleconfig {
 		if v.RuleStatus != 1 {
 			continue
 		}
-		byteArr := pkg.NewBytesResource([]byte(v.RuleContent))
-		if err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr); err != nil {
+		names := ExtractRuleNamesFromText(v.RuleContent)
+		dupName := ""
+		for _, name := range names {
+			norm := strings.ToLower(strings.TrimSpace(name))
+			if norm == "" {
+				continue
+			}
+			if _, exists := seenRuleNames[norm]; exists {
+				dupName = name
+				break
+			}
+		}
+		if dupName != "" {
+			zlog.Error("LoadRules 规则标识重复，已跳过该条规则", "ruleCode", v.RuleCode, "ruleName", v.RuleName, "dupRuleId", dupName)
+			continue
+		}
+		if err := validateSingleRuleCompile(v.RuleContent); err != nil {
 			//不打印规则内容，规则里可能带着攻击载荷或敏感值
 			zlog.Error("LoadRules 规则编译失败，已跳过该条规则", "ruleCode", v.RuleCode, "ruleName", v.RuleName, "err", err.Error())
 			continue
+		}
+		byteArr := pkg.NewBytesResource([]byte(v.RuleContent))
+		if err := rulehelper.ruleBuilder.BuildRuleFromResource("Region", "0.0.1", byteArr); err != nil {
+			zlog.Error("LoadRules 规则编译失败，已跳过该条规则", "ruleCode", v.RuleCode, "ruleName", v.RuleName, "err", err.Error())
+			continue
+		}
+		for _, name := range names {
+			norm := strings.ToLower(strings.TrimSpace(name))
+			if norm != "" {
+				seenRuleNames[norm] = v.RuleCode
+			}
 		}
 		rulehelper.mergeRuleActions(v.RuleContent, v.ExemptSafeBot == 1)
 		rulestr = rulestr + v.RuleContent + " \n"

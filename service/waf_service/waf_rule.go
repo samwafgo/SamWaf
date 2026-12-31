@@ -10,6 +10,7 @@ import (
 	"SamWaf/model/request"
 	"SamWaf/utils"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -119,6 +120,24 @@ func (receiver *WafRuleService) GetDetailByCodeApi(ruleCode string) model.Rules 
 	var webRule model.Rules
 	global.GWAF_LOCAL_DB.Where("rule_code=?  and rule_status<> 999 ", ruleCode).Find(&webRule)
 	return webRule
+}
+
+// CheckRuleCodeExistsNormalizedApi 按去横杠、忽略大小写归一化检查规则编码是否已存在，
+// 防止手工代码编排复制旧规则（无横杠 R<uuid>）时绕过带横杠 UUID 的查重导致同站点 GRL 标识撞名。
+func (receiver *WafRuleService) CheckRuleCodeExistsNormalizedApi(ruleCode string) bool {
+	norm := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(ruleCode), "-", ""))
+	if norm == "" {
+		return false
+	}
+	var count int64
+	err := global.GWAF_LOCAL_DB.Model(&model.Rules{}).
+		Where("LOWER(REPLACE(rule_code, '-', '')) = ? AND rule_status <> 999", norm).
+		Count(&count).Error
+	if err != nil {
+		zlog.Error("检查规则编码是否存在错误", err)
+		return false
+	}
+	return count > 0
 }
 func (receiver *WafRuleService) GetListApi(wafRuleSearchReq request.WafRuleSearchReq) ([]model.Rules, int64, error) {
 	var total int64 = 0

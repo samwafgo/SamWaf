@@ -54,6 +54,57 @@ func TestUnmatchedHostServeHTTP(t *testing.T) {
 	}
 }
 
+func TestUnmatchedHostBodyReadLimit(t *testing.T) {
+	oldQueue, oldLimit := global.GQEQUE_LOG_DB, global.GCONFIG_RECORD_MAX_BODY_LENGTH
+	t.Cleanup(func() {
+		global.GQEQUE_LOG_DB, global.GCONFIG_RECORD_MAX_BODY_LENGTH = oldQueue, oldLimit
+	})
+	waf := &WafEngine{}
+	waf.InitRouting()
+	for _, tc := range []struct {
+		name   string
+		body   string
+		length int64
+		limit  int64
+		want   string
+	}{
+		{"unknown-long", "abcdef", -1, 4, "abcd"},
+		{"unknown-short", "abc", -1, 4, "abc"},
+		{"known-short", "abc", 3, 4, "abc"},
+		{"known-at-limit", "abcd", 4, 4, ""},
+		{"known-long", "abcdef", 6, 4, ""},
+		{"empty", "", 0, 4, ""},
+		{"disabled", "abcdef", -1, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			global.GQEQUE_LOG_DB = queue.NewQueue()
+			global.GCONFIG_RECORD_MAX_BODY_LENGTH = tc.limit
+			body := strings.NewReader(tc.body)
+			r := httptest.NewRequest("POST", "http://unconfigured.example/", body)
+			r.ContentLength = tc.length
+			if tc.length < 0 {
+				r.TransferEncoding = []string{"chunked"}
+			}
+			w := httptest.NewRecorder()
+			waf.ServeHTTP(w, r)
+			if w.Code != 403 {
+				t.Fatalf("unexpected status %d", w.Code)
+			}
+			if n := len(tc.body) - body.Len(); n != len(tc.want) {
+				t.Fatalf("read %d bytes, want %d", n, len(tc.want))
+			}
+			entry, ok := global.GQEQUE_LOG_DB.Dequeue()
+			if !ok {
+				t.Fatal("request log missing")
+			}
+			log := entry.(*innerbean.WebLog)
+			if log.BODY != tc.want || log.CONTENT_LENGTH != max(tc.length, 0) {
+				t.Fatalf("unexpected log body %q, length %d", log.BODY, log.CONTENT_LENGTH)
+			}
+		})
+	}
+}
+
 func TestUnmatchedHostPageTypeIsolation(t *testing.T) {
 	r := httptest.NewRequest("GET", "http://example.test/", nil)
 	w := httptest.NewRecorder()

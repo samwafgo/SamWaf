@@ -115,7 +115,7 @@ var (
 	GWAF_DLP_CONFIG              string                                    // 脱敏引擎配置数据
 	GWAF_AI_DETECTOR             *wafai.Detector                           // AI智能检测器（持有当前模型，失败安全）
 
-	GWAF_OWASP         *wafowasp.WafOWASP     //owasp引擎（兼容保留：由 GWAF_OWASP_MANAGER.Current() 更新；请勿直接赋值新实例，否则热重载会失效）
+	GWAF_OWASP         *wafowasp.WafOWASP     // 兼容直接注入的 OWASP 实例，正常启动时留空
 	GWAF_OWASP_MANAGER *wafowasp.OwaspManager //owasp 管理器（支持热重载）
 	/**链聚合**/
 	GWAF_CHAN_HOST                                  = make(chan model.Hosts, 10)         //主机链

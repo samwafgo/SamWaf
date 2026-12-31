@@ -70,14 +70,16 @@ func TestLargeMultipartUploadProxy(t *testing.T) {
 	raw := body.Bytes()
 
 	for _, mode := range []struct {
-		name       string
-		engine     coraza.WAF
-		wantStatus int
-		wantPhase2 int32
+		name             string
+		engine           coraza.WAF
+		bodyInspectLimit int
+		wantStatus       int
+		wantPhase2       int32
 	}{
 		{name: "upload_pass", wantStatus: http.StatusNoContent},
-		{name: "owasp_and_upload_pass", engine: tunedEngine, wantStatus: http.StatusNoContent, wantPhase2: 1},
-		{name: "owasp_default_limit", engine: defaultEngine, wantStatus: http.StatusForbidden},
+		{name: "owasp_default_1mb_inspect", engine: defaultEngine, bodyInspectLimit: 0, wantStatus: http.StatusNoContent, wantPhase2: 1},
+		{name: "owasp_and_upload_pass", engine: tunedEngine, bodyInspectLimit: wafowasp.BodyInspectUnlimited, wantStatus: http.StatusNoContent, wantPhase2: 1},
+		{name: "owasp_default_limit", engine: defaultEngine, bodyInspectLimit: wafowasp.BodyInspectUnlimited, wantStatus: http.StatusForbidden},
 	} {
 		for _, chunked := range []bool{false, true} {
 			framing := "fixed_length"
@@ -85,6 +87,7 @@ func TestLargeMultipartUploadProxy(t *testing.T) {
 				framing = "chunked"
 			}
 			t.Run(mode.name+"/"+framing, func(t *testing.T) {
+				wafowasp.SetBodyInspectLimit(mode.bodyInspectLimit)
 				var originHits atomic.Int32
 				origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					originHits.Add(1)
@@ -203,15 +206,18 @@ func TestOwaspUploadBodyLimitHotReload(t *testing.T) {
 	tuning.RuleEngine = "On"
 
 	for _, tc := range []struct {
-		name       string
-		limit      int
-		wantStatus int
+		name         string
+		inspectLimit int
+		limit        int
+		wantStatus   int
 	}{
-		{"raise_limit", 32 << 20, http.StatusNoContent},
-		{"lower_limit", 8 << 20, http.StatusForbidden},
-		{"raise_limit_again", 32 << 20, http.StatusNoContent},
+		{"default_1mb_pass_over_8mb_limit", 0, 8 << 20, http.StatusNoContent},
+		{"raise_limit", wafowasp.BodyInspectUnlimited, 32 << 20, http.StatusNoContent},
+		{"lower_limit", wafowasp.BodyInspectUnlimited, 8 << 20, http.StatusForbidden},
+		{"raise_limit_again", wafowasp.BodyInspectUnlimited, 32 << 20, http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			tuning.BodyInspectLimit = tc.inspectLimit
 			tuning.RequestBodyLimit = tc.limit
 			if err := manager.ApplyTuning(tuning); err != nil {
 				t.Fatal(err)

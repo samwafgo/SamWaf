@@ -4,6 +4,7 @@ import (
 	"SamWaf/common/httpbody"
 	"SamWaf/common/zlog"
 	"SamWaf/innerbean"
+	"bytes"
 	"fmt"
 	"io"
 	"mime"
@@ -171,33 +172,55 @@ func (w *WafOWASP) ProcessRequest(r *http.Request, weblog *innerbean.WebLog, ret
 	}
 
 	// 5. 处理请求体
-	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mediaType == "multipart/form-data" && r.Header.Get("Content-Encoding") == "" &&
-		tx.IsRequestBodyAccessible() && r.Body != nil && r.Body != http.NoBody {
-		it, err := readMultipartBody(tx, r, retainBody)
+	mediaType, mediaParams, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	isMultipart := mediaType == "multipart/form-data" && r.Header.Get("Content-Encoding") == ""
+	bodyTruncated := false
+	if isMultipart && tx.IsRequestBodyAccessible() && r.Body != nil && r.Body != http.NoBody {
+		it, truncated, err := readMultipartBody(tx, r, mediaParams["boundary"], retainBody)
 		if err != nil {
 			return false, nil, fmt.Errorf("request body processing error: %w", err)
 		}
 		retained = true
+		bodyTruncated = truncated
 		if it != nil {
 			return w.handleInterruption(tx, it)
 		}
 	} else if tx.IsRequestBodyAccessible() {
-		if err := w.processRequestBody(tx, r, weblog); err != nil {
+		truncated, err := w.processRequestBody(tx, r, weblog)
+		if err != nil {
 			return false, nil, fmt.Errorf("request body processing error: %w", err)
 		}
+		bodyTruncated = truncated
 	}
 
 	// 6. 检查请求体阶段的中断
 	if it, err := tx.ProcessRequestBody(); err != nil {
 		return false, nil, fmt.Errorf("request body processing error: %v", err)
 	} else if it != nil {
+		if bodyTruncated && isTruncationParseRule(it.RuleID, isMultipart) {
+			zlog.Debug("OWASP truncation parse rule ignored", map[string]interface{}{
+				"rule_id":   it.RuleID,
+				"multipart": isMultipart,
+				"method":    r.Method,
+				"uri":       r.URL.RequestURI(),
+			})
+			return false, nil, nil
+		}
 		return w.handleInterruption(tx, it)
 	}
 
 	// 7. 检查最终的中断状态
 	if tx.IsInterrupted() {
 		if it := tx.Interruption(); it != nil {
+			if bodyTruncated && isTruncationParseRule(it.RuleID, isMultipart) {
+				zlog.Debug("OWASP truncation parse rule ignored", map[string]interface{}{
+					"rule_id":   it.RuleID,
+					"multipart": isMultipart,
+					"method":    r.Method,
+					"uri":       r.URL.RequestURI(),
+				})
+				return false, nil, nil
+			}
 			return w.handleInterruption(tx, it)
 		}
 		return true, nil, nil
@@ -398,26 +421,73 @@ func (w *WafOWASP) processRequestHeaders(tx types.Transaction, r *http.Request) 
 	}
 }
 
+// isTruncationParseRule 判断命中的规则是否属于主动截断请求体导致的结构解析失败规则。
+// 200002 = REQBODY_ERROR；200003 = MULTIPART_STRICT_ERROR（仅限 multipart 截断边界场景）。
+func isTruncationParseRule(ruleID int, isMultipart bool) bool {
+	if ruleID == 200002 {
+		return true
+	}
+	return isMultipart && ruleID == 200003
+}
+
 // readMultipartBody 使用 Coraza 的缓冲保留已读数据，供检测和回源共同使用。
-func readMultipartBody(tx types.Transaction, r *http.Request, retainBody func(func())) (*types.Interruption, error) {
+// 当配置了检测字节上限且请求体实际超出该上限时，仅向 Coraza 事务末尾补齐合成结束边界，
+// 保证前 limit 字节的表单与文件名正常走完 Phase 2 规则，同时回源流严格只输出原始字节。
+func readMultipartBody(tx types.Transaction, r *http.Request, boundary string, retainBody func(func())) (*types.Interruption, bool, error) {
 	var source io.Reader = r.Body
-	if limit := EffectiveBodyInspectLimit(); limit > 0 {
+	limit := EffectiveBodyInspectLimit()
+	if limit > 0 {
 		source = io.LimitReader(source, limit)
 	}
-	it, _, err := tx.ReadRequestBodyFrom(source)
+	it, written, err := tx.ReadRequestBodyFrom(source)
 	if err != nil {
 		httpbody.Replay(r, nil, err)
-		return nil, err
+		return nil, false, err
 	}
+
+	var (
+		truncated bool
+		probe     [1]byte
+		probeN    int
+		probeErr  error
+	)
+	if limit > 0 && it == nil && int64(written) == limit {
+		// 探测 1 字节确认流是否还有未读内容（兼容 chunked 无 Content-Length 场景）
+		probeN, probeErr = r.Body.Read(probe[:])
+		if probeN > 0 {
+			truncated = true
+		}
+		if probeErr == io.EOF {
+			probeErr = nil
+		}
+	}
+
+	// 先向 Coraza 事务写入合成结束边界，再取 RequestBodyReader 并用 LimitReader 截回原始长度，
+	// 避免先建 reader 后写缓冲的并发/扩容风险，且彻底隔离合成字节不进入回源流。
+	if truncated && boundary != "" {
+		closing := []byte("\r\n--" + boundary + "--\r\n")
+		if synthIt, _, synthErr := tx.WriteRequestBody(closing); synthErr != nil {
+			zlog.Debug("readMultipartBody synthetic closing boundary skipped", map[string]interface{}{
+				"error": synthErr.Error(),
+			})
+		} else if synthIt != nil && synthIt.RuleID != 0 {
+			it = synthIt
+		}
+	}
+
 	prefix, err := tx.RequestBodyReader()
 	if err != nil {
 		httpbody.Replay(r, nil, err)
-		return nil, err
+		return nil, truncated, err
 	}
-	replay := &multipartReplay{prefix: prefix}
-	httpbody.Replay(r, replay, nil)
+	var replayPrefix io.Reader = io.LimitReader(prefix, int64(written))
+	if probeN > 0 {
+		replayPrefix = io.MultiReader(replayPrefix, bytes.NewReader(probe[:probeN]))
+	}
+	replay := &multipartReplay{prefix: replayPrefix}
+	httpbody.Replay(r, replay, probeErr)
 	retainBody(func() { replay.release(tx) })
-	return it, nil
+	return it, truncated, nil
 }
 
 // multipartReplay 同步回源读取和请求结束时的缓冲释放。
@@ -442,42 +512,59 @@ func (r *multipartReplay) release(tx types.Transaction) {
 	tx.Close()
 }
 
-// processRequestBody 将检测预算内的数据交给 Coraza，保留完整的下游请求流。
-func (w *WafOWASP) processRequestBody(tx types.Transaction, r *http.Request, weblog *innerbean.WebLog) error {
+// processRequestBody 将检测预算内的数据交给 Coraza，保留完整的下游请求流，并返回是否发生了主动截断。
+func (w *WafOWASP) processRequestBody(tx types.Transaction, r *http.Request, weblog *innerbean.WebLog) (bool, error) {
 	// 优先使用上游已经读取好的 body，避免二次读 r.Body
 	if weblog != nil && weblog.BODY != "" {
 		limit := EffectiveBodyInspectLimit()
 		bodyLen := int64(len(weblog.BODY))
+		truncated := false
 		// strings.NewReader 与底层字符串共享只读数据，零拷贝
 		var reader io.Reader = strings.NewReader(weblog.BODY)
 		if limit > 0 && bodyLen > limit {
 			reader = io.LimitReader(reader, limit)
+			truncated = true
 			zlog.Warn("processRequestBody: body truncated for Coraza inspection", map[string]interface{}{
 				"original_bytes": bodyLen,
 				"inspect_limit":  limit,
 			})
+		} else if limit > 0 && r.ContentLength > bodyLen {
+			truncated = true
 		}
 		if _, _, err := tx.ReadRequestBodyFrom(reader); err != nil {
-			return fmt.Errorf("failed to feed weblog body to coraza: %v", err)
+			return false, fmt.Errorf("failed to feed weblog body to coraza: %v", err)
 		}
-		return nil
+		return truncated, nil
 	}
 
 	limit := EffectiveBodyInspectLimit()
+	inspectConfigured := limit > 0
 	if limit == 0 || limit > maxRequestBodyBytes {
 		limit = maxRequestBodyBytes
 	}
-	prefix, err := httpbody.ReadPrefix(r, limit)
-	if err != nil {
-		return fmt.Errorf("failed to read request body: %w", err)
+	readLimit := limit
+	if inspectConfigured && readLimit < maxRequestBodyBytes {
+		readLimit = limit + 1
 	}
-	if len(prefix) > 0 {
-		if _, _, err := tx.WriteRequestBody(prefix); err != nil {
-			return fmt.Errorf("failed to write request body: %w", err)
+	prefix, err := httpbody.ReadPrefix(r, readLimit)
+	if err != nil {
+		return false, fmt.Errorf("failed to read request body: %w", err)
+	}
+	truncated := false
+	feed := prefix
+	if inspectConfigured && int64(len(prefix)) > limit {
+		truncated = true
+		feed = prefix[:limit]
+	} else if inspectConfigured && int64(len(prefix)) == limit && r.ContentLength > limit {
+		truncated = true
+	}
+	if len(feed) > 0 {
+		if _, _, err := tx.WriteRequestBody(feed); err != nil {
+			return false, fmt.Errorf("failed to write request body: %w", err)
 		}
 	}
 
-	return nil
+	return truncated, nil
 }
 
 // handleInterruption 处理中断情况

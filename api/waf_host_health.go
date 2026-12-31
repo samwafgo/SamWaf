@@ -7,9 +7,9 @@ import (
 	"SamWaf/model/request"
 	"SamWaf/model/wafenginmodel"
 	"SamWaf/service/waf_service"
+	"SamWaf/utils"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -63,11 +63,22 @@ func validateHealthTest(req *request.WafHostHealthTestReq) (model.HealthyConfig,
 			return cfg, errors.New("健康检测参数包含无效字符")
 		}
 	}
-	if req.IsEnableLoadBalance < 0 || req.IsEnableLoadBalance > 1 || req.IsTransBackDomain < 0 || req.IsTransBackDomain > 1 || req.RemotePort < 1 || req.RemotePort > 65535 {
+	if req.IsEnableLoadBalance < 0 || req.IsEnableLoadBalance > 1 || req.IsTransBackDomain < 0 || req.IsTransBackDomain > 1 {
 		return cfg, errors.New("回源开关或端口不合法")
 	}
-	if req.RemoteIP != "" && net.ParseIP(req.RemoteIP) == nil {
-		return cfg, errors.New("回源IP格式不正确")
+	if req.IsEnableLoadBalance == 1 {
+		if req.RemotePort < 0 || req.RemotePort > 65535 {
+			return cfg, errors.New("回源开关或端口不合法")
+		}
+	} else {
+		if req.RemotePort < 1 || req.RemotePort > 65535 {
+			return cfg, errors.New("回源开关或端口不合法")
+		}
+		normIP, err := utils.NormalizeRemoteIP(req.RemoteIP, true)
+		if err != nil {
+			return cfg, errors.New("回源IP格式不正确")
+		}
+		req.RemoteIP = normIP
 	}
 	origin, err := url.Parse(req.RemoteHost)
 	if err != nil || origin.Host == "" || (origin.Scheme != "http" && origin.Scheme != "https") || origin.User != nil || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || origin.RawFragment != "" || origin.Opaque != "" || origin.Port() != "" || origin.Path != "" {

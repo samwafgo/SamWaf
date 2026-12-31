@@ -5,10 +5,10 @@ import (
 	"SamWaf/model"
 	"SamWaf/model/request"
 	"SamWaf/model/wafenginmodel"
+	"SamWaf/utils"
 	"SamWaf/wafhealth"
 	"context"
 	"errors"
-	"net"
 	"strconv"
 	"sync"
 )
@@ -95,11 +95,20 @@ func (s *WafHealthService) Test(ctx context.Context, req request.WafHostHealthTe
 		wg.Add(1)
 		go func(index int, target healthTestTarget) {
 			defer wg.Done()
-			if target.port < 1 || target.port > 65535 || (req.IsEnableLoadBalance == 1 && net.ParseIP(target.ip) == nil) {
+			if target.port < 1 || target.port > 65535 {
 				result.Results[index] = wafhealth.Result{BackendID: target.id, BackIP: target.ip, BackPort: target.port, Outcome: "skipped", ErrorReason: "后端IP或端口不合法"}
 				return
 			}
-			result.Results[index] = wafhealth.ProbeWithDialGuard(ctx, host, target.ip, target.port, cfg, target.id, guard)
+			dialTarget := target.ip
+			if req.IsEnableLoadBalance == 1 {
+				normIP, err := utils.NormalizeRemoteIP(target.ip, false)
+				if err != nil {
+					result.Results[index] = wafhealth.Result{BackendID: target.id, BackIP: target.ip, BackPort: target.port, Outcome: "skipped", ErrorReason: "后端IP或端口不合法"}
+					return
+				}
+				dialTarget = normIP
+			}
+			result.Results[index] = wafhealth.ProbeWithDialGuard(ctx, host, dialTarget, target.port, cfg, target.id, guard)
 		}(i, target)
 	}
 	wg.Wait()

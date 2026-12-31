@@ -13,11 +13,11 @@ func TestUpgradeNotesRussianAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseAll failed: %v", err)
 	}
-	if len(notes) != 83 {
-		t.Fatalf("expected 83 notes in YAML, got %d", len(notes))
+	if len(notes) < 83 {
+		t.Fatalf("expected at least 83 notes in YAML, got %d", len(notes))
 	}
-	if got := len(All()); got != 83 {
-		t.Fatalf("expected All() to keep 83 valid notes, got %d (LoadError=%v)", got, LoadError())
+	if got := len(All()); got != len(notes) {
+		t.Fatalf("expected All() to keep all %d valid notes, got %d (LoadError=%v)", len(notes), got, LoadError())
 	}
 
 	fields := func(txt Text) map[string]string {
@@ -31,12 +31,6 @@ func TestUpgradeNotesRussianAll(t *testing.T) {
 	}
 
 	for _, n := range notes {
-		ru, ok := n.I18n["ru"]
-		if !ok {
-			t.Errorf("[%s] missing i18n.ru", n.Id)
-			continue
-		}
-		ruFields := fields(ru)
 		enFields := fields(n.EN)
 		zhFields := fields(n.ZH)
 		for k, v := range enFields {
@@ -44,16 +38,8 @@ func TestUpgradeNotesRussianAll(t *testing.T) {
 				t.Errorf("[%s] en.%s contains Han characters", n.Id, k)
 			}
 		}
-		for k, v := range ruFields {
-			if hanRuneRe.MatchString(v) {
-				t.Errorf("[%s] ru.%s contains Han characters", n.Id, k)
-			}
-			if (strings.TrimSpace(enFields[k]) != "" || strings.TrimSpace(zhFields[k]) != "") && strings.TrimSpace(v) == "" {
-				t.Errorf("[%s] ru.%s must not be empty", n.Id, k)
-			}
-		}
 
-		// zh_CN и en_US не меняются
+		// zh_CN and en_US remain unchanged
 		if got := n.Text("zh_CN"); got != n.ZH {
 			t.Errorf("[%s] Text(zh_CN) != ZH", n.Id)
 		}
@@ -64,11 +50,27 @@ func TestUpgradeNotesRussianAll(t *testing.T) {
 			t.Errorf("[%s] Text(en_US) != EN", n.Id)
 		}
 
-		// ru / ru_RU / ru-RU,ru;q=0.9 возвращают русский без Han и без fallback на китайский
+		// 强制护栏：每条升级须知都必须同步补齐 i18n.ru，防止发版遗漏俄语导致三语不同步
+		ru, hasRu := n.I18n["ru"]
+		if !hasRu {
+			t.Errorf("[%s] missing i18n.ru (all upgrade notes must include zh/en/i18n.ru)", n.Id)
+			continue
+		}
+		ruFields := fields(ru)
+		for k, v := range ruFields {
+			if hanRuneRe.MatchString(v) {
+				t.Errorf("[%s] ru.%s contains Han characters", n.Id, k)
+			}
+			if (strings.TrimSpace(enFields[k]) != "" || strings.TrimSpace(zhFields[k]) != "") && strings.TrimSpace(v) == "" {
+				t.Errorf("[%s] ru.%s must not be empty", n.Id, k)
+			}
+		}
+
+		// ru / ru_RU / ru-RU,ru;q=0.9 must return exact Russian without Han or Chinese fallback
 		for _, lang := range []string{"ru", "ru_RU", "ru-RU", "ru-RU,ru;q=0.9"} {
 			got := n.Text(lang)
 			if got != ru {
-				t.Errorf("[%s] Text(%s) did not return exact ru text", n.Id, lang)
+				t.Errorf("[%s] Text(%s) mismatch: got %+v, want %+v", n.Id, lang, got, ru)
 			}
 			gotFields := fields(got)
 			for k, v := range gotFields {

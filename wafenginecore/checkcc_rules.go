@@ -334,3 +334,24 @@ func ccBotExempt(cr *ccrule.CompiledRule, weblogbean *innerbean.WebLog) bool {
 	}
 	return weblogbean.IsBot == 1 && weblogbean.RISK_LEVEL == 0 && weblogbean.BotVerifyStrong == 1
 }
+
+// hasCCBotExemptRule 检查站点或全局 CC 多规则中是否存在开启「已验证爬虫豁免」的非观察规则。
+// 用于在 DEFENSE_BOT 关闭时按需触发只读 IdentifyBot，避免 CC 爬虫豁免静默失效。
+func hasCCBotExemptRule(hostTarget, globalHostSafe *wafenginmodel.HostSafe) bool {
+	check := func(rules []*ccrule.CompiledRule) bool {
+		for _, cr := range rules {
+			if cr != nil && cr.Rule != nil && cr.Rule.IsEnable == 1 &&
+				cr.Rule.BotExempt == 1 && cr.Rule.Action != model.CCActionObserve {
+				return true
+			}
+		}
+		return false
+	}
+	if hostTarget != nil && check(hostTarget.CCRules) {
+		return true
+	}
+	if globalHostSafe != nil && globalHostSafe.Host.GUARD_STATUS == 1 && check(globalHostSafe.CCRules) {
+		return true
+	}
+	return false
+}

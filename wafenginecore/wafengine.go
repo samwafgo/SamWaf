@@ -623,12 +623,13 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 				hostDefense := model.ParseHostsDefense(hostTarget.Host.DEFENSE_JSON)
 
-				// 爬虫身份只读识别前置：只要站点启用了爬虫防护，或站点/全局自定义规则依赖安全蜘蛛信息
-				// （开启规则级安全蜘蛛豁免或条件引用了 IsSafeBot 等），即在 CheckRule 之前完成只读识别，
+				// 爬虫身份只读识别前置：只要站点启用了爬虫防护，或站点/全局自定义规则或 CC 多规则依赖安全蜘蛛信息
+				// （开启规则级放行蜘蛛、条件引用 IsSafeBot、或 CC 开启已验证爬虫豁免），即在 CheckRule 之前完成只读识别，
 				// 确保无论 rule_chain_mode 为 0 还是 1、也无论是否启用伪爬虫拦截，安全蜘蛛信息均准确可用。
 				needBotIdentify := hostDefense.DEFENSE_BOT == 1 ||
 					(hostTarget.Rule != nil && hostTarget.Rule.UsesBotInfo()) ||
-					(globalHostSafe != nil && globalHostSafe.Host.GUARD_STATUS == 1 && globalHostSafe.Rule != nil && globalHostSafe.Rule.UsesBotInfo())
+					(globalHostSafe != nil && globalHostSafe.Host.GUARD_STATUS == 1 && globalHostSafe.Rule != nil && globalHostSafe.Rule.UsesBotInfo()) ||
+					hasCCBotExemptRule(hostTarget, globalHostSafe)
 				if needBotIdentify {
 					waf.IdentifyBot(r, &weblogbean)
 				}

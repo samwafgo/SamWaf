@@ -10,6 +10,7 @@ import (
 	"SamWaf/model"
 	"SamWaf/wafdb"
 	"SamWaf/wafreport"
+	"context"
 	"testing"
 	"time"
 
@@ -86,6 +87,78 @@ func runReportMigrationCases(t *testing.T, db *gorm.DB) {
 		must(t, wafdb.RunCoreDBMigrations(db))
 		if !db.Migrator().HasTable(&model.SecurityReportSettings{}) || !db.Migrator().HasTable(&model.SecurityReportTask{}) {
 			t.Fatal("安全报告迁移未创建表")
+		}
+	})
+}
+
+// 报告指标采集三库兼容回归（覆盖 MySQL 8.0+ 保留字与各引擎聚合语法）。
+func runReportCollectCases(t *testing.T, x *xdb) {
+	t.Run("CollectPeriodsAndOverview", func(t *testing.T) {
+		must(t, x.stats.Exec("DELETE FROM stats_site_days WHERE tenant_id = ?", global.GWAF_TENANT_ID).Error)
+		must(t, x.stats.Exec("DELETE FROM stats_ip_days WHERE tenant_id = ?", global.GWAF_TENANT_ID).Error)
+		must(t, x.stats.Exec("DELETE FROM stats_days WHERE tenant_id = ?", global.GWAF_TENANT_ID).Error)
+
+		must(t, x.stats.Create(&model.StatsSiteDay{
+			BaseOrm: newBase("rc-site-cur-1"), HostCode: "h1", Day: 20261230,
+			TotalCount: 100, AttackCount: 15, NormalCount: 85,
+			TrafficIn: 1024, TrafficOut: 2048, TotalTimeSpent: 500,
+		}).Error)
+		must(t, x.stats.Create(&model.StatsSiteDay{
+			BaseOrm: newBase("rc-site-prev-1"), HostCode: "h1", Day: 20261229,
+			TotalCount: 50, AttackCount: 5, NormalCount: 45,
+			TrafficIn: 512, TrafficOut: 1024, TotalTimeSpent: 250,
+		}).Error)
+
+		for _, row := range []model.StatsIPDay{
+			{BaseOrm: newBase("rc-ip-cur-1"), HostCode: "h1", Day: 20261230, IP: "192.0.2.10", Type: "阻止", Count: 10},
+			{BaseOrm: newBase("rc-ip-cur-2"), HostCode: "h1", Day: 20261230, IP: "192.0.2.11", Type: "放行", Count: 85},
+			{BaseOrm: newBase("rc-ip-prev-1"), HostCode: "h1", Day: 20261229, IP: "192.0.2.12", Type: "阻止", Count: 5},
+		} {
+			must(t, x.stats.Create(&row).Error)
+		}
+
+		for _, row := range []model.StatsDay{
+			{BaseOrm: newBase("rc-act-cur-1"), HostCode: "h1", Day: 20261230, Type: "阻止", Count: 15},
+			{BaseOrm: newBase("rc-act-cur-2"), HostCode: "h1", Day: 20261230, Type: "放行", Count: 85},
+		} {
+			must(t, x.stats.Create(&row).Error)
+		}
+
+		rng, err := wafreport.NewRange(wafreport.Daily, time.Date(2026, 12, 30, 12, 0, 0, 0, time.Local))
+		must(t, err)
+		collector := &ReportCollector{
+			StatsDB:       x.stats,
+			LogDB:         x.logdb,
+			CoreDB:        x.core,
+			Version:       "test-v1",
+			WebVersion:    "test-web",
+			AccessLogMode: "db",
+		}
+		req := wafreport.Request{
+			ID:          "crossdb-report-collect",
+			Kind:        wafreport.Daily,
+			Range:       rng,
+			Locale:      "zh-CN",
+			TopN:        10,
+			GeneratedAt: time.Date(2026, 12, 31, 0, 30, 0, 0, time.Local),
+		}
+		report, err := collector.Collect(context.Background(), req)
+		fatalIf(t, err)
+
+		if report.Current.Summary.State != wafreport.OK || report.Current.Summary.Data.Requests != 100 || report.Current.Summary.Data.Blocked != 15 {
+			t.Fatalf("Current.Summary 异常: %+v", report.Current.Summary)
+		}
+		if report.Previous.Summary.State != wafreport.OK || report.Previous.Summary.Data.Requests != 50 || report.Previous.Summary.Data.Blocked != 5 {
+			t.Fatalf("Previous.Summary 异常: %+v", report.Previous.Summary)
+		}
+		if report.Current.IPs.State != wafreport.OK || report.Current.IPs.Data.Distinct != 2 || report.Current.IPs.Data.BlockedDistinct != 1 {
+			t.Fatalf("Current.IPs 异常: %+v", report.Current.IPs)
+		}
+		if report.Previous.IPs.State != wafreport.OK || report.Previous.IPs.Data.Distinct != 1 || report.Previous.IPs.Data.BlockedDistinct != 1 {
+			t.Fatalf("Previous.IPs 异常: %+v", report.Previous.IPs)
+		}
+		if report.Current.Actions.State != wafreport.OK || len(report.Current.Actions.Data) != 2 {
+			t.Fatalf("Current.Actions 异常: %+v", report.Current.Actions)
 		}
 	})
 }

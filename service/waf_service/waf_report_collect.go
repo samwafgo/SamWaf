@@ -154,11 +154,11 @@ func (c *ReportCollector) collectPeriods(ctx context.Context, req wafreport.Requ
 	for _, p := range []*wafreport.PeriodData{&r.Current, &r.Previous} {
 		var sum struct {
 			wafreport.Summary
-			Rows int64
+			RowCount int64
 		}
 		err := reportDayQuery(ctx, c.StatsDB, &model.StatsSiteDay{}, p.Range).
-			Select("count(*) as rows, " + reportSummarySQL).Scan(&sum).Error
-		p.Summary = wafreport.Section[wafreport.Summary]{State: reportState(sum.Rows, err)}
+			Select("count(*) as row_count, " + reportSummarySQL).Scan(&sum).Error
+		p.Summary = wafreport.Section[wafreport.Summary]{State: reportState(sum.RowCount, err)}
 		if err == nil {
 			reportAverage(&sum.Summary)
 			p.Summary.Data = sum.Summary
@@ -170,15 +170,15 @@ func (c *ReportCollector) collectPeriods(ctx context.Context, req wafreport.Requ
 		var ips struct {
 			DistinctCount   int64
 			BlockedDistinct int64
-			Rows            int64
+			RowCount        int64
 		}
 		err = reportDayQuery(ctx, c.StatsDB, &model.StatsIPDay{}, p.Range).
-			Select("count(*) as rows, count(distinct ip) as distinct_count, count(distinct case when type = ? then ip end) as blocked_distinct", "阻止").
+			Select("count(*) as row_count, count(distinct ip) as distinct_count, count(distinct case when type = ? then ip end) as blocked_distinct", "阻止").
 			Scan(&ips).Error
 		if err == nil {
 			p.IPs.Data = wafreport.IPCounts{Distinct: ips.DistinctCount, BlockedDistinct: ips.BlockedDistinct}
 		}
-		p.IPs.State = reportState(ips.Rows, err)
+		p.IPs.State = reportState(ips.RowCount, err)
 		if err != nil {
 			p.IPs.Note = "ip_query_failed"
 		}

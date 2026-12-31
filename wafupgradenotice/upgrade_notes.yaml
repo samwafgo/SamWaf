@@ -12,6 +12,31 @@
 #   5. fresh_install: true 的条目只在"全新安装"时生成，不参与版本区间计算
 
 notes:
+  - id: v1_3_26_wildcard_catchall_host_precedence
+    version: v1.3.26-beta.3
+    kind: notice
+    level: high
+    page: /waf/host
+    doc: https://doc.samwaf.com/guide/Host.html
+    apply:
+      type: navigate
+    zh:
+      title: 修复 `*` 通配站点覆盖同端口精确域名站点导致单站规则不生效的问题
+      detail: >-
+        修正了主机路由匹配优先级：当系统中同时存在具体域名站点（含泛域名、绑定多域名）与 `*` 通配站点时，`*` 通配站点现在仅在所有命名站点均未命中时作为兜底生效，不再覆盖已精确命中的具体站点。
+        这彻底解决了配置 `*` 通配站点后，同端口（或开启不限制端口时全端口）其他具体站点的自定义防护规则、CC 策略、白/黑名单未命中的问题。
+      revert: 精确域名优先于 `*` 通配站点是标准路由语义，无需回退；若此前依赖 `*` 站点承接特定域名，请将对应规则或回源配置移至该具体站点下。
+    en:
+      title: Fix `*` catch-all sites overriding exact domain sites on the same port
+      detail: >-
+        Fixed host routing precedence so `*` catch-all sites only act as a fallback when no exact domain, wildcard subdomain, or bound alias matches, instead of unconditionally overriding matched named sites.
+        This resolves cases where configuring a `*` catch-all site caused per-site custom defense rules, CC rules, and allow/deny lists on other sites sharing the same port (or any port when Unrestricted Port is enabled) to be bypassed.
+      revert: Exact domain precedence over `*` catch-all is the intended routing behavior; if a specific domain previously relied on a `*` site, move its rules or upstream settings to that specific site.
+    i18n:
+      ru:
+        title: "Исправлен приоритет маршрутизации: сайт `*` больше не перекрывает точные домены на том же порту"
+        detail: "Исправлен приоритет маршрутизации хостов: сайт `*` теперь используется только как резервный вариант, если не совпал ни один точный домен, поддомен с маской или привязанный домен, и больше не перекрывает уже совпавшие конкретные сайты. Это устраняет ситуацию, когда наличие сайта `*` приводило к пропуску правил защиты, CC и списков доступа других сайтов на том же порту."
+        revert: "Приоритет точного домена над `*` является стандартным поведением; если ранее какой-либо домен полагался на сайт `*`, перенесите его правила и настройки в конкретный сайт."
   - id: v1_3_26_rule_safe_bot_exempt_and_chain_fix
     version: v1.3.26-beta.3
     kind: notice

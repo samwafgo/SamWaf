@@ -310,6 +310,9 @@ func TestCrossEngine(t *testing.T) {
 			// —— 静态数据加密/迁移/回退（见 cross_engine_datakey_test.go）——
 			t.Run("datakey", func(t *testing.T) { runDataKeyCases(t, x.core) })
 
+			// —— 安全运营报告三库采集（见 cross_engine_report_test.go）——
+			t.Run("reportcollect", func(t *testing.T) { runReportCollectCases(t, x) })
+
 			// —— 方言 SQL 在各引擎真实执行 ——
 			t.Run("DialectSQL", func(t *testing.T) {
 				d := dialect.Get()

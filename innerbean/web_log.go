@@ -56,6 +56,9 @@ type WebLog struct {
 	// BotVerifyStrong 爬虫身份是否走完完整验证闭环（正向确认的反向DNS / 厂商公布网段）。
 	// 仅进程内使用，不落库也不出接口：它只影响运行期判定，存下来没有意义。
 	BotVerifyStrong  int     `gorm:"-" json:"-"`
+	BotIdentified    bool    `gorm:"-" json:"-"`                                        // 本次请求是否已执行过 IdentifyBot 只读身份识别
+	BotFakeBlocked   bool    `gorm:"-" json:"-"`                                        // IdentifyBot 判定为伪造爬虫（交由 CheckBot 按策略决定是否阻断）
+	BotFakeTitle     string  `gorm:"-" json:"-"`                                        // 伪造爬虫标题（供 CheckBot 阻断日志使用）
 	TimeSpent        int64   `json:"time_spent"`                                        //用时
 	NetSrcIp         string  `gorm:"size:64" json:"net_src_ip"`                         //获取的原始IP
 	SrcByteBody      []byte  `json:"src_byte_body"`                                     //原始body信息
@@ -143,6 +146,11 @@ func (WebLog) TableName() string {
 // 返回: true表示是安全bot（是bot且风险等级为0），false表示不是
 func (w *WebLog) IsSafeBot() bool {
 	return w.IsBot == 1 && w.RISK_LEVEL == 0
+}
+
+// IsStrongSafeBot 判断是否是通过强验证闭环（官方 CIDR 或 FCrDNS 正反双检）的安全爬虫
+func (w *WebLog) IsStrongSafeBot() bool {
+	return w.IsBot == 1 && w.RISK_LEVEL == 0 && w.BotVerifyStrong == 1
 }
 
 // IsSecurityEvent 判断这条请求算不算「安全事件」——命中了规则、被拦了、或处于仅记录模式。

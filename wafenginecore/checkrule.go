@@ -92,19 +92,9 @@ func pickRuleAction(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry) u
 	return final
 }
 
-// geoFieldRe 匹配规则里对地区字段的引用。
-//
-// 在 BuildGrlSkeleton 处理过的骨架上匹配，字符串字面量已被抹掉，
-// 所以规则描述里出现"COUNTRY"这种文字不会被误判成条件。
-//
-// 注意不能在 MF 前加 \b：ast.RuleEntry.GrlText 是去掉全部空白后的文本，
-// "when MF.COUNTRY" 会变成 "whenMF.COUNTRY"，n 与 M 之间没有词边界。
-// 末尾的 \b 要保留，用来把 MF.COUNTRYCODE 这类更长的字段排除掉。
-var geoFieldRe = regexp.MustCompile(`(MF\s*\.\s*(COUNTRY|COUNTRY_CODE|PROVINCE|CITY)\b|RF\s*\.\s*(MatchCountry|MatchProvince)\s*\()`)
-
 // isGeoRule 规则是否引用了地区字段
 func isGeoRule(grlText string) bool {
-	return geoFieldRe.MatchString(utils.BuildGrlSkeleton(grlText))
+	return utils.IsGeoRuleText(grlText)
 }
 
 // dropGeoRules 在地区不可判定时剔除引用了地区字段的命中规则。
@@ -118,6 +108,24 @@ func dropGeoRules(ruleMatchs []*ast.RuleEntry) []*ast.RuleEntry {
 	for _, v := range ruleMatchs {
 		if isGeoRule(v.GrlText) {
 			zlog.Debug("地区不可判定，跳过地区类规则: ", v.RuleName)
+			continue
+		}
+		kept = append(kept, v)
+	}
+	return kept
+}
+
+// dropExemptSafeBotRules 对通过强验证的安全蜘蛛，跳过开启了「自动放行已验证安全蜘蛛」的拦截类规则。
+// 仅豁免当前命中的拦截规则本身，不跳过后续 SQLi/XSS/OWASP 等纵深检测，且不放行伪造 UA（BotVerifyStrong=0）。
+func dropExemptSafeBotRules(ruleHelper *utils.RuleHelper, ruleMatchs []*ast.RuleEntry, weblogbean *innerbean.WebLog) []*ast.RuleEntry {
+	if weblogbean == nil || !weblogbean.IsStrongSafeBot() || len(ruleMatchs) == 0 {
+		return ruleMatchs
+	}
+	kept := make([]*ast.RuleEntry, 0, len(ruleMatchs))
+	for _, v := range ruleMatchs {
+		info := ruleHelper.GetRuleAction(v.RuleName)
+		if info.ExemptSafeBot && info.IsBlockAction() {
+			zlog.Debug("强验证安全蜘蛛豁免拦截规则: ", v.RuleName)
 			continue
 		}
 		kept = append(kept, v)
@@ -148,6 +156,7 @@ func matchRules(ruleHelper *utils.RuleHelper, weblogbean *innerbean.WebLog, titl
 	if weblogbean.GeoUnresolved {
 		ruleMatchs = dropGeoRules(ruleMatchs)
 	}
+	ruleMatchs = dropExemptSafeBotRules(ruleHelper, ruleMatchs, weblogbean)
 	if len(ruleMatchs) == 0 {
 		return out
 	}

@@ -24,26 +24,26 @@ func isDNSUncertain(name string) bool {
 	return name == "查询超时" || name == "查询失败"
 }
 
-/*
-*
-检测爬虫
-*/
-func (waf *WafEngine) CheckBot(r *http.Request, weblogbean *innerbean.WebLog, formValue url.Values, hostTarget *wafenginmodel.HostSafe, globalHostTarget *wafenginmodel.HostSafe) detection.Result {
-	result := detection.Result{
-		JumpGuardResult: false,
-		IsBlock:         false,
-		Title:           "",
-		Content:         "",
+// IdentifyBot 只读执行爬虫身份识别并将结论写入 weblogbean（不执行任何阻断动作）。
+// 与 CheckBot 的伪爬虫拦截处置解耦，使得无论 rule_chain_mode 为默认编排还是规则优先编排，
+// 自定义规则的 IsSafeBot() 与规则级安全蜘蛛豁免均能拿到准确的身份结论，且单请求仅执行一次。
+func (waf *WafEngine) IdentifyBot(r *http.Request, weblogbean *innerbean.WebLog) {
+	if weblogbean == nil || weblogbean.BotIdentified {
+		return
 	}
+	weblogbean.BotIdentified = true
+
 	// 先判断 UA 是否命中已启用爬虫关键字，避免同一出口 IP 先发普通请求被写入
 	// CACHE_DNS_NORMAL_IP 后，后续真爬虫请求被缓存短路跳过识别。
 	isPotentialBotUA := wafbot.MatchAnyBotUA(weblogbean.USER_AGENT)
 	if !isPotentialBotUA {
-		if global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_NORMAL_IP + weblogbean.SRC_IP) {
-			return result
+		if global.GCACHE_WAFCACHE != nil {
+			if global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_NORMAL_IP + weblogbean.SRC_IP) {
+				return
+			}
+			global.GCACHE_WAFCACHE.SetWithTTl(enums.CACHE_DNS_NORMAL_IP+weblogbean.SRC_IP, weblogbean.SRC_IP, time.Duration(global.GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS)*time.Hour)
 		}
-		global.GCACHE_WAFCACHE.SetWithTTl(enums.CACHE_DNS_NORMAL_IP+weblogbean.SRC_IP, weblogbean.SRC_IP, time.Duration(global.GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS)*time.Hour)
-		return result
+		return
 	}
 
 	// 优先走内存官方/手动 CIDR 匹配（0ms、免 DNS、不受旧 DNS 超时/失败缓存影响）
@@ -53,11 +53,11 @@ func (waf *WafEngine) CheckBot(r *http.Request, weblogbean *innerbean.WebLog, fo
 			weblogbean.BotVerifyStrong = 1
 		}
 		weblogbean.GUEST_IDENTIFICATION = cidrResult.BotName
-		return result
+		return
 	}
 
-	//检查是否是bot已经cache（仅针对未命中 CIDR、走 FCrDNS 兜底的路径）
-	isBotCacheExist := global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_BOT_IP + weblogbean.SRC_IP)
+	// 检查是否是bot已经cache（仅针对未命中 CIDR、走 FCrDNS 兜底的路径）
+	isBotCacheExist := global.GCACHE_WAFCACHE != nil && global.GCACHE_WAFCACHE.IsKeyExist(enums.CACHE_DNS_BOT_IP+weblogbean.SRC_IP)
 	botResult := wafbot.BotResult{}
 	if !isBotCacheExist {
 		botResult = wafbot.DetermineNormalSearch(weblogbean.USER_AGENT, weblogbean.SRC_IP)
@@ -66,41 +66,54 @@ func (waf *WafEngine) CheckBot(r *http.Request, weblogbean *innerbean.WebLog, fo
 			botResult = wafbot.DetermineNormalSearch(weblogbean.USER_AGENT, weblogbean.SRC_IP)
 		}
 	}
-	if botResult.IsBot == true {
+	if botResult.IsBot {
 		weblogbean.IsBot = 1
 		if botResult.StrongVerified {
 			weblogbean.BotVerifyStrong = 1
 		}
-		if botResult.IsNormalBot {
-			weblogbean.GUEST_IDENTIFICATION = botResult.BotName
-		} else {
-			weblogbean.GUEST_IDENTIFICATION = botResult.BotName
+		weblogbean.GUEST_IDENTIFICATION = botResult.BotName
+		if !botResult.IsNormalBot {
 			weblogbean.RISK_LEVEL = 1
-
-			if global.GCONFIG_RECORD_SPIDER_DENY == 1 {
-				result.IsBlock = true
-			} else {
-				result.IsBlock = false
-			}
-			result.Title = botResult.BotName
-			result.Content = "请正确访问"
-
-			if !isBotCacheExist {
-				cacheBotResult(weblogbean.SRC_IP, botResult)
-			}
-			return result
+			weblogbean.BotFakeBlocked = true
+			weblogbean.BotFakeTitle = botResult.BotName
 		}
-
 		if !isBotCacheExist {
 			cacheBotResult(weblogbean.SRC_IP, botResult)
 		}
-
-	} else {
-		//如果不是bot 加入到正常cache里面
-		global.GCACHE_WAFCACHE.SetWithTTl(enums.CACHE_DNS_NORMAL_IP+weblogbean.SRC_IP, weblogbean.SRC_IP, time.Duration(global.GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS)*time.Hour)
-
+		return
 	}
 
+	// 如果不是bot 加入到正常cache里面
+	if global.GCACHE_WAFCACHE != nil {
+		global.GCACHE_WAFCACHE.SetWithTTl(enums.CACHE_DNS_NORMAL_IP+weblogbean.SRC_IP, weblogbean.SRC_IP, time.Duration(global.GCONFIG_RECORD_DNS_NORMAL_EXPIRE_HOURS)*time.Hour)
+	}
+}
+
+/*
+*
+检测爬虫（复用 IdentifyBot 的识别结论，仅负责伪爬虫拦截处置）
+*/
+func (waf *WafEngine) CheckBot(r *http.Request, weblogbean *innerbean.WebLog, formValue url.Values, hostTarget *wafenginmodel.HostSafe, globalHostTarget *wafenginmodel.HostSafe) detection.Result {
+	result := detection.Result{
+		JumpGuardResult: false,
+		IsBlock:         false,
+		Title:           "",
+		Content:         "",
+	}
+	if !weblogbean.BotIdentified {
+		waf.IdentifyBot(r, weblogbean)
+	}
+	if weblogbean.BotFakeBlocked {
+		weblogbean.RISK_LEVEL = 1
+		if global.GCONFIG_RECORD_SPIDER_DENY == 1 {
+			result.IsBlock = true
+		} else {
+			result.IsBlock = false
+		}
+		result.Title = weblogbean.BotFakeTitle
+		result.Content = "请正确访问"
+		return result
+	}
 	return result
 }
 

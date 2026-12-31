@@ -701,3 +701,61 @@ func (w *WafRuleAPi) AiGenRuleApi(c *gin.Context) {
 		"attempts":     attempts,    // 实际尝试次数
 	}, "生成完成", c)
 }
+
+// BatchSetExemptSafeBotApi 单条或批量设置规则的「自动放行已验证安全蜘蛛」开关
+func (w *WafRuleAPi) BatchSetExemptSafeBotApi(c *gin.Context) {
+	var req request.WafRuleExemptSafeBotReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailWithMessage("解析失败", c)
+		return
+	}
+	if req.ExemptSafeBot != 0 && req.ExemptSafeBot != 1 {
+		response.FailWithMessage("参数 exempt_safe_bot 仅支持 0 或 1", c)
+		return
+	}
+	hostCodes, updated, err := wafRuleService.BatchSetExemptSafeBotApi(req)
+	if err != nil {
+		response.FailWithMessage("操作失败: "+err.Error(), c)
+		return
+	}
+	for _, hostCode := range hostCodes {
+		w.NotifyWaf(hostCode)
+	}
+	response.OkWithDetailed(gin.H{
+		"updated": updated,
+	}, fmt.Sprintf("已更新 %d 条拦截规则", updated), c)
+}
+
+// EnableAllGeoExemptSafeBotApi 一键为存量地区拦截规则开启「自动放行已验证安全蜘蛛」
+func (w *WafRuleAPi) EnableAllGeoExemptSafeBotApi(c *gin.Context) {
+	var req request.WafRuleExemptSafeBotGeoAllReq
+	_ = c.ShouldBindJSON(&req)
+	hostCodes, updated, err := wafRuleService.EnableAllGeoExemptSafeBotApi(req.HostCode)
+	if err != nil {
+		response.FailWithMessage("操作失败: "+err.Error(), c)
+		return
+	}
+	for _, hostCode := range hostCodes {
+		w.NotifyWaf(hostCode)
+	}
+	response.OkWithDetailed(gin.H{
+		"updated": updated,
+	}, fmt.Sprintf("已为 %d 条地区拦截规则开启安全蜘蛛保护", updated), c)
+}
+
+// GetUnprotectedGeoCountApi 获取未开启安全蜘蛛保护的存量地区拦截规则数量
+func (w *WafRuleAPi) GetUnprotectedGeoCountApi(c *gin.Context) {
+	var req request.WafRuleUnprotectedGeoCountReq
+	if err := c.ShouldBind(&req); err != nil {
+		response.FailWithMessage("解析失败", c)
+		return
+	}
+	count, err := wafRuleService.GetUnprotectedGeoCountApi(req.HostCode)
+	if err != nil {
+		response.FailWithMessage("查询失败", c)
+		return
+	}
+	response.OkWithDetailed(gin.H{
+		"count": count,
+	}, "获取成功", c)
+}

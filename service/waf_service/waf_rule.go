@@ -26,6 +26,10 @@ func (receiver *WafRuleService) AddApi(wafRuleAddReq request.WafRuleAddReq, rule
 	if ruleStatus != 0 && ruleStatus != 1 {
 		ruleStatus = 1
 	}
+	exemptSafeBot := 0
+	if wafRuleAddReq.ExemptSafeBot == 1 {
+		exemptSafeBot = 1
+	}
 
 	var wafRule = &model.Rules{
 		BaseOrm: baseorm.BaseOrm{
@@ -45,6 +49,7 @@ func (receiver *WafRuleService) AddApi(wafRuleAddReq request.WafRuleAddReq, rule
 		IsPublicRule:    0,
 		IsManualRule:    wafRuleAddReq.IsManualRule,
 		RuleStatus:      ruleStatus,
+		ExemptSafeBot:   exemptSafeBot,
 	}
 	global.GWAF_LOCAL_DB.Create(wafRule)
 	return nil
@@ -82,6 +87,10 @@ func (receiver *WafRuleService) ModifyApi(wafRuleEditReq request.WafRuleEditReq,
 	if ruleStatus != 0 && ruleStatus != 1 {
 		ruleStatus = rule.RuleStatus
 	}
+	exemptSafeBot := 0
+	if wafRuleEditReq.ExemptSafeBot == 1 {
+		exemptSafeBot = 1
+	}
 
 	ruleMap := map[string]interface{}{
 		"HostCode":        hostCode,
@@ -94,9 +103,10 @@ func (receiver *WafRuleService) ModifyApi(wafRuleEditReq request.WafRuleEditReq,
 		"IsPublicRule":    0,
 		"IsManualRule":    wafRuleEditReq.IsManualRule,
 		"RuleStatus":      ruleStatus,
+		"exempt_safe_bot": exemptSafeBot,
 		"UPDATE_TIME":     customtype.JsonTime(time.Now()),
 	}
-	err := global.GWAF_LOCAL_DB.Model(model.Rules{}).Where("rule_code=?", wafRuleEditReq.CODE).Updates(ruleMap).Error
+	err := global.GWAF_LOCAL_DB.Model(model.Rules{}).Where("rule_code = ? AND user_code = ? AND tenant_id = ?", wafRuleEditReq.CODE, global.GWAF_USER_CODE, global.GWAF_TENANT_ID).Updates(ruleMap).Error
 
 	return err
 }
@@ -155,12 +165,17 @@ func (receiver *WafRuleService) GetListApi(wafRuleSearchReq request.WafRuleSearc
 	return rules, total, nil
 }
 
-// fillRuleSalience 给列表数据补上优先级
-// 优先级只存在于规则文本(GRL)里，没有数据库列；手工模式和界面模式的规则文本都带 salience，
-// 所以统一从文本解析，避免为了展示一个字段去加列 + 写迁移 + 回填存量数据
+// fillRuleSalience 给列表数据补上优先级、动作类型及地区规则标记
+// 优先级/动作/地区标记均从规则文本(GRL)骨架解析，避免冗余存储并保持手工与界面模式一致
 func fillRuleSalience(rules []model.Rules) {
 	for i := range rules {
 		rules[i].Salience = utils.ExtractRuleSalience(rules[i].RuleContent)
+		rules[i].RuleAction = utils.ExtractRulePrimaryAction(rules[i].RuleContent)
+		if utils.IsGeoRuleText(rules[i].RuleContent) {
+			rules[i].IsGeoRule = 1
+		} else {
+			rules[i].IsGeoRule = 0
+		}
 	}
 }
 
@@ -280,4 +295,112 @@ func (receiver *WafRuleService) ModifyRuleStatusApi(req request.WafRuleStatusReq
 
 	err := global.GWAF_LOCAL_DB.Model(model.Rules{}).Where("rule_code=?", req.CODE).Updates(ruleMap).Error
 	return err
+}
+
+// BatchSetExemptSafeBotApi 单条或批量设置规则的「自动放行已验证安全蜘蛛」开关，返回受影响的去重 host_code 列表与更新条数
+func (receiver *WafRuleService) BatchSetExemptSafeBotApi(req request.WafRuleExemptSafeBotReq) ([]string, int64, error) {
+	if len(req.Codes) == 0 {
+		return nil, 0, errors.New("规则编码列表不能为空")
+	}
+	val := 0
+	if req.ExemptSafeBot == 1 {
+		val = 1
+	}
+	var matched []model.Rules
+	err := global.GWAF_LOCAL_DB.Where("rule_code IN ? AND user_code = ? AND tenant_id = ? AND rule_status <> 999",
+		req.Codes, global.GWAF_USER_CODE, global.GWAF_TENANT_ID).Find(&matched).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(matched) == 0 {
+		return nil, 0, errors.New("未找到匹配的规则")
+	}
+
+	// 仅对拦截类规则写入（放行/仅记录规则跳过不修改）
+	targetCodes := make([]string, 0, len(matched))
+	hostSet := make(map[string]struct{})
+	hostCodes := make([]string, 0)
+	for _, r := range matched {
+		if !utils.IsBlockRuleAction(utils.ExtractRulePrimaryAction(r.RuleContent)) {
+			continue
+		}
+		targetCodes = append(targetCodes, r.RuleCode)
+		if _, ok := hostSet[r.HostCode]; !ok {
+			hostSet[r.HostCode] = struct{}{}
+			hostCodes = append(hostCodes, r.HostCode)
+		}
+	}
+	if len(targetCodes) == 0 {
+		return nil, 0, nil
+	}
+
+	ruleMap := map[string]interface{}{
+		"exempt_safe_bot": val,
+		"UPDATE_TIME":     customtype.JsonTime(time.Now()),
+	}
+	tx := global.GWAF_LOCAL_DB.Model(&model.Rules{}).Where("rule_code IN ? AND user_code = ? AND tenant_id = ? AND rule_status <> 999",
+		targetCodes, global.GWAF_USER_CODE, global.GWAF_TENANT_ID).Updates(ruleMap)
+	if tx.Error != nil {
+		return nil, 0, tx.Error
+	}
+	return hostCodes, int64(len(targetCodes)), nil
+}
+
+// listUnprotectedGeoRules 查询未开启安全蜘蛛保护的存量地区拦截规则
+func (receiver *WafRuleService) listUnprotectedGeoRules(hostCode string) ([]model.Rules, error) {
+	var all []model.Rules
+	q := global.GWAF_LOCAL_DB.Where("user_code = ? AND tenant_id = ? AND rule_status <> 999 AND exempt_safe_bot = 0",
+		global.GWAF_USER_CODE, global.GWAF_TENANT_ID)
+	if hostCode != "" {
+		q = q.Where("host_code = ?", hostCode)
+	}
+	if err := q.Find(&all).Error; err != nil {
+		return nil, err
+	}
+	out := make([]model.Rules, 0)
+	for _, r := range all {
+		if utils.IsGeoRuleText(r.RuleContent) && utils.IsBlockRuleAction(utils.ExtractRulePrimaryAction(r.RuleContent)) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// GetUnprotectedGeoCountApi 统计未开启安全蜘蛛保护的存量地区拦截规则数量
+func (receiver *WafRuleService) GetUnprotectedGeoCountApi(hostCode string) (int64, error) {
+	list, err := receiver.listUnprotectedGeoRules(hostCode)
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(list)), nil
+}
+
+// EnableAllGeoExemptSafeBotApi 一键为所有存量未保护的地区拦截规则开启安全蜘蛛保护
+func (receiver *WafRuleService) EnableAllGeoExemptSafeBotApi(hostCode string) ([]string, int64, error) {
+	list, err := receiver.listUnprotectedGeoRules(hostCode)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(list) == 0 {
+		return nil, 0, nil
+	}
+	codes := make([]string, 0, len(list))
+	hostSet := make(map[string]struct{})
+	hostCodes := make([]string, 0)
+	for _, r := range list {
+		codes = append(codes, r.RuleCode)
+		if _, ok := hostSet[r.HostCode]; !ok {
+			hostSet[r.HostCode] = struct{}{}
+			hostCodes = append(hostCodes, r.HostCode)
+		}
+	}
+	ruleMap := map[string]interface{}{
+		"exempt_safe_bot": 1,
+		"UPDATE_TIME":     customtype.JsonTime(time.Now()),
+	}
+	if err := global.GWAF_LOCAL_DB.Model(&model.Rules{}).Where("rule_code IN ? AND user_code = ? AND tenant_id = ? AND rule_status <> 999",
+		codes, global.GWAF_USER_CODE, global.GWAF_TENANT_ID).Updates(ruleMap).Error; err != nil {
+		return nil, 0, err
+	}
+	return hostCodes, int64(len(codes)), nil
 }

@@ -87,10 +87,16 @@ func RuleFieldSkipModules() []string {
 
 // RuleActionInfo 一条规则的动作信息
 type RuleActionInfo struct {
-	Action      string              // deny / drop / allow / log / ban
-	SkipModules []string            // 仅 allow 有效，元素为大写模块名；含 "ALL" 表示跳过全部
-	SkipFields  map[string][]string // 仅 allow 有效，key 为大写模块名，value 为小写去重排序的字段名列表
-	BanMinutes  int64               // 仅 ban 有效，封禁时长（分钟）
+	Action        string              // deny / drop / allow / log / ban
+	SkipModules   []string            // 仅 allow 有效，元素为大写模块名；含 "ALL" 表示跳过全部
+	SkipFields    map[string][]string // 仅 allow 有效，key 为大写模块名，value 为小写去重排序的字段名列表
+	BanMinutes    int64               // 仅 ban 有效，封禁时长（分钟）
+	ExemptSafeBot bool                // 仅 deny/drop/ban 有效，命中时对强验证安全蜘蛛豁免本条拦截
+}
+
+// IsBlockAction 是否为拦截类动作（deny / drop / ban）
+func (info RuleActionInfo) IsBlockAction() bool {
+	return info.Action == RuleActionDeny || info.Action == RuleActionDrop || info.Action == RuleActionBan
 }
 
 // MergeSkipFields 把 src 中的按模块字段跳过集合并入 dst（返回排序去重后的新 map 或原地更新）。
@@ -660,4 +666,42 @@ func ExtractRuleNamesFromText(ruleText string) []string {
 		names = append(names, b.Name)
 	}
 	return names
+}
+
+var (
+	// ruleGeoFieldRegex 匹配规则骨架中对地区字段/函数的引用（不给 MF 加 \b，兼容 grule 去空白文本）
+	ruleGeoFieldRegex = regexp.MustCompile(`(MF\s*\.\s*(COUNTRY|COUNTRY_CODE|PROVINCE|CITY)\b|RF\s*\.\s*(MatchCountry|MatchProvince)\s*\()`)
+	// ruleBotFieldRegex 匹配规则骨架中对爬虫/安全蜘蛛字段或方法的引用
+	ruleBotFieldRegex = regexp.MustCompile(`MF\s*\.\s*(IsSafeBot|IsStrongSafeBot|IsBot|GUEST_IDENTIFICATION)\b`)
+)
+
+// IsGeoRuleText 判断规则文本是否引用了地区字段/函数（在骨架上匹配，避免字面量误判）
+func IsGeoRuleText(ruleText string) bool {
+	return ruleGeoFieldRegex.MatchString(BuildGrlSkeleton(ruleText))
+}
+
+// UsesBotCondition 判断规则文本是否引用了安全蜘蛛/爬虫相关字段或方法
+func UsesBotCondition(ruleText string) bool {
+	return ruleBotFieldRegex.MatchString(BuildGrlSkeleton(ruleText))
+}
+
+// ExtractRulePrimaryAction 提取单条规则文本的主动作类型（deny/drop/ban/allow/log），缺省返回 deny
+func ExtractRulePrimaryAction(ruleText string) string {
+	actions := ExtractRuleActions(ruleText)
+	for _, name := range ExtractRuleNamesFromText(ruleText) {
+		if info, ok := actions[name]; ok && info.Action != "" {
+			return info.Action
+		}
+	}
+	for _, info := range actions {
+		if info.Action != "" {
+			return info.Action
+		}
+	}
+	return RuleActionDeny
+}
+
+// IsBlockRuleAction 判断动作字符串是否为拦截类动作
+func IsBlockRuleAction(action string) bool {
+	return action == RuleActionDeny || action == RuleActionDrop || action == RuleActionBan
 }

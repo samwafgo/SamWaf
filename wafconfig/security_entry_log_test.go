@@ -35,8 +35,8 @@ func TestUpdateSecurityEntryDoesNotLogSecretPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chdir(oldWd) })
 	dir := t.TempDir()
+	t.Cleanup(func() { _ = os.Chdir(oldWd) })
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}

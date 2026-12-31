@@ -742,8 +742,13 @@ case "$1" in
         # 首参可为 install 或空；第二参数可覆盖下载源，例如: install gitee
         if [ "$1" = "install" ] && [ -n "$2" ]; then FORCE_SOURCE="$2"; fi
         if [ "$1" != "install" ] && [ -n "$1" ]; then FORCE_SOURCE="$1"; fi
+        resolve_existing_setup_path
         if check_installed; then
             log_ok "✅ SamWaf 已安装，无需重复安装"
+            if [ ! -f "${GLOBAL_BIN}" ]; then
+                init_arch_exec
+                install_global_cmd
+            fi
             echo -e "📁 安装目录: ${setup_path}"
             echo -e "⚡ 全局命令: 直接输入 samwaf 打开管理菜单"
             echo -e "如需更新请执行: bash $(basename "$0") update"

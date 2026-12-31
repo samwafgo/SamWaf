@@ -113,9 +113,8 @@ func (w *WafRuleAPi) AddApi(c *gin.Context) {
 		chsName := ruleInfo.RuleBase.RuleName
 
 		if req.IsManualRule == 1 {
-			existBean := wafRuleService.GetDetailByCodeApi(ruleCode)
-			if existBean.RuleCode != "" {
-				response.FailWithMessage("当前编码已存在，请刷新页面重新尝试", c)
+			if wafRuleService.CheckRuleCodeExistsNormalizedApi(ruleCode) {
+				response.FailWithMessage("当前规则编码已存在（请勿复用已有规则的 rule R... 标识），请刷新页面重新尝试", c)
 				return
 			}
 		}

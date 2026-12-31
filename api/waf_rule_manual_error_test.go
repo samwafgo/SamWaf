@@ -193,3 +193,38 @@ func TestManualRuleAddAndEditReturnSingleJSONOnInvalidRuleName(t *testing.T) {
 		}
 	})
 }
+
+func TestManualRuleAddRejectsNormalizedDuplicateRuleCode(t *testing.T) {
+	setupRuleApiTestDB(t)
+	ruleApi := &WafRuleAPi{}
+
+	// 存量规则的 rule_code 为带横杠 UUID
+	global.GWAF_LOCAL_DB.Create(&model.Rules{
+		BaseOrm:    baseorm.BaseOrm{Id: "id-orig-uuid"},
+		HostCode:   "host-1",
+		RuleCode:   "c85a4f23-992a-4f6b-8f29-a01f9d7b35f0",
+		RuleName:   "orig-rule",
+		RuleStatus: 1,
+	})
+
+	// 手工新建时复用旧规则的无横杠 R<uuid> 标识，必须被拦截
+	dupContent := `rule Rc85a4f23992a4f6b8f29a01f9d7b35f0 "new-rule-name" salience 10 {
+    when
+        MF.URL.Contains("/industry.html?") == true
+    then
+        RF.Ban(60);
+}`
+	_, _, resp := postRuleApiJSON(t, ruleApi.AddApi, map[string]interface{}{
+		"rule_json":      buildManualRuleJSON(t, "new-rule-name", "host-1", dupContent),
+		"is_manual_rule": 1,
+		"rule_content":   dupContent,
+		"rule_code":      "c85a4f23992a4f6b8f29a01f9d7b35f0",
+		"rule_status":    1,
+	})
+	if resp.Code != response.ERROR {
+		t.Fatalf("expected normalized duplicate rule_code to be rejected, got code=%d msg=%q", resp.Code, resp.Msg)
+	}
+	if !strings.Contains(resp.Msg, "已存在") {
+		t.Fatalf("expected duplicate code hint, got %q", resp.Msg)
+	}
+}

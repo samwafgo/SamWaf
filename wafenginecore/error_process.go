@@ -171,12 +171,13 @@ func echoErrorInfo(w http.ResponseWriter, r *http.Request, weblogbean *innerbean
 			responseCode = code
 		}
 	} else {
-		// 默认的阻止页面
-		renderedBytes, err := renderTemplate(global.GLOBAL_DEFAULT_BLOCK_INFO, renderData)
+		// 默认的阻止页面（按请求语言选择内置模板）
+		defaultBlockInfo := global.DefaultBlockInfoForLang(global.ResolvePublicPageLang(r))
+		renderedBytes, err := renderTemplate(defaultBlockInfo, renderData)
 		if err == nil {
 			resBytes = renderedBytes
 		} else {
-			resBytes = []byte(global.GLOBAL_DEFAULT_BLOCK_INFO)
+			resBytes = []byte(defaultBlockInfo)
 		}
 	}
 
@@ -326,12 +327,17 @@ func EchoResponseErrorInfo(resp *http.Response, weblogbean *innerbean.WebLog, ru
 			responseCode = code
 		}
 	} else {
-		// 默认的阻止页面
-		renderedBytes, err := renderTemplate(global.GLOBAL_DEFAULT_BLOCK_INFO, renderData)
+		// 默认的阻止页面（按请求语言选择内置模板）
+		var req *http.Request
+		if resp != nil {
+			req = resp.Request
+		}
+		defaultBlockInfo := global.DefaultBlockInfoForLang(global.ResolvePublicPageLang(req))
+		renderedBytes, err := renderTemplate(defaultBlockInfo, renderData)
 		if err == nil {
 			resBytes = renderedBytes
 		} else {
-			resBytes = []byte(global.GLOBAL_DEFAULT_BLOCK_INFO)
+			resBytes = []byte(defaultBlockInfo)
 		}
 	}
 

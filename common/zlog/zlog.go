@@ -121,8 +121,11 @@ func getFileLogWriter() (writeSyncer zapcore.WriteSyncer) {
 }
 
 func InfoCall(message string, fields ...zap.Field) {
-	callerFields := getCallerInfoForLog()
-	fields = append(fields, callerFields...)
+	if !logger.Core().Enabled(zapcore.InfoLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields = append(sanitizeZapFields(fields), getCallerInfoForLog()...)
 	logger.Info(message, fields...)
 }
 
@@ -155,44 +158,73 @@ func normalizeLogArgs(inter []interface{}) []interface{} {
 }
 
 func Info(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("info", normalizeLogArgs(inter)))
+	if !logger.Core().Enabled(zapcore.InfoLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("info", prepareLogInter(inter)))
 	logger.Info(message, fields...)
 }
 
 func DebugCall(message string, fields ...zap.Field) {
-	callerFields := getCallerInfoForLog()
-	fields = append(fields, callerFields...)
+	if !logger.Core().Enabled(zapcore.DebugLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields = append(sanitizeZapFields(fields), getCallerInfoForLog()...)
 	logger.Debug(message, fields...)
 }
 func Debug(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("debug", normalizeLogArgs(inter)))
+	if !logger.Core().Enabled(zapcore.DebugLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("debug", prepareLogInter(inter)))
 	logger.Debug(message, fields...)
 }
 
 func ErrorCall(message string, fields ...zap.Field) {
-	callerFields := getCallerInfoForLog()
-	fields = append(fields, callerFields...)
+	if !logger.Core().Enabled(zapcore.ErrorLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields = append(sanitizeZapFields(fields), getCallerInfoForLog()...)
 	logger.Error(message, fields...)
 }
 func Error(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("err", normalizeLogArgs(inter)))
-
+	if !logger.Core().Enabled(zapcore.ErrorLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("err", prepareLogInter(inter)))
 	logger.Error(message, fields...)
 }
 
 func WarnCall(message string, fields ...zap.Field) {
-	callerFields := getCallerInfoForLog()
-	fields = append(fields, callerFields...)
+	if !logger.Core().Enabled(zapcore.WarnLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields = append(sanitizeZapFields(fields), getCallerInfoForLog()...)
 	logger.Warn(message, fields...)
 }
 
 // WarnFields 记录带结构化字段的警告。
 func WarnFields(message string, fields ...zap.Field) {
+	if !logger.Core().Enabled(zapcore.WarnLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields = sanitizeZapFields(fields)
 	logger.Warn(message, fields...)
 }
 
 func Warn(message string, inter ...interface{}) {
-	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("warn", normalizeLogArgs(inter)))
+	if !logger.Core().Enabled(zapcore.WarnLevel) {
+		return
+	}
+	message = maskServerLogSecretsInText(message)
+	fields := append([]zap.Field{zap.String("pid", strconv.Itoa(os.Getpid()))}, zap.Any("warn", prepareLogInter(inter)))
 	logger.Warn(message, fields...)
 }
 

@@ -24,7 +24,8 @@ func renderUnmatchedHostPage(content, host string) ([]byte, error) {
 
 // writeUnmatchedHostResponse 使用全局网站的专用模板，状态码固定为 403。
 func writeUnmatchedHostResponse(w http.ResponseWriter, r *http.Request, globalHost *wafenginmodel.HostSafe) []byte {
-	content := global.GLOBAL_DEFAULT_NOT_MATCH_WEBSITE
+	defaultTemplate := global.NotMatchWebsiteTemplateForLang(global.ResolvePublicPageLang(r))
+	content := defaultTemplate
 	var customHeaders string
 	if globalHost != nil {
 		if page, ok := globalHost.BlockingPage["not_match_website"]; ok && page.BlockingType == "not_match_website" && strings.TrimSpace(page.ResponseContent) != "" {
@@ -34,7 +35,7 @@ func writeUnmatchedHostResponse(w http.ResponseWriter, r *http.Request, globalHo
 	}
 	body, err := renderUnmatchedHostPage(content, r.Host)
 	if err != nil {
-		body, _ = renderUnmatchedHostPage(global.GLOBAL_DEFAULT_NOT_MATCH_WEBSITE, r.Host)
+		body, _ = renderUnmatchedHostPage(defaultTemplate, r.Host)
 		customHeaders = ""
 	}
 

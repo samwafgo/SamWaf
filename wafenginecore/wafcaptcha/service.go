@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"html/template"
 	"io/ioutil"
 	"log"
 	"net/http"
@@ -329,25 +330,37 @@ func containsPathTraversal(filePath string) bool {
 		strings.Contains(filePath, "//") // 双正斜杠
 }
 
+// resolveCaptchaLang selects the captcha language ("zh" | "en" | "ru"):
+// ?lang= -> cookie samwaf_lang -> Accept-Language (highest-q supported tag);
+// unknown/empty defaults to en.
+func resolveCaptchaLang(r *http.Request) string {
+	if r == nil {
+		return "en"
+	}
+	if raw := r.URL.Query().Get("lang"); raw != "" {
+		if lang := global.NormalizePublicPageLangTag(raw); lang != "" {
+			return lang
+		}
+		return "en"
+	}
+	if cookie, err := r.Cookie("samwaf_lang"); err == nil && cookie != nil {
+		if lang := global.NormalizePublicPageLangTag(cookie.Value); lang != "" {
+			return lang
+		}
+	}
+	if lang := global.PreferredAcceptLanguage(r.Header.Get("Accept-Language")); lang != "" {
+		return lang
+	}
+	return "en"
+}
+
 // GetClickBasicCaptData 获取基础点击验证码数据
 func (s *CaptchaService) GetClickBasicCaptData(w http.ResponseWriter, r *http.Request) {
 	var capt click.Captcha
 
-	// 首先检查请求参数中是否指定了语言
-	userLang := r.URL.Query().Get("lang")
-
-	// 如果没有指定语言，则检测浏览器语言
-	isChineseUser := false
-	if userLang != "" {
-		// 优先使用用户选择的语言
-		isChineseUser = userLang == "zh"
-		zlog.Debug("使用用户选择的语言", zap.String("language", userLang), zap.Bool("isChineseUser", isChineseUser))
-	} else {
-		// 否则使用浏览器语言
-		acceptLanguage := r.Header.Get("Accept-Language")
-		isChineseUser = strings.Contains(strings.ToLower(acceptLanguage), "zh")
-		zlog.Debug("使用浏览器语言", zap.String("acceptLanguage", acceptLanguage), zap.Bool("isChineseUser", isChineseUser))
-	}
+	lang := resolveCaptchaLang(r)
+	isChineseUser := lang == "zh"
+	zlog.Debug("验证码语言", zap.String("language", lang), zap.Bool("isChineseUser", isChineseUser))
 
 	// 根据用户语言和请求类型选择验证码
 	if r.URL.Query().Get("type") == "light" {
@@ -571,6 +584,10 @@ func (s *CaptchaService) VerifyCaptcha(w http.ResponseWriter, r *http.Request, c
 // 页面里没有占位符（用户用的是自己改造过的旧页面）就在 </body> 前补一块。
 // 这样识别码不依赖"把内置页面覆盖回去"才能生效，用户改过的挑战页一个字都不用动。
 func injectReqUUID(htmlStr, reqUUID string) string {
+	return injectReqUUIDLang(htmlStr, reqUUID, "zh")
+}
+
+func injectReqUUIDLang(htmlStr, reqUUID, lang string) string {
 	if reqUUID == "" {
 		return htmlStr
 	}
@@ -578,8 +595,17 @@ func injectReqUUID(htmlStr, reqUUID string) string {
 	if strings.Contains(htmlStr, reqUUIDPlaceholder) {
 		return strings.ReplaceAll(htmlStr, reqUUIDPlaceholder, esc)
 	}
+	label := "识别码 / Ref: "
+	switch global.NormalizePublicPageLangTag(lang) {
+	case "zh":
+		label = "识别码 / Ref: "
+	case "ru":
+		label = "Идентификатор запроса / Ref: "
+	default:
+		label = "Reference / Ref: "
+	}
 	block := `<div style="margin:10px auto;text-align:center;font-size:12px;color:#8a8f99;word-break:break-all">` +
-		`识别码 / Ref: <code style="font-family:Consolas,Menlo,monospace">` + esc + `</code></div>`
+		label + `<code style="font-family:Consolas,Menlo,monospace">` + esc + `</code></div>`
 	if i := strings.LastIndex(htmlStr, "</body>"); i >= 0 {
 		return htmlStr[:i] + block + htmlStr[i:]
 	}
@@ -634,6 +660,67 @@ func injectContact(htmlStr, contact string) string {
 	return htmlStr + block
 }
 
+// renderCapJsTemplate applies the path prefix, per-language info texts and
+// visitor placeholders to the CapJS challenge page.
+func renderCapJsTemplate(htmlStr string, configStruct model.CaptchaConfig, pathPrefix string, reqUUID string) string {
+	return renderCapJsTemplateLang(htmlStr, configStruct, pathPrefix, reqUUID, "zh")
+}
+
+func renderCapJsTemplateLang(htmlStr string, configStruct model.CaptchaConfig, pathPrefix string, reqUUID string, lang string) string {
+	// 替换路径前缀
+	htmlStr = strings.ReplaceAll(htmlStr, "/samwaf_captcha/", pathPrefix+"/")
+	htmlStr = strings.ReplaceAll(htmlStr, "'/samwaf_captcha'", "'"+pathPrefix+"'")
+	htmlStr = strings.ReplaceAll(htmlStr, "\"/samwaf_captcha\"", "\""+pathPrefix+"\"")
+
+	// 替换中文提示信息
+	zhInfoTitle := configStruct.CapJsConfig.InfoTitle.Zh
+	zhInfoText := configStruct.CapJsConfig.InfoText.Zh
+	if zhInfoTitle == "" {
+		zhInfoTitle = "安全验证"
+	}
+	if zhInfoText == "" {
+		zhInfoText = "为了确保您的访问安全，请完成以下验证"
+	}
+
+	// 替换英文提示信息
+	enInfoTitle := configStruct.CapJsConfig.InfoTitle.En
+	enInfoText := configStruct.CapJsConfig.InfoText.En
+	if enInfoTitle == "" {
+		enInfoTitle = "Security Verification"
+	}
+	if enInfoText == "" {
+		enInfoText = "To ensure the security of your access, please complete the following verification"
+	}
+
+	// 替换俄文提示信息
+	ruInfoTitle := configStruct.CapJsConfig.InfoTitle.Ru
+	ruInfoText := configStruct.CapJsConfig.InfoText.Ru
+	if ruInfoTitle == "" {
+		ruInfoTitle = "Проверка безопасности"
+	}
+	if ruInfoText == "" {
+		ruInfoText = "Для обеспечения безопасности доступа пройдите проверку ниже"
+	}
+
+	// 使用strings.Replace替换HTML中的静态文本（JS 字面量按 JS 转义，HTML 文本按 HTML 转义）
+	jsTitle := func(s string) string { return template.JSEscapeString(s) }
+	jsText := func(s string) string { return template.JSEscapeString(s) }
+	htmlStr = strings.Replace(htmlStr, "infoTitle: '安全验证',", fmt.Sprintf("infoTitle: '%s',", jsTitle(zhInfoTitle)), 1)
+	htmlStr = strings.Replace(htmlStr, "infoText: '为了确保您的访问安全，请完成以下验证',", fmt.Sprintf("infoText: '%s',", jsText(zhInfoText)), 1)
+	htmlStr = strings.Replace(htmlStr, "infoTitle: 'Security Verification',", fmt.Sprintf("infoTitle: '%s',", jsTitle(enInfoTitle)), 1)
+	htmlStr = strings.Replace(htmlStr, "infoText: 'To ensure the security of your access, please complete the following verification',", fmt.Sprintf("infoText: '%s',", jsText(enInfoText)), 1)
+	htmlStr = strings.Replace(htmlStr, "infoTitle: 'Проверка безопасности',", fmt.Sprintf("infoTitle: '%s',", jsTitle(ruInfoTitle)), 1)
+	htmlStr = strings.Replace(htmlStr, "infoText: 'Для обеспечения безопасности доступа пройдите проверку ниже',", fmt.Sprintf("infoText: '%s',", jsText(ruInfoText)), 1)
+
+	// 同时替换HTML中的默认显示文本
+	htmlStr = strings.Replace(htmlStr, "<h2 id=\"info-title\">安全验证</h2>", fmt.Sprintf("<h2 id=\"info-title\">%s</h2>", html.EscapeString(zhInfoTitle)), 1)
+	htmlStr = strings.Replace(htmlStr, "<p id=\"info-text\">为了确保您的访问安全，请完成以下验证</p>", fmt.Sprintf("<p id=\"info-text\">%s</p>", html.EscapeString(zhInfoText)), 1)
+
+	htmlStr = injectReqUUIDLang(htmlStr, reqUUID, lang)
+	htmlStr = injectContact(htmlStr, configStruct.ContactInfo)
+	return htmlStr
+}
+
 // ShowCaptchaHomePage 渲染验证码挑战页。
 //
 // reqUUID 是本次请求的访问识别码，页面上以「[[.SAMWAF_REQ_UUID]]」占位。
@@ -665,7 +752,7 @@ func (s *CaptchaService) ShowCaptchaHomePage(w http.ResponseWriter, r *http.Requ
 		htmlStr = strings.ReplaceAll(htmlStr, "/samwaf_captcha/", pathPrefix+"/")
 		htmlStr = strings.ReplaceAll(htmlStr, "'/samwaf_captcha'", "'"+pathPrefix+"'")
 		htmlStr = strings.ReplaceAll(htmlStr, "\"/samwaf_captcha\"", "\""+pathPrefix+"\"")
-		htmlStr = injectReqUUID(htmlStr, reqUUID)
+		htmlStr = injectReqUUIDLang(htmlStr, reqUUID, resolveCaptchaLang(r))
 		htmlStr = injectContact(htmlStr, configStruct.ContactInfo)
 
 		w.Write([]byte(htmlStr))
@@ -678,49 +765,8 @@ func (s *CaptchaService) ShowCaptchaHomePage(w http.ResponseWriter, r *http.Requ
 			return
 		}
 
-		// 准备替换的数据
-		htmlStr := string(htmlContent)
-
-		// 替换路径前缀
-		htmlStr = strings.ReplaceAll(htmlStr, "/samwaf_captcha/", pathPrefix+"/")
-		htmlStr = strings.ReplaceAll(htmlStr, "'/samwaf_captcha'", "'"+pathPrefix+"'")
-		htmlStr = strings.ReplaceAll(htmlStr, "\"/samwaf_captcha\"", "\""+pathPrefix+"\"")
-
-		// 替换中文提示信息
-		zhInfoTitle := configStruct.CapJsConfig.InfoTitle.Zh
-		zhInfoText := configStruct.CapJsConfig.InfoText.Zh
-		if zhInfoTitle == "" {
-			zhInfoTitle = "安全验证"
-		}
-		if zhInfoText == "" {
-			zhInfoText = "为了确保您的访问安全，请完成以下验证"
-		}
-
-		// 替换英文提示信息
-		enInfoTitle := configStruct.CapJsConfig.InfoTitle.En
-		enInfoText := configStruct.CapJsConfig.InfoText.En
-		if enInfoTitle == "" {
-			enInfoTitle = "Security Verification"
-		}
-		if enInfoText == "" {
-			enInfoText = "To ensure the security of your access, please complete the following verification"
-		}
-
-		// 使用strings.Replace替换HTML中的静态文本
-		htmlStr = strings.Replace(htmlStr, "infoTitle: '安全验证',", fmt.Sprintf("infoTitle: '%s',", zhInfoTitle), 1)
-		htmlStr = strings.Replace(htmlStr, "infoText: '为了确保您的访问安全，请完成以下验证',", fmt.Sprintf("infoText: '%s',", zhInfoText), 1)
-		htmlStr = strings.Replace(htmlStr, "infoTitle: 'Security Verification',", fmt.Sprintf("infoTitle: '%s',", enInfoTitle), 1)
-		htmlStr = strings.Replace(htmlStr, "infoText: 'To ensure the security of your access, please complete the following verification',", fmt.Sprintf("infoText: '%s',", enInfoText), 1)
-
-		// 同时替换HTML中的默认显示文本
-		htmlStr = strings.Replace(htmlStr, "<h2 id=\"info-title\">安全验证</h2>", fmt.Sprintf("<h2 id=\"info-title\">%s</h2>", zhInfoTitle), 1)
-		htmlStr = strings.Replace(htmlStr, "<p id=\"info-text\">为了确保您的访问安全，请完成以下验证</p>", fmt.Sprintf("<p id=\"info-text\">%s</p>", zhInfoText), 1)
-
-		htmlStr = injectReqUUID(htmlStr, reqUUID)
-		htmlStr = injectContact(htmlStr, configStruct.ContactInfo)
-
 		// 输出修改后的HTML
-		w.Write([]byte(htmlStr))
+		w.Write([]byte(renderCapJsTemplateLang(string(htmlContent), configStruct, pathPrefix, reqUUID, resolveCaptchaLang(r))))
 	}
 }
 

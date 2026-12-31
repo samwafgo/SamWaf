@@ -103,6 +103,11 @@ func LoadAndInitConfig() {
 		}
 		configChanged = true
 	}
+	if config.IsSet("public_page_lang") {
+		global.GWAF_PUBLIC_PAGE_LANG = config.GetString("public_page_lang") //内置公开页面语言: auto|zh|en|ru
+	} else {
+		global.GWAF_PUBLIC_PAGE_LANG = "auto"
+	}
 	loadAdminTitles(config)
 	loadLogExportConfig(config)
 	loadACMEConfig(config)
@@ -191,8 +196,8 @@ func LoadAndInitConfig() {
 			global.GWAF_APP_OP_PASSWORD = newOpPwd
 			configChanged = true
 			fmt.Printf("%s\tINFO\t==========================================\n", currentTime)
-			fmt.Printf("%s\tINFO\t应用管理操作密码（首次自动生成）: %s\n", currentTime, newOpPwd)
-			fmt.Printf("%s\tINFO\t请妥善保管；忘记可清空 conf/config.yml 中 application_op_password 字段后重启重新生成\n", currentTime)
+			fmt.Printf("%s\tINFO\tApplication operation password generated on first start and saved to conf/config.yml\n", currentTime)
+			fmt.Printf("%s\tINFO\tKeep it safe; if you forget it, clear application_op_password in conf/config.yml and restart to regenerate it\n", currentTime)
 			fmt.Printf("%s\tINFO\t==========================================\n", currentTime)
 		}
 	} else {
@@ -420,7 +425,7 @@ func LoadAndInitConfig() {
 		global.GWAF_SECURITY_ENTRY_PATH = generateSecurityEntryPath()
 		config.Set("security.entry_path", global.GWAF_SECURITY_ENTRY_PATH)
 		configChanged = true
-		fmt.Printf("%s\tINFO\t安全路径入口已启用，自动生成访问码: %s\n", currentTime, global.GWAF_SECURITY_ENTRY_PATH)
+		fmt.Printf("%s\tINFO\tSecurity entry path enabled; generated access path saved to conf/config.yml\n", currentTime)
 	}
 
 	//配置和提取应急路径
@@ -435,7 +440,7 @@ func LoadAndInitConfig() {
 		global.GWAF_SECURITY_EMERGENCY_PATH = generateSecurityEntryPath()
 		config.Set("security.emergency_path", global.GWAF_SECURITY_EMERGENCY_PATH)
 		configChanged = true
-		fmt.Printf("%s\tINFO\t应急恢复路径已生成: %s\n", currentTime, global.GWAF_SECURITY_EMERGENCY_PATH)
+		fmt.Printf("%s\tINFO\tEmergency recovery path ensured (stored in conf/config.yml security.emergency_path)\n", currentTime)
 	}
 
 	// Cache后端配置
@@ -1003,7 +1008,7 @@ func UpdateSecurityEntry(entryEnable bool, entryPath string) error {
 	// 如果启用且路径为空，自动生成18位随机码
 	if entryEnable && entryPath == "" {
 		entryPath = generateSecurityEntryPath()
-		fmt.Printf("%s\tINFO\t安全路径已启用，自动生成访问码: %s\n", currentTime, entryPath)
+		fmt.Printf("%s\tINFO\tSecurity path entry enabled; access code generated and stored in conf/config.yml security.entry_path\n", currentTime)
 	}
 
 	config.Set("security.entry_enable", entryEnable)
@@ -1019,7 +1024,7 @@ func UpdateSecurityEntry(entryEnable bool, entryPath string) error {
 		return err
 	}
 
-	fmt.Printf("%s\tINFO\tsecurity entry config updated: enable=%v path=%s\n", currentTime, entryEnable, entryPath)
+	fmt.Printf("%s\tINFO\tsecurity entry config updated: enable=%v (path stored in conf/config.yml security.entry_path)\n", currentTime, entryEnable)
 	return nil
 }
 

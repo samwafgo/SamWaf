@@ -11,7 +11,7 @@ import (
 )
 
 func (waf *WafEngine) writeBackendUnavailableResponse(w http.ResponseWriter, r *http.Request, host string, statusCode int) error {
-	body := []byte(global.GLOBAL_DEFAULT_BACKEND_UNAVAILABLE)
+	body := []byte(global.BackendUnavailableTemplateForLang(global.ResolvePublicPageLang(r)))
 	header := w.Header()
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Cache-Control", "no-store")

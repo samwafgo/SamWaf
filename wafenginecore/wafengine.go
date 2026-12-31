@@ -276,7 +276,7 @@ func (waf *WafEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer settleTraffic()
 		//检测网站是否已关闭
 		if hostTarget.Host.START_STATUS == 1 {
-			resBytes := []byte("<html><head><title>网站已关闭</title></head><body><center><h1>当前访问网站已关闭</h1> <br><h3></h3></center></body> </html>")
+			resBytes := []byte(global.ClosedWebsiteTemplateForLang(global.ResolvePublicPageLang(r)))
 
 			w.WriteHeader(http.StatusServiceUnavailable)
 			if _, writeErr := w.Write(resBytes); writeErr != nil {

@@ -33,6 +33,16 @@ func generateSecurityEntryPath() string {
 	return string(result)
 }
 
+// resolveInitialUserCode 首次初始化时生成非空 user_code：优先取机器 ID，异常或空串时回退随机码。
+func resolveInitialUserCode(getMachineID func() (string, error)) string {
+	id, err := getMachineID()
+	id = strings.TrimSpace(id)
+	if err != nil || id == "" {
+		return "RAD" + uuid.GenUUID()
+	}
+	return id
+}
+
 // 加载配置并初始化
 func LoadAndInitConfig() {
 	// 格式化当前时间为指定格式
@@ -69,15 +79,9 @@ func LoadAndInitConfig() {
 		}
 	}
 	if config.IsSet("user_code") == false {
-		id, err := machineid.ID()
-		if err != nil {
-			newcode := "RAD" + uuid.GenUUID()
-			config.Set("user_code", newcode)
-			global.GWAF_USER_CODE = newcode
-		} else {
-			config.Set("user_code", id)
-			global.GWAF_USER_CODE = id
-		}
+		newcode := resolveInitialUserCode(machineid.ID)
+		config.Set("user_code", newcode)
+		global.GWAF_USER_CODE = newcode
 		configChanged = true
 	} else {
 		global.GWAF_USER_CODE = config.GetString("user_code")

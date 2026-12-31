@@ -38,6 +38,9 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 	var isRce bool
 	var RceName string
 	var matchDetail *detection.MatchDetail
+	var checkedRawCookies bool
+	var checkedRawBody bool
+	var checkedJSONValues bool
 	queryValues, queryAmbiguous := extractQueryParamsForDetect(r, weblogbean)
 	urlPath := weblogbean.URL
 	if r != nil && r.URL != nil {
@@ -48,9 +51,12 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 		if ok, name := wafdefenserce.DetermineRCE(urlPath); ok {
 			isRce, RceName = ok, name
 			matchDetail = detection.NewMatchDetail("RCE", "path", "", "raw", "rce_rule", name, urlPath, false)
-		} else if ok, name := wafdefenserce.DetermineRCE(weblogbean.COOKIES); ok {
-			isRce, RceName = ok, name
-			matchDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", name, weblogbean.COOKIES, false)
+		} else {
+			checkedRawCookies = true
+			if ok, name := wafdefenserce.DetermineRCE(weblogbean.COOKIES); ok {
+				isRce, RceName = ok, name
+				matchDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", name, weblogbean.COOKIES, false)
+			}
 		}
 		if !isRce {
 			for rawKey, vals := range queryValues {
@@ -76,6 +82,7 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 			}
 		}
 		if !isRce && rawBody != "" {
+			checkedRawBody = true
 			if ok, name := wafdefenserce.DetermineRCE(rawBody); ok {
 				isRce, RceName = ok, name
 				matchDetail = detection.NewMatchDetail("RCE", "body", "", "raw", "rce_rule", name, rawBody, weblogbean.HasAmbiguousBodyType)
@@ -107,12 +114,21 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 			if ok, name := wafdefenserce.DetermineRCE(urlPath); ok {
 				isRce, RceName = ok, name
 				matchDetail = detection.NewMatchDetail("RCE", "path", "", "raw", "rce_rule", name, urlPath, false)
-			} else if ok, name := wafdefenserce.DetermineRCE(weblogbean.RawQuery, weblogbean.URL); ok {
-				isRce, RceName = ok, name
-				matchDetail = detection.NewMatchDetail("RCE", "query", "", "raw", "rce_rule", name, weblogbean.RawQuery, queryAmbiguous)
-			} else if ok, name := wafdefenserce.DetermineRCE(weblogbean.COOKIES); ok {
-				isRce, RceName = ok, name
-				matchDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", name, weblogbean.COOKIES, false)
+			} else if (weblogbean.RawQuery != "" || weblogbean.URL != urlPath) && func() bool {
+				ok, name := wafdefenserce.DetermineRCE(weblogbean.RawQuery, weblogbean.URL)
+				if ok {
+					isRce, RceName = ok, name
+					matchDetail = detection.NewMatchDetail("RCE", "query", "", "raw", "rce_rule", name, weblogbean.RawQuery, queryAmbiguous)
+				}
+				return ok
+			}() {
+				// 已在条件内命中
+			} else {
+				checkedRawCookies = true
+				if ok, name := wafdefenserce.DetermineRCE(weblogbean.COOKIES); ok {
+					isRce, RceName = ok, name
+					matchDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", name, weblogbean.COOKIES, false)
+				}
 			}
 		}
 	}
@@ -127,6 +143,7 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 			}
 		}
 		if !isRce {
+			checkedJSONValues = true
 			for i, v := range weblogbean.BodyValues {
 				field := fieldAt(weblogbean.BodyFields, i)
 				if isBodyFieldExcluded(field) || isFieldAllowedByRule(weblogbean, "RCE", field, weblogbean.HasAmbiguousBodyType) {
@@ -164,7 +181,8 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 		}
 	}
 	// 非跳过整串的 rawBody 兜底（放到 formValue 之后，优先保留字段级归因，覆盖率不变）
-	if !isRce && rawBody != "" {
+	if !isRce && !checkedRawBody && rawBody != "" {
+		checkedRawBody = true
 		if ok, name := wafdefenserce.DetermineRCE(rawBody); ok {
 			isRce, RceName = ok, name
 			matchDetail = detection.NewMatchDetail("RCE", "body", "", "raw", "rce_rule", name, rawBody, weblogbean.HasAmbiguousBodyType)
@@ -196,11 +214,13 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 		var hit bool
 		var name string
 		var bodyDetail *detection.MatchDetail
-		if ok, n := wafdefenserce.DetermineRCE(weblogbean.CookiesDecoded); ok {
-			hit, name = ok, n
-			bodyDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", n, weblogbean.CookiesDecoded, false)
+		if weblogbean.CookiesDecoded != "" && (!checkedRawCookies || weblogbean.CookiesDecoded != weblogbean.COOKIES) {
+			if ok, n := wafdefenserce.DetermineRCE(weblogbean.CookiesDecoded); ok {
+				hit, name = ok, n
+				bodyDetail = detection.NewMatchDetail("RCE", "cookie", "", "raw", "rce_rule", n, weblogbean.CookiesDecoded, false)
+			}
 		}
-		if !hit {
+		if !hit && !checkedJSONValues {
 			for i, v := range weblogbean.BodyValues {
 				field := fieldAt(weblogbean.BodyFields, i)
 				if isBodyFieldExcluded(field) || isFieldAllowedByRule(weblogbean, "RCE", field, weblogbean.HasAmbiguousBodyType) { // E
@@ -213,7 +233,7 @@ func (waf *WafEngine) CheckRce(r *http.Request, weblogbean *innerbean.WebLog, fo
 				}
 			}
 		}
-		if !hit && decodedBody != "" {
+		if !hit && decodedBody != "" && (!checkedRawBody || decodedBody != rawBody) {
 			if ok, n := wafdefenserce.DetermineRCE(decodedBody); ok {
 				hit, name = ok, n
 				bodyDetail = detection.NewMatchDetail("RCE", "body", "", "raw", "rce_rule", n, decodedBody, weblogbean.HasAmbiguousBodyType)

@@ -288,9 +288,8 @@ func (m *wafSystenService) run() {
 		},
 	})
 
-	// 创建owasp 管理器（支持热重载）
+	// 仅由管理器持有当前实例，避免热重载后全局变量仍引用初始规则集。
 	global.GWAF_OWASP_MANAGER = wafowasp.NewOwaspManager(utils.GetCurrentDir())
-	global.GWAF_OWASP = global.GWAF_OWASP_MANAGER.Current()
 	// 注入升级上下文：避免 wafowasp → global 的循环依赖
 	wafowasp.ConfigureUpgrader(wafowasp.UpgradeConfig{
 		UpdateVersionURL: global.GUPDATE_VERSION_URL,

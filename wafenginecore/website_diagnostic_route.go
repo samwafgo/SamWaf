@@ -166,23 +166,26 @@ func resolveRequestHostWithListenPort(rt *routingTable, authority, listenPort st
 	if trace && m.Found {
 		m.Steps = append(m.Steps, m.Kind+"="+m.Code)
 	}
-	if targetHost, ok := rt.HostTargetNoPort["*"]; ok {
-		m.Host = targetHost
-		target, ok = rt.HostTarget[m.Host]
-		if ok {
-			m.Found, m.Code, m.Kind = true, target.Host.Code, "catch_all_no_port"
-			m.CatchAllLog = "触发*逻辑和来源port"
-			if trace {
-				m.Steps = append(m.Steps, m.Kind+"="+m.Code)
+	// "*" 通配站点仅在精确域名、泛域名与绑定多域名均未命中时作为兜底，避免覆盖已命中的具体站点。
+	if !m.Found {
+		if targetHost, ok := rt.HostTargetNoPort["*"]; ok {
+			m.Host = targetHost
+			target, ok = rt.HostTarget[m.Host]
+			if ok {
+				m.Found, m.Code, m.Kind = true, target.Host.Code, "catch_all_no_port"
+				m.CatchAllLog = "触发*逻辑和来源port"
+				if trace {
+					m.Steps = append(m.Steps, m.Kind+"="+m.Code)
+				}
 			}
-		}
-	} else {
-		target, ok = rt.HostTarget["*:"+m.Port]
-		if ok {
-			m.Found, m.Code, m.Kind = true, target.Host.Code, "catch_all"
-			m.CatchAllLog = "触发*逻辑"
-			if trace {
-				m.Steps = append(m.Steps, m.Kind+"="+m.Code)
+		} else {
+			target, ok = rt.HostTarget["*:"+m.Port]
+			if ok {
+				m.Found, m.Code, m.Kind = true, target.Host.Code, "catch_all"
+				m.CatchAllLog = "触发*逻辑"
+				if trace {
+					m.Steps = append(m.Steps, m.Kind+"="+m.Code)
+				}
 			}
 		}
 	}

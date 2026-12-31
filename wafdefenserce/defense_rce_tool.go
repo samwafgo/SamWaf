@@ -49,24 +49,70 @@ func osCmdInjection(args ...string) (bool, string) {
 		if strings.TrimSpace(arg) == "" {
 			continue
 		}
-		if matchRceRegexes(arg) {
+		rawMask, hadObf := scanRawMask(arg)
+		if rawMask&^ruleDistinctWord != 0 && matchRceRegexesByMask(arg, rawMask) {
 			return true, "存在OS命令注入"
 		}
-		// D1-6：仅当含混淆字符时才反混淆后复判，缩小误报面
-		if deobf, hadObf := cmdLineNormalize(arg); hadObf {
-			if matchRceRegexes(deobf) {
+		// D1-6：仅当含混淆字符时才流式反混淆后复判，未命中候选位图时 0 分配跳过
+		if hadObf {
+			deobfMask := scanDeobfStreamMask(arg)
+			if deobfMask == 0 {
+				continue
+			}
+			deobf := buildDeobfString(arg)
+			if deobfMask&^ruleDistinctWord != 0 && matchRceRegexesByMask(deobf, deobfMask) {
 				return true, "存在OS命令注入(反混淆)"
 			}
 			// 独特命令“去混淆后有、原串无” → 混淆凑出的命令名(who^ami)，避开 prose 里的裸命令词
-			if reDistinctCmdWord.MatchString(deobf) && !reDistinctCmdWord.MatchString(strings.ToLower(arg)) {
-				return true, "存在OS命令注入(反混淆)"
+			if deobfMask&ruleDistinctWord != 0 && rawMask&ruleDistinctWord == 0 {
+				if reDistinctCmdWord.MatchString(deobf) && !reDistinctCmdWord.MatchString(arg) {
+					return true, "存在OS命令注入(反混淆)"
+				}
 			}
 		}
 	}
 	return false, "未知"
 }
 
-// matchRceRegexes 跑全部 OS 命令注入正则(原串/反混淆串共用)
+// matchRceRegexesByMask 仅对预筛命中的候选位执行原生正则确认
+func matchRceRegexesByMask(arg string, mask uint32) bool {
+	if mask&ruleSubstDollar != 0 && reSubstDollar.MatchString(arg) {
+		return true
+	}
+	if mask&ruleSubstBacktick != 0 && reSubstBacktick.MatchString(arg) {
+		return true
+	}
+	if mask&ruleMetaCmd != 0 && reMetaCmd.MatchString(arg) {
+		return true
+	}
+	if mask&ruleArgCmd != 0 && reArgCmd.MatchString(arg) {
+		return true
+	}
+	if mask&ruleBareId != 0 && reBareId.MatchString(arg) {
+		return true
+	}
+	if mask&ruleWinSub != 0 && reWinSub.MatchString(arg) {
+		return true
+	}
+	if mask&ruleWinDestructive != 0 && reWinDestructive.MatchString(arg) {
+		return true
+	}
+	if mask&rulePwsh != 0 && rePwsh.MatchString(arg) {
+		return true
+	}
+	if mask&ruleMetaInterp != 0 && reMetaInterp.MatchString(arg) {
+		return true
+	}
+	if mask&ruleMetaNetCmd != 0 && reMetaNetCmd.MatchString(arg) {
+		return true
+	}
+	if mask&ruleSendmailOpt != 0 && reSendmailOpt.MatchString(arg) {
+		return true
+	}
+	return false
+}
+
+// matchRceRegexes 跑全部 OS 命令注入正则(保留供单测/内部复用)
 func matchRceRegexes(arg string) bool {
 	return reSubstDollar.MatchString(arg) || reSubstBacktick.MatchString(arg) ||
 		reMetaCmd.MatchString(arg) || reArgCmd.MatchString(arg) || reBareId.MatchString(arg) ||
@@ -77,14 +123,19 @@ func matchRceRegexes(arg string) bool {
 // cmdLineNormalize 反混淆：$IFS→空格、删 \ " ' ^、压缩空白、小写。返回(反混淆串, 原串是否含混淆字符)。
 // 不动 ; & | 等分隔符，保留操作符上下文供既有正则复判。
 func cmdLineNormalize(s string) (string, bool) {
-	hadObf := strings.ContainsAny(s, "\\\"'^") || reIFS.MatchString(s)
+	hadObf := strings.ContainsAny(s, "\\\"'^")
+	if !hadObf && strings.IndexByte(s, '$') >= 0 {
+		for i := 0; i < len(s); i++ {
+			if s[i] == '$' && matchIFSLen(s, i) > 0 {
+				hadObf = true
+				break
+			}
+		}
+	}
 	if !hadObf {
 		return s, false
 	}
-	out := reIFS.ReplaceAllString(s, " ")
-	out = cmdObfCharsDelete.Replace(out)
-	out = reMultiSpace.ReplaceAllString(out, " ")
-	return strings.ToLower(out), true
+	return buildDeobfString(s), true
 }
 
 func phpRCE(args ...string) (bool, string) {

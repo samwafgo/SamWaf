@@ -322,6 +322,48 @@ func TestGetOrgContent(t *testing.T) {
 	}
 }
 
+func TestGetOrgContentUTF8Replay(t *testing.T) {
+	waf := &WafEngine{}
+	for _, tc := range []struct {
+		name        string
+		contentType string
+		encoding    string
+		body        string
+	}{
+		{"auto", "application/json", "", `{"text":"` + strings.Repeat("中", encodingDetectPeekSize) + `"}`},
+		{"explicit", "text/plain; charset=utf-8", "identity", "正文\xff"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{Header: make(http.Header), Body: io.NopCloser(strings.NewReader(tc.body))}
+			resp.Header.Set("Content-Type", tc.contentType)
+			resp.Header.Set("Content-Encoding", tc.encoding)
+			got, charset, err := waf.getOrgContent(resp, false, "")
+			if err != nil || charset != "utf-8" || string(got) != tc.body {
+				t.Fatalf("unexpected decoded body: charset=%q len=%d err=%v", charset, len(got), err)
+			}
+			replay, err := io.ReadAll(resp.Body)
+			if err != nil || string(replay) != tc.body {
+				t.Fatalf("unexpected replay: len=%d err=%v", len(replay), err)
+			}
+		})
+	}
+}
+
+func BenchmarkGetOrgContentUTF8(b *testing.B) {
+	waf := &WafEngine{}
+	body := bytes.Repeat([]byte("a"), 100<<10)
+	header := http.Header{"Content-Type": {"text/plain; charset=utf-8"}}
+	b.ReportAllocs()
+	b.SetBytes(int64(len(body)))
+	for b.Loop() {
+		resp := &http.Response{Header: header, Body: io.NopCloser(bytes.NewReader(body))}
+		got, _, err := waf.getOrgContent(resp, false, "")
+		if err != nil || len(got) != len(body) {
+			b.Fatalf("unexpected response: len=%d err=%v", len(got), err)
+		}
+	}
+}
+
 // 测试Transfer-Encoding: chunked的情况
 func TestGetOrgContentWithChunkedEncoding(t *testing.T) {
 	t.Parallel()

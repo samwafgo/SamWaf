@@ -196,7 +196,7 @@ func (waf *WafEngine) compressContent(res *http.Response, isStaticAssist bool, i
 	return
 }
 
-// 获取原始内容
+// getOrgContent 解压并转换响应正文。未压缩的 UTF-8 正文与重置后的 resp.Body 共享字节，调用方应只读使用。
 func (waf *WafEngine) getOrgContent(resp *http.Response, isStaticAssist bool, defaultEncoding string) (cntBytes []byte, encodeType string, err error) {
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -212,7 +212,8 @@ func (waf *WafEngine) getOrgContent(resp *http.Response, isStaticAssist bool, de
 
 	// 根据内容编码处理压缩（从独立reader读取，保持resp.Body完整不被消耗）
 	var bodyReader io.Reader
-	switch resp.Header.Get("Content-Encoding") {
+	contentEncoding := resp.Header.Get("Content-Encoding")
+	switch contentEncoding {
 	case "gzip":
 		gzipReader, gzipErr := gzip.NewReader(bytes.NewReader(bodyBytes))
 		if gzipErr != nil {
@@ -308,6 +309,9 @@ func (waf *WafEngine) getOrgContent(resp *http.Response, isStaticAssist bool, de
 
 	// UTF-8内容无需转换直接读取，避免个别非法字节被解码器替换为U+FFFD导致内容变动
 	if strings.EqualFold(charsetNameFinal, "utf-8") {
+		if contentEncoding == "" || strings.EqualFold(contentEncoding, "identity") {
+			return bodyBytes, "utf-8", nil
+		}
 		resBodyBytes, readErr := io.ReadAll(bufReader)
 		if readErr != nil {
 			zlog.Warn("读取响应体失败: %v", readErr)

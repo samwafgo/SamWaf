@@ -501,3 +501,30 @@ func TestHealthTransportConcurrentAccess(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestProbeWildcardLoadBalanceUsesBackendIP(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	ip, portStr, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, _ := strconv.Atoi(portStr)
+
+	host := model.Hosts{
+		Host:                "*",
+		Remote_host:         "http://*",
+		Remote_ip:           "",
+		Remote_port:         0,
+		IsEnableLoadBalance: 1,
+	}
+	got := Probe(context.Background(), host, ip, port, probeConfig(), "0", false)
+	if got.Outcome != Passed || got.StatusCode != http.StatusOK {
+		t.Fatalf("wildcard LB probe failed: %+v", got)
+	}
+	if got.DialAddress != net.JoinHostPort(ip, portStr) {
+		t.Fatalf("unexpected dial address: %q", got.DialAddress)
+	}
+}

@@ -116,7 +116,11 @@ func probe(ctx context.Context, host model.Hosts, ip string, port int, config mo
 	if checkPath == "" {
 		checkPath = "/"
 	}
-	targetBase := utils.BuildBackendTargetURL(host.Remote_host, host.Remote_port, host.Remote_ip, host.Host == "*")
+	fallbackIP := host.Remote_ip
+	if host.IsEnableLoadBalance > 0 && strings.TrimSpace(ip) != "" {
+		fallbackIP = ip
+	}
+	targetBase := utils.BuildBackendTargetURL(host.Remote_host, host.Remote_port, fallbackIP, host.Host == "*")
 	result.URL = targetBase + checkPath
 	parsedURL, err := url.Parse(result.URL)
 	if err != nil || parsedURL.Host == "" || strings.Contains(parsedURL.Host, "*") {

@@ -97,8 +97,11 @@ func TestHealthTestValidation(t *testing.T) {
 		{"codes range", func(r *request.WafHostHealthTestReq) {
 			r.HealthyJSON = strings.ReplaceAll(r.HealthyJSON, "200,", "600,")
 		}},
-		{"invalid ip", func(r *request.WafHostHealthTestReq) { r.RemoteIP = "invalid" }},
+		{"invalid ip", func(r *request.WafHostHealthTestReq) { r.RemoteIP = "127.0.0.1:8080" }},
+		{"port zero single", func(r *request.WafHostHealthTestReq) { r.RemotePort = 0 }},
 		{"invalid port", func(r *request.WafHostHealthTestReq) { r.RemotePort = 65536 }},
+		{"lb port negative", func(r *request.WafHostHealthTestReq) { r.IsEnableLoadBalance = 1; r.RemotePort = -1 }},
+		{"lb port overflow", func(r *request.WafHostHealthTestReq) { r.IsEnableLoadBalance = 1; r.RemotePort = 65536 }},
 		{"origin userinfo", func(r *request.WafHostHealthTestReq) { r.RemoteHost = "http://user:secret@origin.example" }},
 		{"origin port", func(r *request.WafHostHealthTestReq) { r.RemoteHost = "http://origin.example:80" }},
 		{"origin path", func(r *request.WafHostHealthTestReq) { r.RemoteHost = "http://origin.example/path" }},
@@ -119,6 +122,93 @@ func TestHealthTestValidation(t *testing.T) {
 	base.Limit = 0
 	if _, err := validateHealthTest(&base); err != nil || base.Limit != 5 {
 		t.Fatalf("default batch: %v %d", err, base.Limit)
+	}
+
+	lbEmptyOrigin := base
+	lbEmptyOrigin.IsEnableLoadBalance = 1
+	lbEmptyOrigin.RemoteIP = ""
+	lbEmptyOrigin.RemotePort = 0
+	if _, err := validateHealthTest(&lbEmptyOrigin); err != nil {
+		t.Fatalf("lb with empty single origin should pass: %v", err)
+	}
+
+	lbLegacyIP := base
+	lbLegacyIP.IsEnableLoadBalance = 1
+	lbLegacyIP.RemoteIP = "127.0.0.1:8080"
+	lbLegacyIP.RemotePort = 0
+	if _, err := validateHealthTest(&lbLegacyIP); err != nil {
+		t.Fatalf("lb should ignore unused single remote_ip: %v", err)
+	}
+
+	domainOrigin := base
+	domainOrigin.RemoteIP = "backend.internal"
+	if _, err := validateHealthTest(&domainOrigin); err != nil {
+		t.Fatalf("single origin domain remote_ip should pass: %v", err)
+	}
+
+	ipv6Origin := base
+	ipv6Origin.RemoteIP = "[::1]"
+	if _, err := validateHealthTest(&ipv6Origin); err != nil || ipv6Origin.RemoteIP != "::1" {
+		t.Fatalf("single origin bracketed ipv6 should normalize: err=%v ip=%q", err, ipv6Origin.RemoteIP)
+	}
+}
+
+func TestHealthTestLoadBalanceWithoutSingleOriginFields(t *testing.T) {
+	var hits atomic.Int32
+	b1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.WriteHeader(200) }))
+	defer b1.Close()
+	b2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.WriteHeader(200) }))
+	defer b2.Close()
+
+	setupNotifyTestEnv(t, &model.Hosts{}, &model.LoadBalance{})
+	ip1, portStr1, err := net.SplitHostPort(b1.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port1, _ := strconv.Atoi(portStr1)
+	_, portStr2, err := net.SplitHostPort(b2.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port2, _ := strconv.Atoi(portStr2)
+
+	host := model.Hosts{
+		BaseOrm:             baseorm.BaseOrm{Id: "lb-zero-origin-id", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE},
+		Code:                "lb-zero-origin",
+		Host:                "lb.example",
+		Remote_host:         "http://origin.example",
+		IsEnableLoadBalance: 1,
+	}
+	if err := global.GWAF_LOCAL_DB.Create(&host).Error; err != nil {
+		t.Fatal(err)
+	}
+	lbs := []model.LoadBalance{
+		{BaseOrm: baseorm.BaseOrm{Id: "lb-node-1", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE}, HostCode: host.Code, Remote_ip: ip1, Remote_port: port1},
+		{BaseOrm: baseorm.BaseOrm{Id: "lb-node-2", Tenant_ID: global.GWAF_TENANT_ID, USER_CODE: global.GWAF_USER_CODE}, HostCode: host.Code, Remote_ip: "localhost", Remote_port: port2},
+	}
+	for i := range lbs {
+		if err := global.GWAF_LOCAL_DB.Create(&lbs[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	req := healthTestRequest(t, b1)
+	req.Code = host.Code
+	req.IsEnableLoadBalance = 1
+	req.RemoteIP = ""
+	req.RemotePort = 0
+
+	code, data, msg := callHealthTest(t, req)
+	if code != 0 || data.Total != 2 || len(data.Results) != 2 || data.NextOffset != -1 {
+		t.Fatalf("code=%d data=%+v msg=%s", code, data, msg)
+	}
+	for i, res := range data.Results {
+		if res.Outcome != wafhealth.Passed || res.StatusCode != 200 {
+			t.Fatalf("node %d unexpected result: %+v", i, res)
+		}
+	}
+	if data.Results[0].BackPort != port1 || data.Results[1].BackPort != port2 || hits.Load() != 2 {
+		t.Fatalf("unexpected ports/hits: results=%+v hits=%d", data.Results, hits.Load())
 	}
 }
 

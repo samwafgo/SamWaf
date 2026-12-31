@@ -235,10 +235,12 @@ type CaptchaConfig struct {
 		InfoTitle           struct {
 			En string `json:"en,omitempty"` // English title
 			Zh string `json:"zh,omitempty"` // Chinese title
+			Ru string `json:"ru,omitempty"` // Russian title
 		} `json:"infoTitle,omitempty"` // Multi-language info title
 		InfoText struct {
 			En string `json:"en,omitempty"` // English text
 			Zh string `json:"zh,omitempty"` // Chinese text
+			Ru string `json:"ru,omitempty"` // Russian text
 		} `json:"infoText,omitempty"` // Multi-language info text
 	} `json:"cap_js_config"`
 }

@@ -307,14 +307,13 @@ func (web *WafWebManager) initRouter(r *gin.Engine) {
 	// 应急恢复页面（随机路径，无需认证，先于 NoRoute/静态文件注册）
 	if global.GWAF_SECURITY_EMERGENCY_PATH != "" {
 		emergencyPath := "/" + global.GWAF_SECURITY_EMERGENCY_PATH
-		// 注入应急路径占位符，供页面 JS 推导 API 基础路径
-		renderedPage := strings.ReplaceAll(emergencyPageHTML, "{{EMERGENCY_PATH}}", global.GWAF_SECURITY_EMERGENCY_PATH)
 		r.GET(emergencyPath, func(c *gin.Context) {
+			lang := emergencyPageLangForRequest(c.Request)
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
-			c.String(200, renderedPage)
+			c.String(200, renderEmergencyPage(global.GWAF_SECURITY_EMERGENCY_PATH, lang))
 		})
-		zlog.Info(web.LogName, "emergency page registered at: "+emergencyPath)
+		zlog.Info(web.LogName, "emergency recovery page registered (path stored in conf/config.yml security.emergency_path)")
 	}
 
 	if global.GWAF_RELEASE == "true" {
@@ -428,7 +427,7 @@ func (web *WafWebManager) StartLocalServer() error {
 	// 始终使用 securityPathHandler 包装，内部动态检查全局开关，无需重启即可生效
 	handler := &securityPathHandler{inner: r}
 	if global.GWAF_SECURITY_ENTRY_ENABLE && global.GWAF_SECURITY_ENTRY_PATH != "" {
-		zlog.Info(web.LogName, "安全路径入口已启用，访问码: "+global.GWAF_SECURITY_ENTRY_PATH)
+		zlog.Info(web.LogName, "security entry path is enabled (path stored in conf/config.yml security.entry_path)")
 	}
 
 	web.HttpServer = &http.Server{

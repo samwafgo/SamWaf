@@ -1,0 +1,5359 @@
+countries:
+  AD:
+    zh: 安道尔
+    en: Andorra
+    ru: Андорра
+  AE:
+    zh: 阿拉伯联合酋长国
+    en: United Arab Emirates
+    ru: ОАЭ
+  AF:
+    zh: 阿富汗
+    en: Afghanistan
+    ru: Афганистан
+  AG:
+    zh: 安提瓜和巴布达
+    en: Antigua & Barbuda
+    ru: Антигуа и Барбуда
+  AI:
+    zh: 安圭拉
+    en: Anguilla
+    ru: Ангилья
+  AL:
+    zh: 阿尔巴尼亚
+    en: Albania
+    ru: Албания
+  AM:
+    zh: 亚美尼亚
+    en: Armenia
+    ru: Армения
+  AO:
+    zh: 安哥拉
+    en: Angola
+    ru: Ангола
+  AQ:
+    zh: 南极洲
+    en: Antarctica
+    ru: Антарктида
+  AR:
+    zh: 阿根廷
+    en: Argentina
+    ru: Аргентина
+  AS:
+    zh: 美属萨摩亚
+    en: American Samoa
+    ru: Американское Самоа
+  AT:
+    zh: 奥地利
+    en: Austria
+    ru: Австрия
+  AU:
+    zh: 澳大利亚
+    en: Australia
+    ru: Австралия
+  AW:
+    zh: 阿鲁巴
+    en: Aruba
+    ru: Аруба
+  AX:
+    zh: 奥兰群岛
+    en: Åland Islands
+    ru: Аландские о-ва
+  AZ:
+    zh: 阿塞拜疆
+    en: Azerbaijan
+    ru: Азербайджан
+  BA:
+    zh: 波斯尼亚和黑塞哥维那
+    en: Bosnia & Herzegovina
+    ru: Босния и Герцеговина
+  BB:
+    zh: 巴巴多斯
+    en: Barbados
+    ru: Барбадос
+  BD:
+    zh: 孟加拉国
+    en: Bangladesh
+    ru: Бангладеш
+  BE:
+    zh: 比利时
+    en: Belgium
+    ru: Бельгия
+  BF:
+    zh: 布基纳法索
+    en: Burkina Faso
+    ru: Буркина-Фасо
+  BG:
+    zh: 保加利亚
+    en: Bulgaria
+    ru: Болгария
+  BH:
+    zh: 巴林
+    en: Bahrain
+    ru: Бахрейн
+  BI:
+    zh: 布隆迪
+    en: Burundi
+    ru: Бурунди
+  BJ:
+    zh: 贝宁
+    en: Benin
+    ru: Бенин
+  BL:
+    zh: 圣巴泰勒米
+    en: St. Barthélemy
+    ru: Сен-Бартелеми
+  BM:
+    zh: 百慕大
+    en: Bermuda
+    ru: Бермудские о-ва
+  BN:
+    zh: 文莱
+    en: Brunei
+    ru: Бруней-Даруссалам
+  BO:
+    zh: 玻利维亚
+    en: Bolivia
+    ru: Боливия
+  BQ:
+    zh: 荷属加勒比区
+    en: Caribbean Netherlands
+    ru: Бонэйр, Синт-Эстатиус и Саба
+  BR:
+    zh: 巴西
+    en: Brazil
+    ru: Бразилия
+  BS:
+    zh: 巴哈马
+    en: Bahamas
+    ru: Багамы
+  BT:
+    zh: 不丹
+    en: Bhutan
+    ru: Бутан
+  BV:
+    zh: 布韦岛
+    en: Bouvet Island
+    ru: о-в Буве
+  BW:
+    zh: 博茨瓦纳
+    en: Botswana
+    ru: Ботсвана
+  BY:
+    zh: 白俄罗斯
+    en: Belarus
+    ru: Беларусь
+  BZ:
+    zh: 伯利兹
+    en: Belize
+    ru: Белиз
+  CA:
+    zh: 加拿大
+    en: Canada
+    ru: Канада
+  CC:
+    zh: 科科斯（基林）群岛
+    en: Cocos (Keeling) Islands
+    ru: Кокосовые о-ва
+  CD:
+    zh: 刚果（金）
+    en: Congo - Kinshasa
+    ru: Конго - Киншаса
+  CF:
+    zh: 中非共和国
+    en: Central African Republic
+    ru: Центрально-Африканская Республика
+  CG:
+    zh: 刚果（布）
+    en: Congo - Brazzaville
+    ru: Конго - Браззавиль
+  CH:
+    zh: 瑞士
+    en: Switzerland
+    ru: Швейцария
+  CI:
+    zh: 科特迪瓦
+    en: Côte d’Ivoire
+    ru: Кот-д’Ивуар
+  CK:
+    zh: 库克群岛
+    en: Cook Islands
+    ru: Острова Кука
+  CL:
+    zh: 智利
+    en: Chile
+    ru: Чили
+  CM:
+    zh: 喀麦隆
+    en: Cameroon
+    ru: Камерун
+  CN:
+    zh: 中国
+    en: China
+    ru: Китай
+  CO:
+    zh: 哥伦比亚
+    en: Colombia
+    ru: Колумбия
+  CR:
+    zh: 哥斯达黎加
+    en: Costa Rica
+    ru: Коста-Рика
+  CU:
+    zh: 古巴
+    en: Cuba
+    ru: Куба
+  CV:
+    zh: 佛得角
+    en: Cape Verde
+    ru: Кабо-Верде
+  CW:
+    zh: 库拉索
+    en: Curaçao
+    ru: Кюрасао
+  CX:
+    zh: 圣诞岛
+    en: Christmas Island
+    ru: о-в Рождества
+  CY:
+    zh: 塞浦路斯
+    en: Cyprus
+    ru: Кипр
+  CZ:
+    zh: 捷克
+    en: Czechia
+    ru: Чехия
+  DE:
+    zh: 德国
+    en: Germany
+    ru: Германия
+  DJ:
+    zh: 吉布提
+    en: Djibouti
+    ru: Джибути
+  DK:
+    zh: 丹麦
+    en: Denmark
+    ru: Дания
+  DM:
+    zh: 多米尼克
+    en: Dominica
+    ru: Доминика
+  DO:
+    zh: 多米尼加共和国
+    en: Dominican Republic
+    ru: Доминиканская Республика
+  DZ:
+    zh: 阿尔及利亚
+    en: Algeria
+    ru: Алжир
+  EC:
+    zh: 厄瓜多尔
+    en: Ecuador
+    ru: Эквадор
+  EE:
+    zh: 爱沙尼亚
+    en: Estonia
+    ru: Эстония
+  EG:
+    zh: 埃及
+    en: Egypt
+    ru: Египет
+  EH:
+    zh: 西撒哈拉
+    en: Western Sahara
+    ru: Западная Сахара
+  ER:
+    zh: 厄立特里亚
+    en: Eritrea
+    ru: Эритрея
+  ES:
+    zh: 西班牙
+    en: Spain
+    ru: Испания
+  ET:
+    zh: 埃塞俄比亚
+    en: Ethiopia
+    ru: Эфиопия
+  FI:
+    zh: 芬兰
+    en: Finland
+    ru: Финляндия
+  FJ:
+    zh: 斐济
+    en: Fiji
+    ru: Фиджи
+  FK:
+    zh: 福克兰群岛
+    en: Falkland Islands
+    ru: Фолклендские о-ва
+  FM:
+    zh: 密克罗尼西亚
+    en: Micronesia
+    ru: Федеративные Штаты Микронезии
+  FO:
+    zh: 法罗群岛
+    en: Faroe Islands
+    ru: Фарерские о-ва
+  FR:
+    zh: 法国
+    en: France
+    ru: Франция
+  GA:
+    zh: 加蓬
+    en: Gabon
+    ru: Габон
+  GB:
+    zh: 英国
+    en: United Kingdom
+    ru: Великобритания
+  GD:
+    zh: 格林纳达
+    en: Grenada
+    ru: Гренада
+  GE:
+    zh: 格鲁吉亚
+    en: Georgia
+    ru: Грузия
+  GF:
+    zh: 法属圭亚那
+    en: French Guiana
+    ru: Французская Гвиана
+  GG:
+    zh: 根西岛
+    en: Guernsey
+    ru: Гернси
+  GH:
+    zh: 加纳
+    en: Ghana
+    ru: Гана
+  GI:
+    zh: 直布罗陀
+    en: Gibraltar
+    ru: Гибралтар
+  GL:
+    zh: 格陵兰
+    en: Greenland
+    ru: Гренландия
+  GM:
+    zh: 冈比亚
+    en: Gambia
+    ru: Гамбия
+  GN:
+    zh: 几内亚
+    en: Guinea
+    ru: Гвинея
+  GP:
+    zh: 瓜德罗普
+    en: Guadeloupe
+    ru: Гваделупа
+  GQ:
+    zh: 赤道几内亚
+    en: Equatorial Guinea
+    ru: Экваториальная Гвинея
+  GR:
+    zh: 希腊
+    en: Greece
+    ru: Греция
+  GS:
+    zh: 南乔治亚和南桑威奇群岛
+    en: South Georgia & South Sandwich Islands
+    ru: Южная Георгия и Южные Сандвичевы о-ва
+  GT:
+    zh: 危地马拉
+    en: Guatemala
+    ru: Гватемала
+  GU:
+    zh: 关岛
+    en: Guam
+    ru: Гуам
+  GW:
+    zh: 几内亚比绍
+    en: Guinea-Bissau
+    ru: Гвинея-Бисау
+  GY:
+    zh: 圭亚那
+    en: Guyana
+    ru: Гайана
+  HK:
+    zh: 中国香港特别行政区
+    en: Hong Kong SAR China
+    ru: Гонконг (САР)
+  HM:
+    zh: 赫德岛和麦克唐纳群岛
+    en: Heard & McDonald Islands
+    ru: о-ва Херд и Макдональд
+  HN:
+    zh: 洪都拉斯
+    en: Honduras
+    ru: Гондурас
+  HR:
+    zh: 克罗地亚
+    en: Croatia
+    ru: Хорватия
+  HT:
+    zh: 海地
+    en: Haiti
+    ru: Гаити
+  HU:
+    zh: 匈牙利
+    en: Hungary
+    ru: Венгрия
+  ID:
+    zh: 印度尼西亚
+    en: Indonesia
+    ru: Индонезия
+  IE:
+    zh: 爱尔兰
+    en: Ireland
+    ru: Ирландия
+  IL:
+    zh: 以色列
+    en: Israel
+    ru: Израиль
+  IM:
+    zh: 马恩岛
+    en: Isle of Man
+    ru: о-в Мэн
+  IN:
+    zh: 印度
+    en: India
+    ru: Индия
+  IO:
+    zh: 英属印度洋领地
+    en: British Indian Ocean Territory
+    ru: Британская территория в Индийском океане
+  IQ:
+    zh: 伊拉克
+    en: Iraq
+    ru: Ирак
+  IR:
+    zh: 伊朗
+    en: Iran
+    ru: Иран
+  IS:
+    zh: 冰岛
+    en: Iceland
+    ru: Исландия
+  IT:
+    zh: 意大利
+    en: Italy
+    ru: Италия
+  JE:
+    zh: 泽西岛
+    en: Jersey
+    ru: Джерси
+  JM:
+    zh: 牙买加
+    en: Jamaica
+    ru: Ямайка
+  JO:
+    zh: 约旦
+    en: Jordan
+    ru: Иордания
+  JP:
+    zh: 日本
+    en: Japan
+    ru: Япония
+  KE:
+    zh: 肯尼亚
+    en: Kenya
+    ru: Кения
+  KG:
+    zh: 吉尔吉斯斯坦
+    en: Kyrgyzstan
+    ru: Киргизия
+  KH:
+    zh: 柬埔寨
+    en: Cambodia
+    ru: Камбоджа
+  KI:
+    zh: 基里巴斯
+    en: Kiribati
+    ru: Кирибати
+  KM:
+    zh: 科摩罗
+    en: Comoros
+    ru: Коморы
+  KN:
+    zh: 圣基茨和尼维斯
+    en: St. Kitts & Nevis
+    ru: Сент-Китс и Невис
+  KP:
+    zh: 朝鲜
+    en: North Korea
+    ru: КНДР
+  KR:
+    zh: 韩国
+    en: South Korea
+    ru: Республика Корея
+  KW:
+    zh: 科威特
+    en: Kuwait
+    ru: Кувейт
+  KY:
+    zh: 开曼群岛
+    en: Cayman Islands
+    ru: Каймановы о-ва
+  KZ:
+    zh: 哈萨克斯坦
+    en: Kazakhstan
+    ru: Казахстан
+  LA:
+    zh: 老挝
+    en: Laos
+    ru: Лаос
+  LB:
+    zh: 黎巴嫩
+    en: Lebanon
+    ru: Ливан
+  LC:
+    zh: 圣卢西亚
+    en: St. Lucia
+    ru: Сент-Люсия
+  LI:
+    zh: 列支敦士登
+    en: Liechtenstein
+    ru: Лихтенштейн
+  LK:
+    zh: 斯里兰卡
+    en: Sri Lanka
+    ru: Шри-Ланка
+  LR:
+    zh: 利比里亚
+    en: Liberia
+    ru: Либерия
+  LS:
+    zh: 莱索托
+    en: Lesotho
+    ru: Лесото
+  LT:
+    zh: 立陶宛
+    en: Lithuania
+    ru: Литва
+  LU:
+    zh: 卢森堡
+    en: Luxembourg
+    ru: Люксембург
+  LV:
+    zh: 拉脱维亚
+    en: Latvia
+    ru: Латвия
+  LY:
+    zh: 利比亚
+    en: Libya
+    ru: Ливия
+  MA:
+    zh: 摩洛哥
+    en: Morocco
+    ru: Марокко
+  MC:
+    zh: 摩纳哥
+    en: Monaco
+    ru: Монако
+  MD:
+    zh: 摩尔多瓦
+    en: Moldova
+    ru: Молдова
+  ME:
+    zh: 黑山
+    en: Montenegro
+    ru: Черногория
+  MF:
+    zh: 法属圣马丁
+    en: St. Martin
+    ru: Сен-Мартен
+  MG:
+    zh: 马达加斯加
+    en: Madagascar
+    ru: Мадагаскар
+  MH:
+    zh: 马绍尔群岛
+    en: Marshall Islands
+    ru: Маршалловы Острова
+  MK:
+    zh: 马其顿
+    en: Macedonia
+    ru: Македония
+  ML:
+    zh: 马里
+    en: Mali
+    ru: Мали
+  MM:
+    zh: 缅甸
+    en: Myanmar (Burma)
+    ru: Мьянма (Бирма)
+  MN:
+    zh: 蒙古
+    en: Mongolia
+    ru: Монголия
+  MO:
+    zh: 中国澳门特别行政区
+    en: Macau SAR China
+    ru: Макао (САР)
+  MP:
+    zh: 北马里亚纳群岛
+    en: Northern Mariana Islands
+    ru: Северные Марианские о-ва
+  MQ:
+    zh: 马提尼克
+    en: Martinique
+    ru: Мартиника
+  MR:
+    zh: 毛里塔尼亚
+    en: Mauritania
+    ru: Мавритания
+  MS:
+    zh: 蒙特塞拉特
+    en: Montserrat
+    ru: Монтсеррат
+  MT:
+    zh: 马耳他
+    en: Malta
+    ru: Мальта
+  MU:
+    zh: 毛里求斯
+    en: Mauritius
+    ru: Маврикий
+  MV:
+    zh: 马尔代夫
+    en: Maldives
+    ru: Мальдивы
+  MW:
+    zh: 马拉维
+    en: Malawi
+    ru: Малави
+  MX:
+    zh: 墨西哥
+    en: Mexico
+    ru: Мексика
+  MY:
+    zh: 马来西亚
+    en: Malaysia
+    ru: Малайзия
+  MZ:
+    zh: 莫桑比克
+    en: Mozambique
+    ru: Мозамбик
+  NA:
+    zh: 纳米比亚
+    en: Namibia
+    ru: Намибия
+  NC:
+    zh: 新喀里多尼亚
+    en: New Caledonia
+    ru: Новая Каледония
+  NE:
+    zh: 尼日尔
+    en: Niger
+    ru: Нигер
+  NF:
+    zh: 诺福克岛
+    en: Norfolk Island
+    ru: о-в Норфолк
+  NG:
+    zh: 尼日利亚
+    en: Nigeria
+    ru: Нигерия
+  NI:
+    zh: 尼加拉瓜
+    en: Nicaragua
+    ru: Никарагуа
+  NL:
+    zh: 荷兰
+    en: Netherlands
+    ru: Нидерланды
+  'NO':
+    zh: 挪威
+    en: Norway
+    ru: Норвегия
+  NP:
+    zh: 尼泊尔
+    en: Nepal
+    ru: Непал
+  NR:
+    zh: 瑙鲁
+    en: Nauru
+    ru: Науру
+  NU:
+    zh: 纽埃
+    en: Niue
+    ru: Ниуэ
+  NZ:
+    zh: 新西兰
+    en: New Zealand
+    ru: Новая Зеландия
+  OM:
+    zh: 阿曼
+    en: Oman
+    ru: Оман
+  PA:
+    zh: 巴拿马
+    en: Panama
+    ru: Панама
+  PE:
+    zh: 秘鲁
+    en: Peru
+    ru: Перу
+  PF:
+    zh: 法属波利尼西亚
+    en: French Polynesia
+    ru: Французская Полинезия
+  PG:
+    zh: 巴布亚新几内亚
+    en: Papua New Guinea
+    ru: Папуа — Новая Гвинея
+  PH:
+    zh: 菲律宾
+    en: Philippines
+    ru: Филиппины
+  PK:
+    zh: 巴基斯坦
+    en: Pakistan
+    ru: Пакистан
+  PL:
+    zh: 波兰
+    en: Poland
+    ru: Польша
+  PM:
+    zh: 圣皮埃尔和密克隆群岛
+    en: St. Pierre & Miquelon
+    ru: Сен-Пьер и Микелон
+  PN:
+    zh: 皮特凯恩群岛
+    en: Pitcairn Islands
+    ru: острова Питкэрн
+  PR:
+    zh: 波多黎各
+    en: Puerto Rico
+    ru: Пуэрто-Рико
+  PS:
+    zh: 巴勒斯坦领土
+    en: Palestinian Territories
+    ru: Палестинские территории
+  PT:
+    zh: 葡萄牙
+    en: Portugal
+    ru: Португалия
+  PW:
+    zh: 帕劳
+    en: Palau
+    ru: Палау
+  PY:
+    zh: 巴拉圭
+    en: Paraguay
+    ru: Парагвай
+  QA:
+    zh: 卡塔尔
+    en: Qatar
+    ru: Катар
+  RE:
+    zh: 留尼汪
+    en: Réunion
+    ru: Реюньон
+  RO:
+    zh: 罗马尼亚
+    en: Romania
+    ru: Румыния
+  RS:
+    zh: 塞尔维亚
+    en: Serbia
+    ru: Сербия
+  RU:
+    zh: 俄罗斯
+    en: Russia
+    ru: Россия
+  RW:
+    zh: 卢旺达
+    en: Rwanda
+    ru: Руанда
+  SA:
+    zh: 沙特阿拉伯
+    en: Saudi Arabia
+    ru: Саудовская Аравия
+  SB:
+    zh: 所罗门群岛
+    en: Solomon Islands
+    ru: Соломоновы Острова
+  SC:
+    zh: 塞舌尔
+    en: Seychelles
+    ru: Сейшельские Острова
+  SD:
+    zh: 苏丹
+    en: Sudan
+    ru: Судан
+  SE:
+    zh: 瑞典
+    en: Sweden
+    ru: Швеция
+  SG:
+    zh: 新加坡
+    en: Singapore
+    ru: Сингапур
+  SH:
+    zh: 圣赫勒拿
+    en: St. Helena
+    ru: о-в Св. Елены
+  SI:
+    zh: 斯洛文尼亚
+    en: Slovenia
+    ru: Словения
+  SJ:
+    zh: 斯瓦尔巴和扬马延
+    en: Svalbard & Jan Mayen
+    ru: Шпицберген и Ян-Майен
+  SK:
+    zh: 斯洛伐克
+    en: Slovakia
+    ru: Словакия
+  SL:
+    zh: 塞拉利昂
+    en: Sierra Leone
+    ru: Сьерра-Леоне
+  SM:
+    zh: 圣马力诺
+    en: San Marino
+    ru: Сан-Марино
+  SN:
+    zh: 塞内加尔
+    en: Senegal
+    ru: Сенегал
+  SO:
+    zh: 索马里
+    en: Somalia
+    ru: Сомали
+  SR:
+    zh: 苏里南
+    en: Suriname
+    ru: Суринам
+  SS:
+    zh: 南苏丹
+    en: South Sudan
+    ru: Южный Судан
+  ST:
+    zh: 圣多美和普林西比
+    en: São Tomé & Príncipe
+    ru: Сан-Томе и Принсипи
+  SV:
+    zh: 萨尔瓦多
+    en: El Salvador
+    ru: Сальвадор
+  SX:
+    zh: 荷属圣马丁
+    en: Sint Maarten
+    ru: Синт-Мартен
+  SY:
+    zh: 叙利亚
+    en: Syria
+    ru: Сирия
+  SZ:
+    zh: 斯威士兰
+    en: Swaziland
+    ru: Свазиленд
+  TC:
+    zh: 特克斯和凯科斯群岛
+    en: Turks & Caicos Islands
+    ru: о-ва Тёркс и Кайкос
+  TD:
+    zh: 乍得
+    en: Chad
+    ru: Чад
+  TF:
+    zh: 法属南部领地
+    en: French Southern Territories
+    ru: Французские Южные территории
+  TG:
+    zh: 多哥
+    en: Togo
+    ru: Того
+  TH:
+    zh: 泰国
+    en: Thailand
+    ru: Таиланд
+  TJ:
+    zh: 塔吉克斯坦
+    en: Tajikistan
+    ru: Таджикистан
+  TK:
+    zh: 托克劳
+    en: Tokelau
+    ru: Токелау
+  TL:
+    zh: 东帝汶
+    en: Timor-Leste
+    ru: Восточный Тимор
+  TM:
+    zh: 土库曼斯坦
+    en: Turkmenistan
+    ru: Туркменистан
+  TN:
+    zh: 突尼斯
+    en: Tunisia
+    ru: Тунис
+  TO:
+    zh: 汤加
+    en: Tonga
+    ru: Тонга
+  TR:
+    zh: 土耳其
+    en: Turkey
+    ru: Турция
+  TT:
+    zh: 特立尼达和多巴哥
+    en: Trinidad & Tobago
+    ru: Тринидад и Тобаго
+  TV:
+    zh: 图瓦卢
+    en: Tuvalu
+    ru: Тувалу
+  TW:
+    zh: 台湾
+    en: Taiwan
+    ru: Тайвань
+  TZ:
+    zh: 坦桑尼亚
+    en: Tanzania
+    ru: Танзания
+  UA:
+    zh: 乌克兰
+    en: Ukraine
+    ru: Украина
+  UG:
+    zh: 乌干达
+    en: Uganda
+    ru: Уганда
+  UM:
+    zh: 美国本土外小岛屿
+    en: U.S. Outlying Islands
+    ru: Внешние малые о-ва (США)
+  US:
+    zh: 美国
+    en: United States
+    ru: Соединенные Штаты
+  UY:
+    zh: 乌拉圭
+    en: Uruguay
+    ru: Уругвай
+  UZ:
+    zh: 乌兹别克斯坦
+    en: Uzbekistan
+    ru: Узбекистан
+  VA:
+    zh: 梵蒂冈
+    en: Vatican City
+    ru: Ватикан
+  VC:
+    zh: 圣文森特和格林纳丁斯
+    en: St. Vincent & Grenadines
+    ru: Сент-Винсент и Гренадины
+  VE:
+    zh: 委内瑞拉
+    en: Venezuela
+    ru: Венесуэла
+  VG:
+    zh: 英属维尔京群岛
+    en: British Virgin Islands
+    ru: Виргинские о-ва (Британские)
+  VI:
+    zh: 美属维尔京群岛
+    en: U.S. Virgin Islands
+    ru: Виргинские о-ва (США)
+  VN:
+    zh: 越南
+    en: Vietnam
+    ru: Вьетнам
+  VU:
+    zh: 瓦努阿图
+    en: Vanuatu
+    ru: Вануату
+  WF:
+    zh: 瓦利斯和富图纳
+    en: Wallis & Futuna
+    ru: Уоллис и Футуна
+  WS:
+    zh: 萨摩亚
+    en: Samoa
+    ru: Самоа
+  YE:
+    zh: 也门
+    en: Yemen
+    ru: Йемен
+  YT:
+    zh: 马约特
+    en: Mayotte
+    ru: Майотта
+  ZA:
+    zh: 南非
+    en: South Africa
+    ru: Южно-Африканская Республика
+  ZM:
+    zh: 赞比亚
+    en: Zambia
+    ru: Замбия
+  ZW:
+    zh: 津巴布韦
+    en: Zimbabwe
+    ru: Зимбабве
+country_aliases:
+  AE:
+  - 阿联酋
+  - 阿聯酋
+  - United Arab Emirates
+  - ОАЭ
+  AG:
+  - Antigua and Barbuda
+  AX:
+  - 奥兰群岛
+  - 奧蘭群島
+  - Åland
+  BA:
+  - 波黑
+  - Bosnia and Herzegovina
+  BL:
+  - 圣巴泰勒米
+  - 聖巴泰勒米
+  - Saint Barthélemy
+  BN:
+  - Brunei Darussalam
+  CC:
+  - Cocos Islands
+  CD:
+  - 刚果金
+  - 剛果金
+  - 刚果（金）
+  - 剛果（金）
+  - 刚果(金)
+  - 剛果(金)
+  - 刚果民主共和国
+  - 剛果民主共和國
+  - DR Congo
+  - Democratic Republic of the Congo
+  CF:
+  - 中非
+  CG:
+  - 刚果布
+  - 剛果布
+  - 刚果（布）
+  - 剛果（布）
+  - 刚果(布)
+  - 剛果(布)
+  - 刚果共和国
+  - 剛果共和國
+  - Congo
+  - Republic of the Congo
+  CN:
+  - 中国
+  - 中國
+  - China
+  - Китай
+  - 中华人民共和国
+  - 中華人民共和國
+  CV:
+  - Cabo Verde
+  - Cape Verde
+  CZ:
+  - Czech Republic
+  DE:
+  - 德国
+  - 德國
+  - Germany
+  - Германия
+  DO:
+  - 多米尼加
+  FK:
+  - 福克兰群岛
+  - 福克蘭群島
+  FM:
+  - 密克罗尼西亚
+  - 密克羅尼西亞
+  FR:
+  - 法国
+  - 法國
+  - France
+  - Франция
+  GB:
+  - 大不列颠及北爱尔兰联合王国
+  - Great Britain
+  - UK
+  - United Kingdom
+  - Великобритания
+  - 英国
+  - 英國
+  GS:
+  - 南乔治亚岛和南桑威奇群岛
+  - South Georgia and the South Sandwich Islands
+  HK:
+  - 香港
+  - 中国香港
+  - 中國香港
+  - 香港特别行政区
+  - 香港特別行政區
+  - Hong Kong
+  JP:
+  - 日本
+  - Japan
+  - Япония
+  KN:
+  - 圣基茨和尼维斯
+  - 聖基茨和尼維斯
+  - Saint Kitts and Nevis
+  KR:
+  - South Korea
+  - Republic of Korea
+  - Южная Корея
+  - 韩国
+  - 韓國
+  - 南韩
+  - 南韓
+  LC:
+  - Saint Lucia
+  MK:
+  - 马其顿
+  - 馬其頓
+  - North Macedonia
+  - Macedonia
+  MM:
+  - Myanmar
+  - Burma
+  MO:
+  - 澳门
+  - 澳門
+  - 中国澳门
+  - 中國澳門
+  - 澳门特别行政区
+  - 澳門特別行政區
+  - Macao
+  - Macau
+  MS:
+  - 蒙塞拉特岛
+  - 蒙塞拉特島
+  NL:
+  - Holland
+  PM:
+  - 圣皮埃尔和密克隆群岛
+  - Saint Pierre and Miquelon
+  PN:
+  - Pitcairn
+  PS:
+  - 巴勒斯坦
+  - Palestine
+  RU:
+  - Russia
+  - Россия
+  - 俄罗斯
+  - 俄羅斯
+  - Russian Federation
+  - Российская Федерация
+  SH:
+  - 阿森松岛
+  - 阿森松島
+  - Saint Helena
+  - Ascension Island
+  SJ:
+  - Svalbard and Jan Mayen
+  ST:
+  - 圣多美和普林西比
+  - Sao Tome and Principe
+  SX:
+  - 荷属圣马丁
+  - 荷屬聖馬丁
+  SZ:
+  - 斯威士兰
+  - 史瓦濟蘭
+  - Eswatini
+  - Swaziland
+  TC:
+  - Turks and Caicos Islands
+  TF:
+  - 法国南部领地
+  - French Southern Territories
+  TK:
+  - 托克劳群岛
+  - 托克勞群島
+  TR:
+  - Turkey
+  - Türkiye
+  - Турция
+  - 土耳其
+  TT:
+  - Trinidad and Tobago
+  TW:
+  - 台湾
+  - 台灣
+  - 臺灣
+  - 中国台湾
+  - 中國台灣
+  - 中國臺灣
+  - Taiwan
+  UM:
+  - US Minor Outlying Islands
+  US:
+  - 美利坚合众国
+  - 美利堅合眾國
+  - United States of America
+  - USA
+  - США
+  - 美国
+  - 美國
+  VA:
+  - 梵蒂冈
+  - 梵蒂岡
+  - Holy See
+  VC:
+  - Saint Vincent and the Grenadines
+  VI:
+  - United States Virgin Islands
+  VN:
+  - Vietnam
+  - Viet Nam
+  - 越南
+  - Вьетнам
+  WF:
+  - 瓦利斯和富图纳群岛
+  - Wallis and Futuna
+regions:
+  北京:
+    en: Beijing
+    ru: Пекин
+    variants:
+    - 北京市
+  天津:
+    en: Tianjin
+    ru: Тяньцзинь
+    variants:
+    - 天津市
+  上海:
+    en: Shanghai
+    ru: Шанхай
+    variants:
+    - 上海市
+  重庆:
+    en: Chongqing
+    ru: Чунцин
+    variants:
+    - 重庆市
+  河北:
+    en: Hebei
+    ru: Хэбэй
+    variants:
+    - 河北省
+  山西:
+    en: Shanxi
+    ru: Шаньси
+    variants:
+    - 山西省
+  辽宁:
+    en: Liaoning
+    ru: Ляонин
+    variants:
+    - 辽宁省
+  吉林:
+    en: Jilin
+    ru: Цзилинь
+    variants:
+    - 吉林省
+  黑龙江:
+    en: Heilongjiang
+    ru: Хэйлунцзян
+    variants:
+    - 黑龙江省
+  江苏:
+    en: Jiangsu
+    ru: Цзянсу
+    variants:
+    - 江苏省
+  浙江:
+    en: Zhejiang
+    ru: Чжэцзян
+    variants:
+    - 浙江省
+  安徽:
+    en: Anhui
+    ru: Аньхой
+    variants:
+    - 安徽省
+  福建:
+    en: Fujian
+    ru: Фуцзянь
+    variants:
+    - 福建省
+  江西:
+    en: Jiangxi
+    ru: Цзянси
+    variants:
+    - 江西省
+  山东:
+    en: Shandong
+    ru: Шаньдун
+    variants:
+    - 山东省
+  河南:
+    en: Henan
+    ru: Хэнань
+    variants:
+    - 河南省
+  湖北:
+    en: Hubei
+    ru: Хубэй
+    variants:
+    - 湖北省
+  湖南:
+    en: Hunan
+    ru: Хунань
+    variants:
+    - 湖南省
+  广东:
+    en: Guangdong
+    ru: Гуандун
+    variants:
+    - 广东省
+  海南:
+    en: Hainan
+    ru: Хайнань
+    variants:
+    - 海南省
+  四川:
+    en: Sichuan
+    ru: Сычуань
+    variants:
+    - 四川省
+  贵州:
+    en: Guizhou
+    ru: Гуйчжоу
+    variants:
+    - 贵州省
+  云南:
+    en: Yunnan
+    ru: Юньнань
+    variants:
+    - 云南省
+  陕西:
+    en: Shaanxi
+    ru: Шэньси
+    variants:
+    - 陕西省
+  甘肃:
+    en: Gansu
+    ru: Ганьсу
+    variants:
+    - 甘肃省
+  青海:
+    en: Qinghai
+    ru: Цинхай
+    variants:
+    - 青海省
+  台湾:
+    en: Taiwan
+    ru: Тайвань
+    variants:
+    - 台湾省
+    - 台灣
+    - 台灣省
+  内蒙古:
+    en: Inner Mongolia
+    ru: Внутренняя Монголия
+    variants:
+    - 内蒙古自治区
+  广西:
+    en: Guangxi
+    ru: Гуанси
+    variants:
+    - 广西壮族自治区
+    - 广西自治区
+  西藏:
+    en: Tibet
+    ru: Тибет
+    variants:
+    - 西藏自治区
+  宁夏:
+    en: Ningxia
+    ru: Нинся
+    variants:
+    - 宁夏回族自治区
+    - 宁夏自治区
+  新疆:
+    en: Xinjiang
+    ru: Синьцзян
+    variants:
+    - 新疆维吾尔自治区
+    - 新疆自治区
+  香港:
+    en: Hong Kong
+    ru: Гонконг
+    variants:
+    - 香港特别行政区
+    - 香港特別行政區
+  澳门:
+    en: Macao
+    ru: Макао
+    variants:
+    - 澳门特别行政区
+    - 澳門
+    - 澳門特別行政區
+isps:
+  阿里云:
+    en: Alibaba Cloud
+    ru: Alibaba Cloud
+  腾讯云:
+    en: Tencent Cloud
+    ru: Tencent Cloud
+  华为云:
+    en: Huawei Cloud
+    ru: Huawei Cloud
+  中国电信:
+    en: China Telecom
+    ru: China Telecom
+  中国联通:
+    en: China Unicom
+    ru: China Unicom
+  中国移动:
+    en: China Mobile
+    ru: China Mobile
+  中国广电:
+    en: China Broadnet
+    ru: China Broadnet
+  中国铁通:
+    en: China TieTong
+    ru: China TieTong
+  长城宽带:
+    en: Great Wall Broadband
+    ru: Great Wall Broadband
+  鹏博士:
+    en: Dr. Peng
+    ru: Dr. Peng
+  教育网:
+    en: CERNET
+    ru: CERNET
+  电信:
+    en: China Telecom
+    ru: China Telecom
+  联通:
+    en: China Unicom
+    ru: China Unicom
+  移动:
+    en: China Mobile
+    ru: China Mobile
+  广电:
+    en: China Broadnet
+    ru: China Broadnet
+  铁通:
+    en: China TieTong
+    ru: China TieTong
+  亚马逊:
+    en: Amazon
+    ru: Amazon
+  谷歌:
+    en: Google
+    ru: Google
+  微软:
+    en: Microsoft
+    ru: Microsoft
+  甲骨文:
+    en: Oracle
+    ru: Oracle
+  阿里雲:
+    en: Alibaba Cloud
+    ru: Alibaba Cloud
+  騰訊雲:
+    en: Tencent Cloud
+    ru: Tencent Cloud
+  華為雲:
+    en: Huawei Cloud
+    ru: Huawei Cloud
+  中國電信:
+    en: China Telecom
+    ru: China Telecom
+  中國聯通:
+    en: China Unicom
+    ru: China Unicom
+  中國移動:
+    en: China Mobile
+    ru: China Mobile
+places:
+  SK宽带:
+    en: SK Broadband
+    ru: SK Broadband
+  SK电讯:
+    en: SK Telecom
+    ru: SK Telecom
+  TPG电信:
+    en: TPG Telecom
+    ru: TPG Telecom
+  七台河市:
+    en: Qitaihe
+    ru: Цитайхэ
+  万丹:
+    en: Banten
+    ru: Бантен
+  万隆:
+    en: Bandung
+    ru: Бандунг
+  万鸦老:
+    en: Manado
+    ru: Манадо
+  三亚市:
+    en: Sanya
+    ru: Санья
+  三宝垄:
+    en: Semarang
+    ru: Семаранг
+  三宝颜锡布格省:
+    en: Zamboanga Sibugay
+    ru: Замбоанга-Сибугей
+  三描礼士省:
+    en: Zambales
+    ru: Самбалес
+  三明市:
+    en: Sanming
+    ru: Саньмин
+  三联市:
+    en: Tri-Cities
+    ru: Три-Сити
+  三重县:
+    en: Mie
+    ru: Миэ
+  三门峡市:
+    en: Sanmenxia
+    ru: Саньмэнься
+  三马林达:
+    en: Samarinda
+    ru: Самаринда
+  上海:
+    en: Shanghai
+    ru: Шанхай
+  上海市:
+    en: Shanghai
+    ru: Шанхай
+  上海教委:
+    en: Shanghai Education Commission
+    ru: Шанхайский комитет образования
+  上海驰联:
+    en: Shanghai Chilian
+    ru: Shanghai Chilian
+  上饶市:
+    en: Shangrao
+    ru: Шанжао
+  不列颠哥伦比亚:
+    en: British Columbia
+    ru: Британская Колумбия
+  世纪互联:
+    en: 21Vianet
+    ru: 21Vianet
+  东京:
+    en: Tokyo
+    ru: Токио
+  东京都:
+    en: Tokyo
+    ru: Токио
+  东内格罗省:
+    en: Negros Oriental
+    ru: Восточный Негрос
+  东加里曼丹:
+    en: East Kalimantan
+    ru: Восточный Калимантан
+  东努沙登加拉:
+    en: East Nusa Tenggara
+    ru: Восточная Нуса-Тенгара
+  东南苏拉威西:
+    en: Southeast Sulawesi
+    ru: Юго-Восточный Сулавеси
+  东塔省:
+    en: Dong Thap
+    ru: Донгтхап
+  东爪哇:
+    en: East Java
+    ru: Восточная Ява
+  东米萨米斯省:
+    en: Misamis Oriental
+    ru: Восточный Мисамис
+  东莞市:
+    en: Dongguan
+    ru: Дунгуань
+  东营市:
+    en: Dongying
+    ru: Дунъин
+  东萨马省:
+    en: Eastern Samar
+    ru: Восточный Самар
+  东达沃省:
+    en: Davao Oriental
+    ru: Восточный Давао
+  中加里曼丹:
+    en: Central Kalimantan
+    ru: Центральный Калимантан
+  中华电信:
+    en: Chunghwa Telecom
+    ru: Chunghwa Telecom
+  中卫市:
+    en: Zhongwei
+    ru: Чжунвэй
+  中央邦:
+    en: Madhya Pradesh
+    ru: Мадхья-Прадеш
+  中山市:
+    en: Zhongshan
+    ru: Чжуншань
+  中爪哇:
+    en: Central Java
+    ru: Центральная Ява
+  中苏拉威西:
+    en: Central Sulawesi
+    ru: Центральный Сулавеси
+  丰田:
+    en: Toyota
+    ru: Тойота
+  临夏:
+    en: Linxia Hui Autonomous Prefecture
+    ru: Линься-Хуэйский автономный округ
+  临汾市:
+    en: Linfen
+    ru: Линьфэнь
+  临沂市:
+    en: Linyi
+    ru: Линьи
+  临沧市:
+    en: Lincang
+    ru: Линьцан
+  丹东市:
+    en: Dandong
+    ru: Даньдун
+  丹佛:
+    en: Denver
+    ru: Денвер
+  丹戎槟榔:
+    en: Tanjung Pinang
+    ru: Танджунгпинанг
+  丽水市:
+    en: Lishui
+    ru: Лишуй
+  丽江市:
+    en: Lijiang
+    ru: Лицзян
+  义安省:
+    en: Nghe An
+    ru: Нгеан
+  乌兰察布市:
+    en: Ulanqab
+    ru: Уланцаб
+  乌兰巴托:
+    en: Ulaanbaatar
+    ru: Улан-Батор
+  乌汶府:
+    en: Ubon Ratchathani
+    ru: Убонратчатхани
+  乌泰他尼府:
+    en: Uthai Thani
+    ru: Утхайтхани
+  乌海市:
+    en: Wuhai
+    ru: Ухай
+  乌隆府:
+    en: Udon Thani
+    ru: Удонтхани
+  乌鲁木齐市:
+    en: Urumqi
+    ru: Урумчи
+  乐山市:
+    en: Leshan
+    ru: Лэшань
+  九江市:
+    en: Jiujiang
+    ru: Цзюцзян
+  云南省:
+    en: Yunnan
+    ru: Юньнань
+  云林县:
+    en: Yunlin County
+    ru: Юньлинь
+  云浮市:
+    en: Yunfu
+    ru: Юньфу
+  互联优势:
+    en: Hulian Youshi
+    ru: Hulian Youshi
+  互联网泰国:
+    en: Internet Thailand
+    ru: Internet Thailand
+  五所川原:
+    en: Goshogawara
+    ru: Госёгавара
+  亚利桑那:
+    en: Arizona
+    ru: Аризона
+  亚太地区:
+    en: Asia-Pacific
+    ru: Азиатско-Тихоокеанский регион
+  亚太电信:
+    en: Asia Pacific Telecom
+    ru: Asia Pacific Telecom
+  亚拉巴马:
+    en: Alabama
+    ru: Алабама
+  亚特兰大:
+    en: Atlanta
+    ru: Атланта
+  亚马逊:
+    en: Amazon
+    ru: Amazon
+  亚齐特区:
+    en: Aceh
+    ru: Ачех
+  京都:
+    en: Kyoto
+    ru: Киото
+  京都府:
+    en: Kyoto
+    ru: Киото
+  亳州市:
+    en: Bozhou
+    ru: Бочжоу
+  伊利诺伊:
+    en: Illinois
+    ru: Иллинойс
+  伊努维克:
+    en: Inuvik
+    ru: Инувик
+  伊卡卢伊特:
+    en: Iqaluit
+    ru: Икалуит
+  伊富高省:
+    en: Ifugao
+    ru: Ифугао
+  伊斯法罕:
+    en: Isfahan
+    ru: Исфахан
+  伊春市:
+    en: Yichun
+    ru: Ичунь
+  伊洛伊洛省:
+    en: Iloilo
+    ru: Илоило
+  伊犁:
+    en: Ili Kazakh Autonomous Prefecture
+    ru: Или-Казахский автономный округ
+  伊达纳格尔:
+    en: Itanagar
+    ru: Итанагар
+  伍伦贡:
+    en: Wollongong
+    ru: Вуллонгонг
+  休斯顿:
+    en: Houston
+    ru: Хьюстон
+  会津若松:
+    en: Aizuwakamatsu
+    ru: Аидзувакамацу
+  伦敦:
+    en: London
+    ru: Лондон
+  伯灵顿:
+    en: Burlington
+    ru: Берлингтон
+  佐治亚:
+    en: Georgia
+    ru: Джорджия
+  佐贺县:
+    en: Saga
+    ru: Сага
+  佛丕府:
+    en: Phetchaburi
+    ru: Пхетбури
+  佛列斯诺:
+    en: Fresno
+    ru: Фресно
+  佛山市:
+    en: Foshan
+    ru: Фошань
+  佛统府:
+    en: Nakhon Pathom
+    ru: Накхонпатхом
+  佛罗里达:
+    en: Florida
+    ru: Флорида
+  佛蒙特:
+    en: Vermont
+    ru: Вермонт
+  佳木斯市:
+    en: Jiamusi
+    ru: Цзямусы
+  俄亥俄:
+    en: Ohio
+    ru: Огайо
+  俄克拉何马:
+    en: Oklahoma
+    ru: Оклахома
+  俄克拉何马城:
+    en: Oklahoma City
+    ru: Оклахома-Сити
+  俄勒冈:
+    en: Oregon
+    ru: Орегон
+  俄罗斯Tele2:
+    en: Tele2 Russia
+    ru: Tele2 Russia
+  俄罗斯电信:
+    en: Russian Telecom
+    ru: Российский телеком
+  保和省:
+    en: Bohol
+    ru: Бохоль
+  保定市:
+    en: Baoding
+    ru: Баодин
+  保山市:
+    en: Baoshan
+    ru: Баошань
+  信实通信:
+    en: Reliance Communications
+    ru: Reliance Communications
+  信武里府:
+    en: Sing Buri
+    ru: Сингбури
+  信阳市:
+    en: Xinyang
+    ru: Синьян
+  俾斯麦:
+    en: Bismarck
+    ru: Бисмарк
+  儋州:
+    en: Danzhou
+    ru: Даньчжоу
+  克孜勒苏:
+    en: Kizilsu Kyrgyz Autonomous Prefecture
+    ru: Кызылсу-Киргизский автономный округ
+  克尔曼:
+    en: Kerman
+    ru: Керман
+  克拉玛依市:
+    en: Karamay
+    ru: Карамай
+  克里米亚:
+    en: Crimea
+    ru: Крым
+  八打雁省:
+    en: Batangas
+    ru: Батангас
+  八王子:
+    en: Hachioji
+    ru: Хатиодзи
+  六安市:
+    en: Lu'an
+    ru: Луань
+  六盘水市:
+    en: Liupanshui
+    ru: Люпаньшуй
+  兰契:
+    en: Ranchi
+    ru: Ранчи
+  兰州市:
+    en: Lanzhou
+    ru: Ланьчжоу
+  兰辛:
+    en: Lansing
+    ru: Лансинг
+  兴安盟:
+    en: Hinggan League
+    ru: Хинган
+  兴安省:
+    en: Hung Yen
+    ru: Хынгйен
+  兵库县:
+    en: Hyogo
+    ru: Хёго
+  内华达:
+    en: Nevada
+    ru: Невада
+  内布拉斯加:
+    en: Nebraska
+    ru: Небраска
+  内江市:
+    en: Neijiang
+    ru: Нэйцзян
+  内洛尔:
+    en: Nellore
+    ru: Неллор
+  内湖省:
+    en: Laguna
+    ru: Лагуна
+  内珀维尔:
+    en: Naperville
+    ru: Напервилл
+  内网IP:
+    en: Local network
+    ru: Локальная сеть
+  内蒙古:
+    en: Inner Mongolia
+    ru: Внутренняя Монголия
+  内蒙古广电:
+    en: Inner Mongolia Broadcasting
+    ru: 'Радио и телевидение: Внутренняя Монголия'
+  冈山县:
+    en: Okayama
+    ru: Окаяма
+  冲绳县:
+    en: Okinawa
+    ru: Окинава
+  凉山:
+    en: Liangshan Yi Autonomous Prefecture
+    ru: Ляншань-Ийский автономный округ
+  凤凰城:
+    en: Phoenix
+    ru: Финикс
+  凯恩斯:
+    en: Cairns
+    ru: Кэрнс
+  列宁格勒:
+    en: Leningrad
+    ru: Ленинград
+  利特尔顿:
+    en: Littleton
+    ru: Литтлтон
+  利雅得地区:
+    en: Riyadh
+    ru: Эр-Рияд
+  别府:
+    en: Beppu
+    ru: Беппу
+  前江省:
+    en: Tien Giang
+    ru: Тьензянг
+  剑桥:
+    en: Cambridge
+    ru: Кембридж
+  加利福尼亚:
+    en: California
+    ru: Калифорния
+  加尔各答:
+    en: Kolkata
+    ru: Калькутта
+  加拉信府:
+    en: Kalasin
+    ru: Каласин
+  加拿大贝尔:
+    en: Bell Canada
+    ru: Bell Canada
+  加蒂诺:
+    en: Gatineau
+    ru: Гатино
+  努纳武特:
+    en: Nunavut
+    ru: Нунавут
+  勒克瑙:
+    en: Lucknow
+    ru: Лакхнау
+  勿加泗:
+    en: Bekasi
+    ru: Бекаси
+  包头市:
+    en: Baotou
+    ru: Баотоу
+  北三宝颜省:
+    en: Zamboanga del Norte
+    ru: Северная Замбоанга
+  北乾省:
+    en: Bac Kan
+    ru: Баккан
+  北京:
+    en: Beijing
+    ru: Пекин
+  北京市:
+    en: Beijing
+    ru: Пекин
+  北伊罗戈省:
+    en: Ilocos Norte
+    ru: Северный Илокос
+  北加里曼丹:
+    en: North Kalimantan
+    ru: Северный Калимантан
+  北卡罗来纳:
+    en: North Carolina
+    ru: Северная Каролина
+  北大年府:
+    en: Pattani
+    ru: Паттани
+  北奥塞梯:
+    en: North Ossetia
+    ru: Северная Осетия
+  北宁省:
+    en: Bac Ninh
+    ru: Бакнинь
+  北干巴鲁:
+    en: Pekanbaru
+    ru: Пеканбару
+  北拉瑙省:
+    en: Lanao del Norte
+    ru: Северный Ланао
+  北方邦:
+    en: Uttar Pradesh
+    ru: Уттар-Прадеш
+  北柳府:
+    en: Chachoengsao
+    ru: Чаченгсао
+  北标府:
+    en: Saraburi
+    ru: Сарабури
+  北榄坡府:
+    en: Nakhon Sawan
+    ru: Накхонсаван
+  北榄府:
+    en: Samut Prakan
+    ru: Самутпракан
+  北江省:
+    en: Bac Giang
+    ru: Бакзянг
+  北海市:
+    en: Beihai
+    ru: Бэйхай
+  北海道:
+    en: Hokkaido
+    ru: Хоккайдо
+  北温哥华:
+    en: North Vancouver
+    ru: Северный Ванкувер
+  北湾:
+    en: North Bay
+    ru: Норт-Бей
+  北爱尔兰:
+    en: Northern Ireland
+    ru: Северная Ирландия
+  北甘马粦省:
+    en: Camarines Norte
+    ru: Северный Камаринес
+  北碧府:
+    en: Kanchanaburi
+    ru: Канчанабури
+  北苏拉威西:
+    en: North Sulawesi
+    ru: Северный Сулавеси
+  北苏里高省:
+    en: Surigao del Norte
+    ru: Северный Суригао
+  北苏门答腊:
+    en: North Sumatra
+    ru: Северная Суматра
+  北荷兰:
+    en: North Holland
+    ru: Северная Голландия
+  北萨马省:
+    en: Northern Samar
+    ru: Северный Самар
+  北达沃省:
+    en: Davao del Norte
+    ru: Северный Давао
+  北达科他:
+    en: North Dakota
+    ru: Северная Дакота
+  北阿古桑省:
+    en: Agusan del Norte
+    ru: Северный Агусан
+  北阿坎德:
+    en: Uttarakhand
+    ru: Уттаракханд
+  北领地:
+    en: Northern Territory
+    ru: Северная территория
+  北马鲁古:
+    en: North Maluku
+    ru: Северное Малуку
+  十堰市:
+    en: Shiyan
+    ru: Шиянь
+  千叶县:
+    en: Chiba
+    ru: Тиба
+  华富里府:
+    en: Lop Buri
+    ru: Лопбури
+  华数:
+    en: Wasu
+    ru: Wasu
+  华数传媒:
+    en: Wasu Media
+    ru: Wasu Media
+  华沙:
+    en: Warsaw
+    ru: Варшава
+  华盛顿:
+    en: Washington
+    ru: Вашингтон
+  华盛顿特区:
+    en: Washington, D.C.
+    ru: Вашингтон
+  南三宝颜省:
+    en: Zamboanga del Sur
+    ru: Южная Замбоанга
+  南京市:
+    en: Nanjing
+    ru: Нанкин
+  南伊罗戈省:
+    en: Ilocos Sur
+    ru: Южный Илокос
+  南充市:
+    en: Nanchong
+    ru: Наньчун
+  南加利福尼亚:
+    en: Southern California
+    ru: Южная Калифорния
+  南加里曼丹:
+    en: South Kalimantan
+    ru: Южный Калимантан
+  南卡罗来纳:
+    en: South Carolina
+    ru: Южная Каролина
+  南哥打巴托省:
+    en: South Cotabato
+    ru: Южный Котабато
+  南奔府:
+    en: Lamphun
+    ru: Лампхун
+  南宁市:
+    en: Nanning
+    ru: Наньнин
+  南定省:
+    en: Nam Dinh
+    ru: Намдинь
+  南平市:
+    en: Nanping
+    ru: Наньпин
+  南广平:
+    en: Quang Binh
+    ru: Куангбинь
+  南投县:
+    en: Nantou County
+    ru: Наньтоу
+  南昌市:
+    en: Nanchang
+    ru: Наньчан
+  南澳大利亚:
+    en: South Australia
+    ru: Южная Австралия
+  南甘马粦省:
+    en: Camarines Sur
+    ru: Южный Камаринес
+  南苏拉威西:
+    en: South Sulawesi
+    ru: Южный Сулавеси
+  南苏里高省:
+    en: Surigao del Sur
+    ru: Южный Суригао
+  南苏门答腊:
+    en: South Sumatra
+    ru: Южная Суматра
+  南达沃省:
+    en: Davao del Sur
+    ru: Южный Давао
+  南达科他:
+    en: South Dakota
+    ru: Южная Дакота
+  南通市:
+    en: Nantong
+    ru: Наньтун
+  南邦府:
+    en: Lampang
+    ru: Лампанг
+  南阳市:
+    en: Nanyang
+    ru: Наньян
+  南阿古桑省:
+    en: Agusan del Sur
+    ru: Южный Агусан
+  博伊西:
+    en: Boise
+    ru: Бойсе
+  博尔塔拉:
+    en: Bortala Mongol Autonomous Prefecture
+    ru: Боро-Тала-Монгольский автономный округ
+  博帕尔:
+    en: Bhopal
+    ru: Бхопал
+  博达伦府:
+    en: Phatthalung
+    ru: Пхаттхалунг
+  博阿努瓦:
+    en: Beauharnois
+    ru: Боарнуа
+  占碑:
+    en: Jambi
+    ru: Джамби
+  占碑省:
+    en: Jambi
+    ru: Джамби
+  卡加烟省:
+    en: Cagayan
+    ru: Кагаян
+  卡坦端内斯省:
+    en: Catanduanes
+    ru: Катандуанес
+  卡塔尔电信:
+    en: Qatar Telecom
+    ru: Qatar Telecom
+  卡尔加里:
+    en: Calgary
+    ru: Калгари
+  卡林阿省:
+    en: Kalinga
+    ru: Калинга
+  卡森城:
+    en: Carson City
+    ru: Карсон-Сити
+  卡皮斯省:
+    en: Capiz
+    ru: Капис
+  卡纳塔克:
+    en: Karnataka
+    ru: Карнатака
+  卢迪亚纳:
+    en: Ludhiana
+    ru: Лудхиана
+  印多尔:
+    en: Indore
+    ru: Индор
+  印尼金光:
+    en: Sinar Mas
+    ru: Sinar Mas
+  印度电信:
+    en: Indian Telecom
+    ru: Индийский телеком
+  印第安纳:
+    en: Indiana
+    ru: Индиана
+  印第安纳波利斯:
+    en: Indianapolis
+    ru: Индианаполис
+  厦门市:
+    en: Xiamen
+    ru: Сямынь
+  双鸭山市:
+    en: Shuangyashan
+    ru: Шуанъяшань
+  古吉拉特:
+    en: Gujarat
+    ru: Гуджарат
+  古尔冈:
+    en: Gurugram
+    ru: Гургаон
+  古邦:
+    en: Kupang
+    ru: Купанг
+  台东县:
+    en: Taitung County
+    ru: Тайдун
+  台中:
+    en: Taichung
+    ru: Тайчжун
+  台北:
+    en: Taipei
+    ru: Тайбэй
+  台南:
+    en: Tainan
+    ru: Тайнань
+  台州市:
+    en: Taizhou
+    ru: Тайчжоу
+  台拉登:
+    en: Dehradun
+    ru: Дехрадун
+  台湾之星:
+    en: Taiwan Star Telecom
+    ru: Taiwan Star Telecom
+  台湾固网:
+    en: Taiwan Fixed Network
+    ru: Taiwan Fixed Network
+  台湾大哥大:
+    en: Taiwan Mobile
+    ru: Taiwan Mobile
+  台湾省:
+    en: Taiwan
+    ru: Тайвань
+  史托克顿:
+    en: Stockton
+    ru: Стоктон
+  叻丕府:
+    en: Ratchaburi
+    ru: Ратчабури
+  合肥市:
+    en: Hefei
+    ru: Хэфэй
+  吉兰丹:
+    en: Kelantan
+    ru: Келантан
+  吉安市:
+    en: Ji'an
+    ru: Цзиань
+  吉打州:
+    en: Kedah
+    ru: Кедах
+  吉朗:
+    en: Geelong
+    ru: Джилонг
+  吉林市:
+    en: Jilin
+    ru: Цзилинь
+  吉林省:
+    en: Jilin
+    ru: Цзилинь
+  吉视传媒:
+    en: Jishi Media
+    ru: Jishi Media
+  吉隆坡:
+    en: Kuala Lumpur
+    ru: Куала-Лумпур
+  同奈省:
+    en: Dong Nai
+    ru: Донгнай
+  名古屋:
+    en: Nagoya
+    ru: Нагоя
+  后江省:
+    en: Hau Giang
+    ru: Хаузянг
+  吐鲁番:
+    en: Turpan
+    ru: Турпан
+  吕梁市:
+    en: Lüliang
+    ru: Люйлян
+  吴忠市:
+    en: Wuzhong
+    ru: Учжун
+  周口市:
+    en: Zhoukou
+    ru: Чжоукоу
+  呵叻府:
+    en: Nakhon Ratchasima
+    ru: Накхонратчасима
+  呼伦贝尔市:
+    en: Hulunbuir
+    ru: Хулунбуир
+  呼和浩特市:
+    en: Hohhot
+    ru: Хух-Хото
+  和平省:
+    en: Hoa Binh
+    ru: Хоабинь
+  和歌山县:
+    en: Wakayama
+    ru: Вакаяма
+  和田:
+    en: Hotan
+    ru: Хотан
+  和记电讯:
+    en: Hutchison Telecom
+    ru: Hutchison Telecom
+  和记电讯印尼:
+    en: Hutchison Telecom Indonesia
+    ru: Hutchison Telecom Indonesia
+  咸宁市:
+    en: Xianning
+    ru: Сяньнин
+  咸阳市:
+    en: Xianyang
+    ru: Сяньян
+  哈利法克斯:
+    en: Halifax
+    ru: Галифакс
+  哈南省:
+    en: Ha Nam
+    ru: Ханам
+  哈密:
+    en: Hami
+    ru: Хами
+  哈密尔顿:
+    en: Hamilton
+    ru: Гамильтон
+  哈尔滨市:
+    en: Harbin
+    ru: Харбин
+  哈特福德:
+    en: Hartford
+    ru: Хартфорд
+  哈萨克斯坦电信:
+    en: Kazakhtelecom
+    ru: Kazakhtelecom
+  哈里亚纳:
+    en: Haryana
+    ru: Харьяна
+  哈里斯堡:
+    en: Harrisburg
+    ru: Харрисберг
+  哥伦布:
+    en: Columbus
+    ru: Колумбус
+  哥伦打洛:
+    en: Gorontalo
+    ru: Горонтало
+  哥伦比亚:
+    en: Columbia
+    ru: Колумбия
+  哥印拜陀:
+    en: Coimbatore
+    ru: Коимбатур
+  哥打巴托省:
+    en: Cotabato
+    ru: Котабато
+  哥本哈根:
+    en: Copenhagen
+    ru: Копенгаген
+  唐山市:
+    en: Tangshan
+    ru: Таншань
+  商丘市:
+    en: Shangqiu
+    ru: Шанцю
+  商洛市:
+    en: Shangluo
+    ru: Шанло
+  喀什:
+    en: Kashgar
+    ru: Кашгар
+  喀拉拉:
+    en: Kerala
+    ru: Керала
+  喜马偕尔:
+    en: Himachal Pradesh
+    ru: Химачал-Прадеш
+  嘉义县:
+    en: Chiayi County
+    ru: Цзяи
+  嘉义市:
+    en: Chiayi
+    ru: Цзяи
+  嘉兴市:
+    en: Jiaxing
+    ru: Цзясин
+  嘉峪关市:
+    en: Jiayuguan
+    ru: Цзяюйгуань
+  嘉莱省:
+    en: Gia Lai
+    ru: Зялай
+  四川广电:
+    en: Sichuan Broadcasting
+    ru: 'Радио и телевидение: Сычуань'
+  四川省:
+    en: Sichuan
+    ru: Сычуань
+  四平市:
+    en: Siping
+    ru: Сыпин
+  四日市:
+    en: Yokkaichi
+    ru: Иоккаити
+  四色菊府:
+    en: Sisaket
+    ru: Сисакет
+  固原市:
+    en: Guyuan
+    ru: Гуюань
+  图文巴:
+    en: Toowoomba
+    ru: Тувумба
+  圣何塞:
+    en: San Jose
+    ru: Сан-Хосе
+  圣保罗:
+    en: Sao Paulo
+    ru: Сан-Паулу
+  圣克拉拉:
+    en: Santa Clara
+    ru: Санта-Клара
+  圣凯瑟琳斯:
+    en: St. Catharines
+    ru: Сент-Катеринс
+  圣加夫列夫尔:
+    en: San Gabriel
+    ru: Сан-Гейбриел
+  圣地亚哥:
+    en: San Diego
+    ru: Сан-Диего
+  圣安那:
+    en: Santa Ana
+    ru: Санта-Ана
+  圣彼得堡:
+    en: Saint Petersburg
+    ru: Санкт-Петербург
+  圣朗贝尔:
+    en: Saint-Lambert
+    ru: Сен-Ламбер
+  圣约翰:
+    en: Saint John
+    ru: Сент-Джон
+  圣莫尼卡:
+    en: Santa Monica
+    ru: Санта-Моника
+  圣菲:
+    en: Santa Fe
+    ru: Санта-Фе
+  圣贝纳迪诺:
+    en: San Bernardino
+    ru: Сан-Бернардино
+  圣费尔南多:
+    en: San Fernando
+    ru: Сан-Фернандо
+  圣路易斯:
+    en: St. Louis
+    ru: Сент-Луис
+  圭尔夫:
+    en: Guelph
+    ru: Гуэлф
+  坎卢普斯:
+    en: Kamloops
+    ru: Камлупс
+  坎普尔:
+    en: Kanpur
+    ru: Канпур
+  坚江省:
+    en: Kien Giang
+    ru: Кьензянг
+  坤甸:
+    en: Pontianak
+    ru: Понтианак
+  埃德蒙顿:
+    en: Edmonton
+    ru: Эдмонтон
+  基奇纳:
+    en: Kitchener
+    ru: Китченер
+  基洛纳:
+    en: Kelowna
+    ru: Келоуна
+  基隆:
+    en: Keelung
+    ru: Цзилун
+  埼玉县:
+    en: Saitama
+    ru: Сайтама
+  堪培拉:
+    en: Canberra
+    ru: Канберра
+  堪萨斯:
+    en: Kansas
+    ru: Канзас
+  堪萨斯城:
+    en: Kansas City
+    ru: Канзас-Сити
+  堺:
+    en: Sakai
+    ru: Сакаи
+  塔城:
+    en: Tacheng
+    ru: Тачэн
+  塔拉哈西:
+    en: Tallahassee
+    ru: Таллахасси
+  塔斯马尼亚:
+    en: Tasmania
+    ru: Тасмания
+  塔科马:
+    en: Tacoma
+    ru: Такома
+  塔那:
+    en: Thane
+    ru: Тхане
+  塞勒姆:
+    en: Salem
+    ru: Сейлем
+  墨尔本:
+    en: Melbourne
+    ru: Мельбурн
+  墨西哥电信:
+    en: Telmex
+    ru: Telmex
+  墨西哥美洲移动:
+    en: America Movil
+    ru: America Movil
+  夏威夷:
+    en: Hawaii
+    ru: Гавайи
+  夏延:
+    en: Cheyenne
+    ru: Шайенн
+  夏洛特:
+    en: Charlotte
+    ru: Шарлотт
+  夏洛特敦:
+    en: Charlottetown
+    ru: Шарлоттаун
+  多乐省:
+    en: Dak Lak
+    ru: Даклак
+  多伦多:
+    en: Toronto
+    ru: Торонто
+  多佛:
+    en: Dover
+    ru: Дувр
+  多农省:
+    en: Dak Nong
+    ru: Дакнонг
+  多哈:
+    en: Doha
+    ru: Доха
+  多科莫:
+    en: NTT Docomo
+    ru: NTT Docomo
+  夜丰颂府:
+    en: Mae Hong Son
+    ru: Мэхонгсон
+  夜功府:
+    en: Samut Songkhram
+    ru: Самутсонгкхрам
+  大兴安岭:
+    en: Daxing'anling
+    ru: Дасинъаньлин
+  大分县:
+    en: Oita
+    ru: Оита
+  大同市:
+    en: Datong
+    ru: Датун
+  大城府:
+    en: Ayutthaya
+    ru: Аюттхая
+  大庆市:
+    en: Daqing
+    ru: Дацин
+  大津:
+    en: Otsu
+    ru: Оцу
+  大熊湖:
+    en: Big Bear Lake
+    ru: Биг-Бер-Лейк
+  大理:
+    en: Dali Bai Autonomous Prefecture
+    ru: Дали-Байский автономный округ
+  大连市:
+    en: Dalian
+    ru: Далянь
+  大连理工大学:
+    en: Dalian University of Technology
+    ru: Дальянский технологический университет
+  大阪:
+    en: Osaka
+    ru: Осака
+  大阪府:
+    en: Osaka
+    ru: Осака
+  大雅加达:
+    en: Jakarta
+    ru: Джакарта
+  天威:
+    en: Topway
+    ru: Topway
+  天水市:
+    en: Tianshui
+    ru: Тяньшуй
+  天津:
+    en: Tianjin
+    ru: Тяньцзинь
+  天津市:
+    en: Tianjin
+    ru: Тяньцзинь
+  天驰网络:
+    en: Tianchi Network
+    ru: Tianchi Network
+  太原市:
+    en: Taiyuan
+    ru: Тайюань
+  太原省:
+    en: Thai Nguyen
+    ru: Тхайнгуен
+  太平省:
+    en: Thai Binh
+    ru: Тхайбинь
+  奈良县:
+    en: Nara
+    ru: Нара
+  奎松省:
+    en: Quezon
+    ru: Кесон
+  奠边省:
+    en: Dien Bien
+    ru: Дьенбьен
+  奥克兰:
+    en: Oakland
+    ru: Окленд
+  奥克维尔:
+    en: Oakville
+    ru: Оквилл
+  奥兰治:
+    en: Orange
+    ru: Ориндж
+  奥古斯塔:
+    en: Augusta
+    ru: Огаста
+  奥尔巴尼:
+    en: Albany
+    ru: Олбани
+  奥斯汀:
+    en: Austin
+    ru: Остин
+  奥林匹亚:
+    en: Olympia
+    ru: Олимпия
+  奥罗拉省:
+    en: Aurora
+    ru: Аурора
+  奥里萨:
+    en: Odisha
+    ru: Одиша
+  好莱坞:
+    en: Hollywood
+    ru: Голливуд
+  姬路:
+    en: Himeji
+    ru: Химэдзи
+  威斯康星:
+    en: Wisconsin
+    ru: Висконсин
+  威海市:
+    en: Weihai
+    ru: Вэйхай
+  威瑞森:
+    en: Verizon
+    ru: Verizon
+  娄底市:
+    en: Loudi
+    ru: Лоуди
+  孔敬府:
+    en: Khon Kaen
+    ru: Кхонкэн
+  孝感市:
+    en: Xiaogan
+    ru: Сяогань
+  孟买:
+    en: Mumbai
+    ru: Мумбаи
+  宁夏:
+    en: Ningxia
+    ru: Нинся
+  宁夏广电:
+    en: Ningxia Broadcasting
+    ru: 'Радио и телевидение: Нинся'
+  宁平省:
+    en: Ninh Binh
+    ru: Ниньбинь
+  宁德市:
+    en: Ningde
+    ru: Ниндэ
+  宁波市:
+    en: Ningbo
+    ru: Нинбо
+  宁顺省:
+    en: Ninh Thuan
+    ru: Ниньтхуан
+  安克雷奇:
+    en: Anchorage
+    ru: Анкоридж
+  安大略:
+    en: Ontario
+    ru: Онтарио
+  安庆市:
+    en: Anqing
+    ru: Аньцин
+  安康市:
+    en: Ankang
+    ru: Анькан
+  安德拉:
+    en: Andhra Pradesh
+    ru: Андхра-Прадеш
+  安徽省:
+    en: Anhui
+    ru: Аньхой
+  安江省:
+    en: An Giang
+    ru: Анзянг
+  安汶:
+    en: Ambon
+    ru: Амбон
+  安沛省:
+    en: Yen Bai
+    ru: Йенбай
+  安纳乍能府:
+    en: Amnat Charoen
+    ru: Амнатчароэн
+  安纳波利斯:
+    en: Annapolis
+    ru: Аннаполис
+  安蒂克省:
+    en: Antique
+    ru: Антике
+  安蒂戈尼什:
+    en: Antigonish
+    ru: Антигониш
+  安那罕:
+    en: Anaheim
+    ru: Анахайм
+  安阳市:
+    en: Anyang
+    ru: Аньян
+  安顺市:
+    en: Anshun
+    ru: Аньшунь
+  宋卡府:
+    en: Songkhla
+    ru: Сонгкхла
+  定西市:
+    en: Dingxi
+    ru: Динси
+  宜兰县:
+    en: Yilan County
+    ru: Илань
+  宜宾市:
+    en: Yibin
+    ru: Ибинь
+  宜昌市:
+    en: Yichang
+    ru: Ичан
+  宜春市:
+    en: Yichun
+    ru: Ичунь
+  宝鸡市:
+    en: Baoji
+    ru: Баоцзи
+  宣光省:
+    en: Tuyen Quang
+    ru: Туенкуанг
+  宣城市:
+    en: Xuancheng
+    ru: Сюаньчэн
+  宫城县:
+    en: Miyagi
+    ru: Мияги
+  宫崎县:
+    en: Miyazaki
+    ru: Миядзаки
+  宾夕法尼亚:
+    en: Pennsylvania
+    ru: Пенсильвания
+  宿州市:
+    en: Suzhou
+    ru: Сучжоу
+  宿迁市:
+    en: Suqian
+    ru: Суцянь
+  宿雾省:
+    en: Cebu
+    ru: Себу
+  密拉特:
+    en: Meerut
+    ru: Мират
+  密歇根:
+    en: Michigan
+    ru: Мичиган
+  密苏里:
+    en: Missouri
+    ru: Миссури
+  密西沙加:
+    en: Mississauga
+    ru: Миссиссога
+  密西西比:
+    en: Mississippi
+    ru: Миссисипи
+  富吉拉:
+    en: Fujairah
+    ru: Фуджейра
+  富士:
+    en: Fuji
+    ru: Фудзи
+  富安省:
+    en: Phu Yen
+    ru: Фуйен
+  富寿省:
+    en: Phu Tho
+    ru: Футхо
+  富山县:
+    en: Toyama
+    ru: Тояма
+  寝屋川:
+    en: Neyagawa
+    ru: Нэякава
+  小石城:
+    en: Little Rock
+    ru: Литл-Рок
+  尖竹汶府:
+    en: Chanthaburi
+    ru: Чантхабури
+  尤凯亚:
+    en: Ukiah
+    ru: Юкайа
+  尤里卡:
+    en: Eureka
+    ru: Юрика
+  层峰网络:
+    en: Cengfeng Network
+    ru: Cengfeng Network
+  屏东县:
+    en: Pingtung County
+    ru: Пиндун
+  山东乐享广电:
+    en: Shandong Lexiang Broadcasting
+    ru: 'Радио и телевидение: Лэсян, Шаньдун'
+  山东广电:
+    en: Shandong Broadcasting
+    ru: 'Радио и телевидение: Шаньдун'
+  山东省:
+    en: Shandong
+    ru: Шаньдун
+  山东青岛广电:
+    en: Shandong Qingdao Broadcasting
+    ru: 'Радио и телевидение: Циндао, Шаньдун'
+  山南:
+    en: Shannan
+    ru: Шаньнань
+  山口县:
+    en: Yamaguchi
+    ru: Ямагути
+  山景:
+    en: Mountain View
+    ru: Маунтин-Вью
+  山梨县:
+    en: Yamanashi
+    ru: Яманаси
+  山萝省:
+    en: Son La
+    ru: Шонла
+  山行县:
+    en: Yamagata
+    ru: Ямагата
+  山西省:
+    en: Shanxi
+    ru: Шаньси
+  岐阜县:
+    en: Gifu
+    ru: Гифу
+  岘港市:
+    en: Da Nang
+    ru: Дананг
+  岛根县:
+    en: Shimane
+    ru: Симанэ
+  岩手县:
+    en: Iwate
+    ru: Иватэ
+  岳阳市:
+    en: Yueyang
+    ru: Юэян
+  崇左市:
+    en: Chongzuo
+    ru: Чунцзо
+  川崎:
+    en: Kawasaki
+    ru: Кавасаки
+  川越:
+    en: Kawagoe
+    ru: Кавагоэ
+  巨港:
+    en: Palembang
+    ru: Палембанг
+  巴东:
+    en: Padang
+    ru: Паданг
+  巴中市:
+    en: Bazhong
+    ru: Бачжун
+  巴丹省:
+    en: Bataan
+    ru: Батаан
+  巴厘巴板:
+    en: Balikpapan
+    ru: Баликпапан
+  巴厘省:
+    en: Bali
+    ru: Бали
+  巴吞他尼府:
+    en: Pathum Thani
+    ru: Патхумтхани
+  巴吞鲁日:
+    en: Baton Rouge
+    ru: Батон-Руж
+  巴地斗顿:
+    en: Ba Ria - Vung Tau
+    ru: Бария-Вунгтау
+  巴基斯坦电信:
+    en: Pakistan Telecom
+    ru: Пакистанский телеком
+  巴布亚:
+    en: Papua
+    ru: Папуа
+  巴彦淖尔市:
+    en: Bayannur
+    ru: Баян-Нур
+  巴拉望省:
+    en: Palawan
+    ru: Палаван
+  巴淡岛:
+    en: Batam
+    ru: Батам
+  巴特那:
+    en: Patna
+    ru: Патна
+  巴真府:
+    en: Prachin Buri
+    ru: Прачинбури
+  巴蜀府:
+    en: Prachuap Khiri Khan
+    ru: Прачуапкхирикхан
+  巴西兰省:
+    en: Basilan
+    ru: Басилан
+  巴里:
+    en: Barrie
+    ru: Барри
+  巴音郭楞:
+    en: Bayingolin Mongol Autonomous Prefecture
+    ru: Баянгол-Монгольский автономный округ
+  巴鲁埃里:
+    en: Barueri
+    ru: Баруэри
+  巴黎:
+    en: Paris
+    ru: Париж
+  布什尔:
+    en: Bushehr
+    ru: Бушир
+  布伊格电信:
+    en: Bouygues Telecom
+    ru: Bouygues Telecom
+  布兰普顿:
+    en: Brampton
+    ru: Брамптон
+  布兰特福德:
+    en: Brantford
+    ru: Брантфорд
+  布加勒斯特:
+    en: Bucharest
+    ru: Бухарест
+  布城:
+    en: Putrajaya
+    ru: Путраджая
+  布基农省:
+    en: Bukidnon
+    ru: Букиднон
+  布巴内斯瓦尔:
+    en: Bhubaneswar
+    ru: Бхубанешвар
+  布拉干省:
+    en: Bulacan
+    ru: Булакан
+  布拉格:
+    en: Prague
+    ru: Прага
+  布罗克维尔:
+    en: Brockville
+    ru: Броквилл
+  布里斯班:
+    en: Brisbane
+    ru: Брисбен
+  帕卢:
+    en: Palu
+    ru: Палу
+  帕尧府:
+    en: Phayao
+    ru: Пхаяо
+  帕府:
+    en: Phrae
+    ru: Пхре
+  帕朗卡拉亚:
+    en: Palangkaraya
+    ru: Палангкарая
+  帕罗奥多:
+    en: Palo Alto
+    ru: Пало-Альто
+  帕萨迪纳:
+    en: Pasadena
+    ru: Пасадена
+  帕西格:
+    en: Pasig
+    ru: Пасиг
+  常州市:
+    en: Changzhou
+    ru: Чанчжоу
+  常德市:
+    en: Changde
+    ru: Чандэ
+  平凉市:
+    en: Pingliang
+    ru: Пинлян
+  平定省:
+    en: Binh Dinh
+    ru: Биньдинь
+  平福省:
+    en: Binh Phuoc
+    ru: Биньфуок
+  平阳省:
+    en: Binh Duong
+    ru: Биньзыонг
+  平顶山市:
+    en: Pingdingshan
+    ru: Пиндиншань
+  平顺省:
+    en: Binh Thuan
+    ru: Биньтхуан
+  广东广电:
+    en: Guangdong Broadcasting
+    ru: 'Радио и телевидение: Гуандун'
+  广东省:
+    en: Guangdong
+    ru: Гуандун
+  广义省:
+    en: Quang Ngai
+    ru: Куангнгай
+  广元市:
+    en: Guangyuan
+    ru: Гуаньюань
+  广南省:
+    en: Quang Nam
+    ru: Куангнам
+  广宁省:
+    en: Quang Ninh
+    ru: Куангнинь
+  广安市:
+    en: Guang'an
+    ru: Гуанъань
+  广岛县:
+    en: Hiroshima
+    ru: Хиросима
+  广州市:
+    en: Guangzhou
+    ru: Гуанчжоу
+  广州驰联:
+    en: Guangzhou Chilian
+    ru: Guangzhou Chilian
+  广治省:
+    en: Quang Tri
+    ru: Куангчи
+  广电:
+    en: Broadcasting
+    ru: Радио и телевидение
+  广西:
+    en: Guangxi
+    ru: Гуанси
+  广西广电:
+    en: Guangxi Broadcasting
+    ru: 'Радио и телевидение: Гуанси'
+  庆和省:
+    en: Khanh Hoa
+    ru: Кханьхоа
+  庆阳市:
+    en: Qingyang
+    ru: Цинъян
+  库比蒂诺:
+    en: Cupertino
+    ru: Купертино
+  底特律:
+    en: Detroit
+    ru: Детройт
+  康卡斯特:
+    en: Comcast
+    ru: Comcast
+  康普顿:
+    en: Compton
+    ru: Комптон
+  康沃尔:
+    en: Cornwall
+    ru: Корнуолл
+  康波斯特拉谷省:
+    en: Compostela Valley
+    ru: Компостела-Валли
+  康涅狄格:
+    en: Connecticut
+    ru: Коннектикут
+  康科德:
+    en: Concord
+    ru: Конкорд
+  廊坊市:
+    en: Langfang
+    ru: Ланфан
+  廊开府:
+    en: Nong Khai
+    ru: Нонгкхай
+  廊磨喃蒲府:
+    en: Nong Bua Lam Phu
+    ru: Нонгбуалампху
+  廖内省:
+    en: Riau
+    ru: Риау
+  廖内群岛:
+    en: Riau Islands
+    ru: Острова Риау
+  延安市:
+    en: Yan'an
+    ru: Яньань
+  延边:
+    en: Yanbian Korean Autonomous Prefecture
+    ru: Яньбянь-Корейский автономный округ
+  开封市:
+    en: Kaifeng
+    ru: Кайфын
+  开普敦:
+    en: Cape Town
+    ru: Кейптаун
+  弗吉尼亚:
+    en: Virginia
+    ru: Вирджиния
+  弗雷德里克顿:
+    en: Fredericton
+    ru: Фредериктон
+  张家口市:
+    en: Zhangjiakou
+    ru: Чжанцзякоу
+  张家界市:
+    en: Zhangjiajie
+    ru: Чжанцзяцзе
+  张掖市:
+    en: Zhangye
+    ru: Чжанъе
+  彭世洛府:
+    en: Phitsanulok
+    ru: Пхитсанулок
+  彭亨州:
+    en: Pahang
+    ru: Паханг
+  彰化县:
+    en: Changhua County
+    ru: Чжанхуа
+  彼得伯勒:
+    en: Peterborough
+    ru: Питерборо
+  徐州市:
+    en: Xuzhou
+    ru: Сюйчжоу
+  得梅因:
+    en: Des Moines
+    ru: Де-Мойн
+  微软:
+    en: Microsoft
+    ru: Microsoft
+  德克萨斯:
+    en: Texas
+    ru: Техас
+  德国电信:
+    en: Deutsche Telekom
+    ru: Deutsche Telekom
+  德宏:
+    en: Dehong Dai and Jingpo Autonomous Prefecture
+    ru: Дэхун-Дай-Качинский автономный округ
+  德岛县:
+    en: Tokushima
+    ru: Токусима
+  德州市:
+    en: Dezhou
+    ru: Дэчжоу
+  德波:
+    en: Depok
+    ru: Депок
+  德里:
+    en: Delhi
+    ru: Дели
+  德里国家首都辖区:
+    en: Delhi
+    ru: Дели
+  德阳市:
+    en: Deyang
+    ru: Дэян
+  德黑兰:
+    en: Tehran
+    ru: Тегеран
+  忻州市:
+    en: Xinzhou
+    ru: Синьчжоу
+  怀俄明:
+    en: Wyoming
+    ru: Вайоминг
+  怀化市:
+    en: Huaihua
+    ru: Хуайхуа
+  怀特霍斯:
+    en: Whitehorse
+    ru: Уайтхорс
+  怒江:
+    en: Nujiang Lisu Autonomous Prefecture
+    ru: Нуцзян-Лисуский автономный округ
+  恩施:
+    en: Enshi Tujia and Miao Autonomous Prefecture
+    ru: Эньши-Туцзя-Мяоский автономный округ
+  恰蒂斯加尔:
+    en: Chhattisgarh
+    ru: Чхаттисгарх
+  悉尼:
+    en: Sydney
+    ru: Сидней
+  惠州市:
+    en: Huizhou
+    ru: Хуэйчжоу
+  惹拉府:
+    en: Yala
+    ru: Яла
+  意大利电信:
+    en: Telecom Italia
+    ru: Telecom Italia
+  慕尼黑:
+    en: Munich
+    ru: Мюнхен
+  成都市:
+    en: Chengdu
+    ru: Чэнду
+  扎因:
+    en: Zain
+    ru: Zain
+  托兰斯:
+    en: Torrance
+    ru: Торранс
+  托皮卡:
+    en: Topeka
+    ru: Топика
+  扬州市:
+    en: Yangzhou
+    ru: Янчжоу
+  承德市:
+    en: Chengde
+    ru: Чэндэ
+  抚州市:
+    en: Fuzhou
+    ru: Фучжоу
+  抚顺市:
+    en: Fushun
+    ru: Фушунь
+  披集府:
+    en: Phichit
+    ru: Пхичит
+  拉允隆省:
+    en: La Union
+    ru: Ла-Унион
+  拉农府:
+    en: Ranong
+    ru: Ранонг
+  拉斯维加斯:
+    en: Las Vegas
+    ru: Лас-Вегас
+  拉萨市:
+    en: Lhasa
+    ru: Лхаса
+  拉贾斯坦:
+    en: Rajasthan
+    ru: Раджастхан
+  揭阳市:
+    en: Jieyang
+    ru: Цзеян
+  攀枝花市:
+    en: Panzhihua
+    ru: Паньчжихуа
+  攀牙府:
+    en: Phang Nga
+    ru: Пхангнга
+  教育网:
+    en: CERNET
+    ru: CERNET
+  文山:
+    en: Wenshan Zhuang and Miao Autonomous Prefecture
+    ru: Вэньшань-Чжуан-Мяоский автономный округ
+  文莱电信:
+    en: Brunei Telecom
+    ru: Брунейский телеком
+  斋浦尔:
+    en: Jaipur
+    ru: Джайпур
+  斑鸠城:
+    en: Culver City
+    ru: Калвер-Сити
+  斯利那加:
+    en: Srinagar
+    ru: Шринагар
+  斯德哥尔摩:
+    en: Stockholm
+    ru: Стокгольм
+  斯普林菲尔德:
+    en: Springfield
+    ru: Спрингфилд
+  新不伦瑞克:
+    en: New Brunswick
+    ru: Нью-Брансуик
+  新乡市:
+    en: Xinxiang
+    ru: Синьсян
+  新余市:
+    en: Xinyu
+    ru: Синьюй
+  新加坡电信:
+    en: Singtel
+    ru: Singtel
+  新加坡第一通:
+    en: M1
+    ru: M1
+  新北:
+    en: New Taipei
+    ru: Новый Тайбэй
+  新南威尔士:
+    en: New South Wales
+    ru: Новый Южный Уэльс
+  新墨西哥:
+    en: New Mexico
+    ru: Нью-Мексико
+  新奥尔良:
+    en: New Orleans
+    ru: Новый Орлеан
+  新德里:
+    en: New Delhi
+    ru: Нью-Дели
+  新怡诗夏省:
+    en: Nueva Ecija
+    ru: Нуэва-Эсиха
+  新斯科舍:
+    en: Nova Scotia
+    ru: Новая Шотландия
+  新泻县:
+    en: Niigata
+    ru: Ниигата
+  新泽西:
+    en: New Jersey
+    ru: Нью-Джерси
+  新疆:
+    en: Xinjiang
+    ru: Синьцзян
+  新疆广电:
+    en: Xinjiang Broadcasting
+    ru: 'Радио и телевидение: Синьцзян'
+  新竹县:
+    en: Hsinchu County
+    ru: Синьчжу
+  新竹市:
+    en: Hsinchu
+    ru: Синьчжу
+  新罕布什尔:
+    en: New Hampshire
+    ru: Нью-Гэмпшир
+  方正宽带:
+    en: Founder Broadband
+    ru: Founder Broadband
+  旁遮普:
+    en: Punjab
+    ru: Пенджаб
+  无锡市:
+    en: Wuxi
+    ru: Уси
+  日喀则:
+    en: Shigatse
+    ru: Шигацзе
+  日惹:
+    en: Yogyakarta
+    ru: Джокьякарта
+  日惹特区:
+    en: Yogyakarta
+    ru: Джокьякарта
+  日本电信电话:
+    en: NTT
+    ru: NTT
+  日照市:
+    en: Rizhao
+    ru: Жичжао
+  旧金山:
+    en: San Francisco
+    ru: Сан-Франциско
+  旭川:
+    en: Asahikawa
+    ru: Асахикава
+  昆士兰:
+    en: Queensland
+    ru: Квинсленд
+  昆嵩省:
+    en: Kon Tum
+    ru: Контум
+  昆明市:
+    en: Kunming
+    ru: Куньмин
+  昌吉:
+    en: Changji Hui Autonomous Prefecture
+    ru: Чанцзи-Хуэйский автономный округ
+  昌迪加尔:
+    en: Chandigarh
+    ru: Чандигарх
+  昌都:
+    en: Chamdo
+    ru: Чамдо
+  明古鲁:
+    en: Bengkulu
+    ru: Бенгкулу
+  明尼苏达:
+    en: Minnesota
+    ru: Миннесота
+  明尼阿波利斯:
+    en: Minneapolis
+    ru: Миннеаполис
+  星和移动:
+    en: StarHub
+    ru: StarHub
+  星通讯:
+    en: Star Telecom
+    ru: Star Telecom
+  春武里府:
+    en: Chon Buri
+    ru: Чонбури
+  春蓬府:
+    en: Chumphon
+    ru: Чумпхон
+  昭通市:
+    en: Zhaotong
+    ru: Чжаотун
+  晋中市:
+    en: Jinzhong
+    ru: Цзиньчжун
+  晋城市:
+    en: Jincheng
+    ru: Цзиньчэн
+  普吉府:
+    en: Phuket
+    ru: Пхукет
+  普哇加达:
+    en: Purwakarta
+    ru: Пурвакарта
+  普洱市:
+    en: Pu'er
+    ru: Пуэр
+  普罗维登斯:
+    en: Providence
+    ru: Провиденс
+  景德镇市:
+    en: Jingdezhen
+    ru: Цзиндэчжэнь
+  暖武里府:
+    en: Nonthaburi
+    ru: Нонтхабури
+  曲靖市:
+    en: Qujing
+    ru: Цюйцзин
+  曼尼托巴:
+    en: Manitoba
+    ru: Манитоба
+  曼尼普尔:
+    en: Manipur
+    ru: Манипур
+  曼谷:
+    en: Bangkok
+    ru: Бангкок
+  有线通:
+    en: Oriental Cable Network
+    ru: Oriental Cable Network
+  朔州市:
+    en: Shuozhou
+    ru: Шочжоу
+  朔庄省:
+    en: Soc Trang
+    ru: Шокчанг
+  朗布隆省:
+    en: Romblon
+    ru: Ромблон
+  望加锡:
+    en: Makassar
+    ru: Макассар
+  朝阳市:
+    en: Chaoyang
+    ru: Чаоян
+  本地治里:
+    en: Puducherry
+    ru: Пондичерри
+  本格特省:
+    en: Benguet
+    ru: Бенгет
+  本溪市:
+    en: Benxi
+    ru: Бэньси
+  本那比:
+    en: Burnaby
+    ru: Бернаби
+  朱诺:
+    en: Juneau
+    ru: Джуно
+  来宾市:
+    en: Laibin
+    ru: Лайбинь
+  杭州市:
+    en: Hangzhou
+    ru: Ханчжоу
+  杰克逊:
+    en: Jackson
+    ru: Джексон
+  杰斐逊城:
+    en: Jefferson City
+    ru: Джефферсон-Сити
+  松原市:
+    en: Songyuan
+    ru: Сунъюань
+  松山:
+    en: Matsuyama
+    ru: Мацуяма
+  松本:
+    en: Matsumoto
+    ru: Мацумото
+  松江:
+    en: Matsue
+    ru: Мацуэ
+  林同省:
+    en: Lam Dong
+    ru: Ламдонг
+  林肯:
+    en: Lincoln
+    ru: Линкольн
+  林芝:
+    en: Nyingchi
+    ru: Ньингчи
+  果洛:
+    en: Golog Tibetan Autonomous Prefecture
+    ru: Голог-Тибетский автономный округ
+  果阿:
+    en: Goa
+    ru: Гоа
+  枣庄市:
+    en: Zaozhuang
+    ru: Цзаочжуан
+  柏林:
+    en: Berlin
+    ru: Берлин
+  柔似蜜:
+    en: Rosemead
+    ru: Роузмид
+  柔佛州:
+    en: Johor
+    ru: Джохор
+  查亚普拉:
+    en: Jayapura
+    ru: Джаяпура
+  查尔斯顿:
+    en: Charleston
+    ru: Чарльстон
+  查谟:
+    en: Jammu
+    ru: Джамму
+  查谟和克什米尔:
+    en: Jammu and Kashmir
+    ru: Джамму и Кашмир
+  柬埔寨信威:
+    en: Cambodia Xinwei
+    ru: Cambodia Xinwei
+  柯钦:
+    en: Kochi
+    ru: Кочи
+  柳州市:
+    en: Liuzhou
+    ru: Лючжоу
+  栃木县:
+    en: Tochigi
+    ru: Тотиги
+  株洲市:
+    en: Zhuzhou
+    ru: Чжучжоу
+  桂林市:
+    en: Guilin
+    ru: Гуйлинь
+  桃园:
+    en: Taoyuan
+    ru: Таоюань
+  桑德贝:
+    en: Thunder Bay
+    ru: Тандер-Бей
+  梅加拉亚:
+    en: Meghalaya
+    ru: Мегхалая
+  梅州市:
+    en: Meizhou
+    ru: Мэйчжоу
+  梧州市:
+    en: Wuzhou
+    ru: Учжоу
+  梭罗:
+    en: Surakarta
+    ru: Суракарта
+  棉兰:
+    en: Medan
+    ru: Медан
+  森尼韦尔:
+    en: Sunnyvale
+    ru: Саннивейл
+  森美兰:
+    en: Negeri Sembilan
+    ru: Негери-Сембилан
+  楚雄:
+    en: Chuxiong Yi Autonomous Prefecture
+    ru: Чусюн-Ийский автономный округ
+  楠榜省:
+    en: Lampung
+    ru: Лампунг
+  榆林市:
+    en: Yulin
+    ru: Юйлинь
+  槟州:
+    en: Penang
+    ru: Пенанг
+  槟知省:
+    en: Ben Tre
+    ru: Бентре
+  横滨:
+    en: Yokohama
+    ru: Иокогама
+  橘子电信:
+    en: Orange
+    ru: Orange
+  檀香山:
+    en: Honolulu
+    ru: Гонолулу
+  歌华:
+    en: Gehua
+    ru: Gehua
+  武威市:
+    en: Wuwei
+    ru: Увэй
+  武汉市:
+    en: Wuhan
+    ru: Ухань
+  武里南府:
+    en: Buri Ram
+    ru: Бурирам
+  比哈尔:
+    en: Bihar
+    ru: Бихар
+  毕节:
+    en: Bijie
+    ru: Бицзе
+  民都洛省:
+    en: Mindoro
+    ru: Миндоро
+  永富省:
+    en: Vinh Phuc
+    ru: Виньфук
+  永州市:
+    en: Yongzhou
+    ru: Юнчжоу
+  永隆省:
+    en: Vinh Long
+    ru: Виньлонг
+  汉中市:
+    en: Hanzhong
+    ru: Ханьчжун
+  汉诺威:
+    en: Hanover
+    ru: Ганновер
+  汕头市:
+    en: Shantou
+    ru: Шаньтоу
+  汕尾市:
+    en: Shanwei
+    ru: Шаньвэй
+  江苏广电:
+    en: Jiangsu Broadcasting
+    ru: 'Радио и телевидение: Цзянсу'
+  江苏省:
+    en: Jiangsu
+    ru: Цзянсу
+  江西省:
+    en: Jiangxi
+    ru: Цзянси
+  江门市:
+    en: Jiangmen
+    ru: Цзянмэнь
+  池州市:
+    en: Chizhou
+    ru: Чичжоу
+  汤斯维尔:
+    en: Townsville
+    ru: Таунсвилл
+  汶干府:
+    en: Bueng Kan
+    ru: Буенгкан
+  沃尔夫维尔:
+    en: Wolfville
+    ru: Вулфвилл
+  沃达丰:
+    en: Vodafone
+    ru: Vodafone
+  沃达丰印度:
+    en: Vodafone India
+    ru: Vodafone India
+  沈阳市:
+    en: Shenyang
+    ru: Шэньян
+  沙巴州:
+    en: Sabah
+    ru: Сабах
+  沙敦府:
+    en: Satun
+    ru: Сатун
+  沙田:
+    en: Sha Tin
+    ru: Шатин
+  沙缴府:
+    en: Sa Kaeo
+    ru: Сакаео
+  沧州市:
+    en: Cangzhou
+    ru: Цанчжоу
+  河内:
+    en: Hanoi
+    ru: Ханой
+  河北广电:
+    en: Hebei Broadcasting
+    ru: 'Радио и телевидение: Хэбэй'
+  河北省:
+    en: Hebei
+    ru: Хэбэй
+  河南广电:
+    en: Henan Broadcasting
+    ru: 'Радио и телевидение: Хэнань'
+  河南省:
+    en: Henan
+    ru: Хэнань
+  河江省:
+    en: Ha Giang
+    ru: Хазянг
+  河池市:
+    en: Hechi
+    ru: Хэчи
+  河源市:
+    en: Heyuan
+    ru: Хэюань
+  河静省:
+    en: Ha Tinh
+    ru: Хатинь
+  泉州市:
+    en: Quanzhou
+    ru: Цюаньчжоу
+  法兰克福:
+    en: Frankfurt am Main
+    ru: Франкфурт-на-Майне
+  法国电信:
+    en: France Telecom
+    ru: France Telecom
+  法尔斯:
+    en: Fars
+    ru: Фарс
+  法里达巴德:
+    en: Faridabad
+    ru: Фаридабад
+  泗水:
+    en: Surabaya
+    ru: Сурабая
+  泛贝加尔:
+    en: Transbaikalia
+    ru: Забайкальский край
+  波士顿:
+    en: Boston
+    ru: Бостон
+  波特兰:
+    en: Portland
+    ru: Портленд
+  波莫纳:
+    en: Pomona
+    ru: Помона
+  泰安市:
+    en: Tai'an
+    ru: Тайань
+  泰州市:
+    en: Taizhou
+    ru: Тайчжоу
+  泰米尔纳德:
+    en: Tamil Nadu
+    ru: Тамилнад
+  泸州市:
+    en: Luzhou
+    ru: Лучжоу
+  洛坤府:
+    en: Nakhon Si Thammarat
+    ru: Накхонситхаммарат
+  洛杉矶:
+    en: Los Angeles
+    ru: Лос-Анджелес
+  洛阳市:
+    en: Luoyang
+    ru: Лоян
+  津:
+    en: Tsu
+    ru: Цу
+  济南市:
+    en: Jinan
+    ru: Цзинань
+  济宁市:
+    en: Jining
+    ru: Цзинин
+  济源:
+    en: Jiyuan
+    ru: Цзиюань
+  浙江华数:
+    en: Zhejiang Wasu
+    ru: Zhejiang Wasu
+  浙江省:
+    en: Zhejiang
+    ru: Чжэцзян
+  浦那:
+    en: Pune
+    ru: Пуна
+  海东:
+    en: Haidong
+    ru: Хайдун
+  海伦娜:
+    en: Helena
+    ru: Хелена
+  海北:
+    en: Haibei Tibetan Autonomous Prefecture
+    ru: Хайбэй-Тибетский автономный округ
+  海南:
+    en: Hainan Tibetan Autonomous Prefecture
+    ru: Хайнань-Тибетский автономный округ
+  海南广电:
+    en: Hainan Broadcasting
+    ru: 'Радио и телевидение: Хайнань'
+  海南省:
+    en: Hainan
+    ru: Хайнань
+  海口市:
+    en: Haikou
+    ru: Хайкоу
+  海得拉巴:
+    en: Hyderabad
+    ru: Хайдарабад
+  海西:
+    en: Haixi Mongol and Tibetan Autonomous Prefecture
+    ru: Хайси-Монгольско-Тибетский автономный округ
+  海防市:
+    en: Haiphong
+    ru: Хайфон
+  海阳省:
+    en: Hai Duong
+    ru: Хайзыонг
+  淄博市:
+    en: Zibo
+    ru: Цзыбо
+  淮北市:
+    en: Huaibei
+    ru: Хуайбэй
+  淮南市:
+    en: Huainan
+    ru: Хуайнань
+  淮安市:
+    en: Huai'an
+    ru: Хуайань
+  深圳市:
+    en: Shenzhen
+    ru: Шэньчжэнь
+  清化省:
+    en: Thanh Hoa
+    ru: Тханьхоа
+  清莱府:
+    en: Chiang Rai
+    ru: Чианграй
+  清迈府:
+    en: Chiang Mai
+    ru: Чиангмай
+  清远市:
+    en: Qingyuan
+    ru: Цинъюань
+  渥太华:
+    en: Ottawa
+    ru: Оттава
+  温哥华:
+    en: Vancouver
+    ru: Ванкувер
+  温尼伯:
+    en: Winnipeg
+    ru: Виннипег
+  温州市:
+    en: Wenzhou
+    ru: Вэньчжоу
+  温莎:
+    en: Windsor
+    ru: Виндзор
+  渭南市:
+    en: Weinan
+    ru: Вэйнань
+  湄公网:
+    en: MekongNet
+    ru: MekongNet
+  湖北广电:
+    en: Hubei Broadcasting
+    ru: 'Радио и телевидение: Хубэй'
+  湖北省:
+    en: Hubei
+    ru: Хубэй
+  湖南巨亚:
+    en: Hunan Juya
+    ru: Hunan Juya
+  湖南广电:
+    en: Hunan Broadcasting
+    ru: 'Радио и телевидение: Хунань'
+  湖南有线:
+    en: Hunan Cable
+    ru: 'Кабельное телевидение: Хунань'
+  湖南省:
+    en: Hunan
+    ru: Хунань
+  湖州市:
+    en: Huzhou
+    ru: Хучжоу
+  湘潭市:
+    en: Xiangtan
+    ru: Сянтань
+  湘西:
+    en: Xiangxi Tujia and Miao Autonomous Prefecture
+    ru: Сянси-Туцзя-Мяоский автономный округ
+  湛江市:
+    en: Zhanjiang
+    ru: Чжаньцзян
+  滁州市:
+    en: Chuzhou
+    ru: Чучжоу
+  滋贺县:
+    en: Shiga
+    ru: Сига
+  滑铁卢:
+    en: Waterloo
+    ru: Уотерлу
+  滨州市:
+    en: Binzhou
+    ru: Биньчжоу
+  滨松:
+    en: Hamamatsu
+    ru: Хамамацу
+  漯河市:
+    en: Luohe
+    ru: Лохэ
+  漳州市:
+    en: Zhangzhou
+    ru: Чжанчжоу
+  潍坊市:
+    en: Weifang
+    ru: Вэйфан
+  潘吉姆:
+    en: Panaji
+    ru: Панаджи
+  潮州市:
+    en: Chaozhou
+    ru: Чаочжоу
+  澎湖县:
+    en: Penghu County
+    ru: Пэнху
+  澳大利亚电信:
+    en: Telstra
+    ru: Telstra
+  澳大利亚首都领地:
+    en: Australian Capital Territory
+    ru: Австралийская столичная территория
+  澳门:
+    en: Macau
+    ru: Макао
+  澳门电讯:
+    en: CTM
+    ru: CTM
+  濮阳市:
+    en: Puyang
+    ru: Пуян
+  烟台市:
+    en: Yantai
+    ru: Яньтай
+  焦作市:
+    en: Jiaozuo
+    ru: Цзяоцзо
+  熊本县:
+    en: Kumamoto
+    ru: Кумамото
+  爱媛县:
+    en: Ehime
+    ru: Эхимэ
+  爱德华王子岛:
+    en: Prince Edward Island
+    ru: Остров Принца Эдуарда
+  爱知县:
+    en: Aichi
+    ru: Айти
+  爱达荷:
+    en: Idaho
+    ru: Айдахо
+  牡丹江市:
+    en: Mudanjiang
+    ru: Муданьцзян
+  特伦甘地:
+    en: Telangana
+    ru: Телангана
+  特伦顿:
+    en: Trenton
+    ru: Трентон
+  特拉华:
+    en: Delaware
+    ru: Делавэр
+  特洛伊:
+    en: Troy
+    ru: Трой
+  特里普拉:
+    en: Tripura
+    ru: Трипура
+  犹他:
+    en: Utah
+    ru: Юта
+  犹太州:
+    en: Jewish Autonomous Oblast
+    ru: Еврейская автономная область
+  猜也奔府:
+    en: Chaiyaphum
+    ru: Чайяпхум
+  猜那府:
+    en: Chainat
+    ru: Чайнат
+  玉林市:
+    en: Yulin
+    ru: Юйлинь
+  玉树:
+    en: Yushu Tibetan Autonomous Prefecture
+    ru: Юйшу-Тибетский автономный округ
+  玉溪市:
+    en: Yuxi
+    ru: Юйси
+  玛哈沙拉堪府:
+    en: Maha Sarakham
+    ru: Махасаракхам
+  玛琅:
+    en: Malang
+    ru: Маланг
+  玻璃市:
+    en: Perlis
+    ru: Перлис
+  珀斯:
+    en: Perth
+    ru: Перт
+  珠江宽频:
+    en: Pearl River Broadband
+    ru: Pearl River Broadband
+  珠海市:
+    en: Zhuhai
+    ru: Чжухай
+  班加罗尔:
+    en: Bengaluru
+    ru: Бангалор
+  班达亚齐:
+    en: Banda Aceh
+    ru: Банда-Ачех
+  班达楠榜:
+    en: Bandar Lampung
+    ru: Бандар-Лампунг
+  瓦多达拉:
+    en: Vadodara
+    ru: Вадодара
+  瓦斯科:
+    en: Vasco da Gama
+    ru: Васко-да-Гама
+  甘南:
+    en: Gannan Tibetan Autonomous Prefecture
+    ru: Ганьнань-Тибетский автономный округ
+  甘地讷格尔:
+    en: Gandhinagar
+    ru: Гандхинагар
+  甘孜:
+    en: Garze Tibetan Autonomous Prefecture
+    ru: Гардзе-Тибетский автономный округ
+  甘托克:
+    en: Gangtok
+    ru: Гангток
+  甘烹碧府:
+    en: Kamphaeng Phet
+    ru: Кампхэнгпхет
+  甘肃省:
+    en: Gansu
+    ru: Ганьсу
+  田纳西:
+    en: Tennessee
+    ru: Теннесси
+  甲府:
+    en: Kofu
+    ru: Кофу
+  甲洞:
+    en: Kepong
+    ru: Кепонг
+  甲米地省:
+    en: Cavite
+    ru: Кавите
+  甲米府:
+    en: Krabi
+    ru: Краби
+  电信:
+    en: China Telecom
+    ru: China Telecom
+  电讯盈科:
+    en: PCCW
+    ru: PCCW
+  登嘉楼:
+    en: Terengganu
+    ru: Теренггану
+  登巴萨:
+    en: Denpasar
+    ru: Денпасар
+  白城市:
+    en: Baicheng
+    ru: Байчэн
+  白山市:
+    en: Baishan
+    ru: Байшань
+  白银市:
+    en: Baiyin
+    ru: Байинь
+  百度:
+    en: Baidu
+    ru: Baidu
+  百色市:
+    en: Baise
+    ru: Байсэ
+  皓宽网络:
+    en: Haokuan Network
+    ru: Haokuan Network
+  皮尔:
+    en: Pierre
+    ru: Пир
+  益梭通府:
+    en: Yasothon
+    ru: Йасотхон
+  益阳市:
+    en: Yiyang
+    ru: Иян
+  盐城市:
+    en: Yancheng
+    ru: Яньчэн
+  盐湖城:
+    en: Salt Lake City
+    ru: Солт-Лейк-Сити
+  盘锦市:
+    en: Panjin
+    ru: Паньцзинь
+  眉山市:
+    en: Meishan
+    ru: Мэйшань
+  石卷:
+    en: Ishinomaki
+    ru: Исиномаки
+  石嘴山市:
+    en: Shizuishan
+    ru: Шицзуйшань
+  石家庄市:
+    en: Shijiazhuang
+    ru: Шицзячжуан
+  石川县:
+    en: Ishikawa
+    ru: Исикава
+  砂拉越州:
+    en: Sarawak
+    ru: Саравак
+  碧差汶府:
+    en: Phetchabun
+    ru: Пхетчабун
+  神奈川县:
+    en: Kanagawa
+    ru: Канагава
+  福井县:
+    en: Fukui
+    ru: Фукуи
+  福冈县:
+    en: Fukuoka
+    ru: Фукуока
+  福山:
+    en: Fukuyama
+    ru: Фукуяма
+  福岛县:
+    en: Fukushima
+    ru: Фукусима
+  福州市:
+    en: Fuzhou
+    ru: Фучжоу
+  福建广电:
+    en: Fujian Broadcasting
+    ru: 'Радио и телевидение: Фуцзянь'
+  福建省:
+    en: Fujian
+    ru: Фуцзянь
+  秋田县:
+    en: Akita
+    ru: Акита
+  科希马:
+    en: Kohima
+    ru: Кохима
+  科技网:
+    en: CSTNET
+    ru: CSTNET
+  科斯塔梅萨:
+    en: Costa Mesa
+    ru: Коста-Меса
+  科罗拉多:
+    en: Colorado
+    ru: Колорадо
+  科进:
+    en: Cogent Communications
+    ru: Cogent Communications
+  秦皇岛市:
+    en: Qinhuangdao
+    ru: Циньхуандао
+  移动:
+    en: China Mobile
+    ru: China Mobile
+  程逸府:
+    en: Uttaradit
+    ru: Уттарадит
+  穆阿拉:
+    en: Brunei-Muara
+    ru: Бруней-Муара
+  第斯普尔:
+    en: Dispur
+    ru: Диспур
+  米佐拉姆:
+    en: Mizoram
+    ru: Мизорам
+  米兰:
+    en: Milan
+    ru: Милан
+  米尔顿:
+    en: Milton
+    ru: Милтон
+  素可泰府:
+    en: Sukhothai
+    ru: Сукхотхай
+  素叻府:
+    en: Surat Thani
+    ru: Сураттхани
+  素攀武里府:
+    en: Suphan Buri
+    ru: Супханбури
+  素辇府:
+    en: Surin
+    ru: Сурин
+  素里:
+    en: Surrey
+    ru: Сарри
+  索索贡省:
+    en: Sorsogon
+    ru: Сорсогон
+  索龙:
+    en: Sorong
+    ru: Соронг
+  红木城:
+    en: Redwood City
+    ru: Редвуд-Сити
+  红河:
+    en: Honghe Hani and Yi Autonomous Prefecture
+    ru: Хунхэ-Хани-Ийский автономный округ
+  红统府:
+    en: Ang Thong
+    ru: Ангтхонг
+  约翰内斯堡:
+    en: Johannesburg
+    ru: Йоханнесбург
+  纳什维尔:
+    en: Nashville
+    ru: Нашвилл
+  纳罗利:
+    en: Raleigh
+    ru: Роли
+  纳西克:
+    en: Nashik
+    ru: Насик
+  纳闽:
+    en: Labuan
+    ru: Лабуан
+  纽卡斯尔:
+    en: Newcastle
+    ru: Ньюкасл
+  纽约:
+    en: New York
+    ru: Нью-Йорк
+  纽芬兰与拉布拉多:
+    en: Newfoundland and Labrador
+    ru: Ньюфаундленд и Лабрадор
+  纽马克特:
+    en: Newmarket
+    ru: Ньюмаркет
+  绍兴市:
+    en: Shaoxing
+    ru: Шаосин
+  绥化市:
+    en: Suihua
+    ru: Суйхуа
+  维多利亚:
+    en: Victoria
+    ru: Виктория
+  维杰亚瓦达:
+    en: Vijayawada
+    ru: Виджаявада
+  维沙卡帕特南:
+    en: Visakhapatnam
+    ru: Вишакхапатнам
+  绵阳市:
+    en: Mianyang
+    ru: Мяньян
+  缅因:
+    en: Maine
+    ru: Мэн
+  缅甸电信:
+    en: Myanmar Telecom
+    ru: Мьянманский телеком
+  网上网:
+    en: Net on Net
+    ru: Net on Net
+  网宿:
+    en: Wangsu
+    ru: Wangsu
+  罗勇府:
+    en: Rayong
+    ru: Районг
+  罗得岛:
+    en: Rhode Island
+    ru: Род-Айленд
+  罗杰斯通信:
+    en: Rogers Communications
+    ru: Rogers Communications
+  罗马:
+    en: Rome
+    ru: Рим
+  美国电话电报:
+    en: AT&T
+    ru: AT&T
+  群马县:
+    en: Gunma
+    ru: Гумма
+  翁戈尔:
+    en: Ongole
+    ru: Онгол
+  老挝电信:
+    en: Lao Telecom
+    ru: Lao Telecom
+  老挝电信企业:
+    en: Enterprise of Telecommunications Lao
+    ru: Enterprise of Telecommunications Lao
+  老街省:
+    en: Lao Cai
+    ru: Лаокай
+  耶洛奈夫:
+    en: Yellowknife
+    ru: Йеллоунайф
+  聊城市:
+    en: Liaocheng
+    ru: Ляочэн
+  联通:
+    en: China Unicom
+    ru: China Unicom
+  肇庆市:
+    en: Zhaoqing
+    ru: Чжаоцин
+  肯塔基:
+    en: Kentucky
+    ru: Кентукки
+  肯达里:
+    en: Kendari
+    ru: Кендари
+  育空:
+    en: Yukon
+    ru: Юкон
+  胡志明:
+    en: Ho Chi Minh City
+    ru: Хошимин
+  脸书:
+    en: Facebook
+    ru: Facebook
+  腾讯:
+    en: Tencent
+    ru: Tencent
+  自贡市:
+    en: Zigong
+    ru: Цзыгун
+  舟山市:
+    en: Zhoushan
+    ru: Чжоушань
+  色军府:
+    en: Sakon Nakhon
+    ru: Саконнакхон
+  艾伯塔:
+    en: Alberta
+    ru: Альберта
+  艾奥瓦:
+    en: Iowa
+    ru: Айова
+  艾藻尔:
+    en: Aizawl
+    ru: Айзол
+  芜湖市:
+    en: Wuhu
+    ru: Уху
+  芝加哥:
+    en: Chicago
+    ru: Чикаго
+  花卷:
+    en: Hanamaki
+    ru: Ханамаки
+  花莲县:
+    en: Hualien County
+    ru: Хуалянь
+  芹苴市:
+    en: Can Tho
+    ru: Кантхо
+  苏丹库达拉省:
+    en: Sultan Kudarat
+    ru: Султан-Кударат
+  苏州市:
+    en: Suzhou
+    ru: Сучжоу
+  苏拉特:
+    en: Surat
+    ru: Сурат
+  苏禄省:
+    en: Sulu
+    ru: Сулу
+  苗栗县:
+    en: Miaoli County
+    ru: Мяоли
+  若列特:
+    en: Joliette
+    ru: Жольетт
+  英帕尔:
+    en: Imphal
+    ru: Импхал
+  苹果:
+    en: Apple
+    ru: Apple
+  茂名市:
+    en: Maoming
+    ru: Маомин
+  茂物:
+    en: Bogor
+    ru: Богор
+  茨城县:
+    en: Ibaraki
+    ru: Ибараки
+  茶荣省:
+    en: Tra Vinh
+    ru: Чавинь
+  荃湾:
+    en: Tsuen Wan
+    ru: Цюаньван
+  荆州市:
+    en: Jingzhou
+    ru: Цзинчжоу
+  荆门市:
+    en: Jingmen
+    ru: Цзинмэнь
+  莆田市:
+    en: Putian
+    ru: Путянь
+  莫斯科:
+    en: Moscow
+    ru: Москва
+  莫达汉府:
+    en: Mukdahan
+    ru: Мукдахан
+  莱洲省:
+    en: Lai Chau
+    ru: Лайтяу
+  莱特省:
+    en: Leyte
+    ru: Лейте
+  莱芜市:
+    en: Laiwu
+    ru: Лайу
+  菏泽市:
+    en: Heze
+    ru: Хэцзэ
+  菲律宾长途电话公司:
+    en: PLDT
+    ru: PLDT
+  萍乡市:
+    en: Pingxiang
+    ru: Пинсян
+  营口市:
+    en: Yingkou
+    ru: Инкоу
+  萨克拉门托:
+    en: Sacramento
+    ru: Сакраменто
+  萨兰加尼省:
+    en: Sarangani
+    ru: Сарангани
+  萨斯卡通:
+    en: Saskatoon
+    ru: Саскатун
+  萨斯喀彻温:
+    en: Saskatchewan
+    ru: Саскачеван
+  萨马省:
+    en: Samar
+    ru: Самар
+  董里府:
+    en: Trang
+    ru: Транг
+  葫芦岛市:
+    en: Huludao
+    ru: Хулудао
+  蒂鲁文南特布勒姆:
+    en: Thiruvananthapuram
+    ru: Тируванантапурам
+  蒙古顿:
+    en: Moncton
+    ru: Монктон
+  蒙哥马利:
+    en: Montgomery
+    ru: Монтгомери
+  蒙大拿:
+    en: Montana
+    ru: Монтана
+  蒙彼利埃:
+    en: Montpelier
+    ru: Монпелье
+  蒙特利:
+    en: Monterey
+    ru: Монтерей
+  蒙特利尔:
+    en: Montreal
+    ru: Монреаль
+  薄寮省:
+    en: Bac Lieu
+    ru: Бакльеу
+  蚌埠市:
+    en: Bengbu
+    ru: Бэнгбу
+  衡水市:
+    en: Hengshui
+    ru: Хэншуй
+  衡阳市:
+    en: Hengyang
+    ru: Хэнъян
+  衢州市:
+    en: Quzhou
+    ru: Цюйчжоу
+  襄阳:
+    en: Xiangyang
+    ru: Сянъян
+  西内格罗省:
+    en: Negros Occidental
+    ru: Западный Негрос
+  西冷:
+    en: Serang
+    ru: Серанг
+  西加里曼丹:
+    en: West Kalimantan
+    ru: Западный Калимантан
+  西努沙登加拉:
+    en: West Nusa Tenggara
+    ru: Западная Нуса-Тенгара
+  西北地区:
+    en: Northwest Territories
+    ru: Северо-Западные территории
+  西双版纳:
+    en: Xishuangbanna Dai Autonomous Prefecture
+    ru: Сишуанбаньна-Дайский автономный округ
+  西姆拉:
+    en: Shimla
+    ru: Шимла
+  西孟加拉:
+    en: West Bengal
+    ru: Западная Бенгалия
+  西宁市:
+    en: Xining
+    ru: Синин
+  西宁省:
+    en: Tay Ninh
+    ru: Тэйнинь
+  西安交通大学:
+    en: Xi'an Jiaotong University
+    ru: Сианьский цзяотунский университет
+  西安市:
+    en: Xi'an
+    ru: Сиань
+  西巴布亚:
+    en: West Papua
+    ru: Западное Папуа
+  西弗吉尼亚:
+    en: West Virginia
+    ru: Западная Вирджиния
+  西澳大利亚:
+    en: Western Australia
+    ru: Западная Австралия
+  西爪哇:
+    en: West Java
+    ru: Западная Ява
+  西班牙电信:
+    en: Telefonica
+    ru: Telefonica
+  西米萨米斯省:
+    en: Misamis Occidental
+    ru: Западный Мисамис
+  西苏拉威西:
+    en: West Sulawesi
+    ru: Западный Сулавеси
+  西苏门答腊:
+    en: West Sumatra
+    ru: Западная Суматра
+  西藏:
+    en: Tibet
+    ru: Тибет
+  西贡电信:
+    en: Saigon Telecom
+    ru: Saigon Telecom
+  西隆:
+    en: Shillong
+    ru: Шиллонг
+  西雅图:
+    en: Seattle
+    ru: Сиэтл
+  詹谢普尔:
+    en: Jamshedpur
+    ru: Джамшедпур
+  许昌市:
+    en: Xuchang
+    ru: Сюйчан
+  诺伊达:
+    en: Noida
+    ru: Нойда
+  谅山省:
+    en: Lang Son
+    ru: Лангшон
+  谷歌:
+    en: Google
+    ru: Google
+  豪登:
+    en: Gauteng
+    ru: Гаутенг
+  贝克斯菲尔德:
+    en: Bakersfield
+    ru: Бейкерсфилд
+  贝尔维尔:
+    en: Belleville
+    ru: Бельвиль
+  贵州广电:
+    en: Guizhou Broadcasting
+    ru: 'Радио и телевидение: Гуйчжоу'
+  贵州省:
+    en: Guizhou
+    ru: Гуйчжоу
+  贵港市:
+    en: Guigang
+    ru: Гуйган
+  贵阳市:
+    en: Guiyang
+    ru: Гуйян
+  费利蒙:
+    en: Fremont
+    ru: Фримонт
+  费城:
+    en: Philadelphia
+    ru: Филадельфия
+  贺州市:
+    en: Hezhou
+    ru: Хэчжоу
+  贾坎德:
+    en: Jharkhand
+    ru: Джаркханд
+  资阳市:
+    en: Ziyang
+    ru: Цзыян
+  赛城:
+    en: Cyberjaya
+    ru: Киберджая
+  赣州市:
+    en: Ganzhou
+    ru: Ганьчжоу
+  赤峰市:
+    en: Chifeng
+    ru: Чифэн
+  越南军用通讯:
+    en: Viettel
+    ru: Viettel
+  越南电信:
+    en: Vietnam Telecom
+    ru: Вьетнамский телеком
+  越南邮电:
+    en: VNPT
+    ru: VNPT
+  路易斯安那:
+    en: Louisiana
+    ru: Луизиана
+  软银:
+    en: SoftBank
+    ru: SoftBank
+  辛辛那提:
+    en: Cincinnati
+    ru: Цинциннати
+  辽宁广电:
+    en: Liaoning Broadcasting
+    ru: 'Радио и телевидение: Ляонин'
+  辽宁省:
+    en: Liaoning
+    ru: Ляонин
+  辽源市:
+    en: Liaoyuan
+    ru: Ляоюань
+  辽阳市:
+    en: Liaoyang
+    ru: Ляоян
+  达叻府:
+    en: Trat
+    ru: Трат
+  达尔文:
+    en: Darwin
+    ru: Дарвин
+  达州市:
+    en: Dazhou
+    ru: Дачжоу
+  达府:
+    en: Tak
+    ru: Так
+  达德拉纳加尔哈维利:
+    en: Dadra and Nagar Haveli
+    ru: Дадра и Нагар-Хавели
+  达拉斯:
+    en: Dallas
+    ru: Даллас
+  达曼:
+    en: Daman
+    ru: Даман
+  达曼和第乌:
+    en: Daman and Diu
+    ru: Даман и Диу
+  达沃省:
+    en: Davao
+    ru: Давао
+  迈索尔:
+    en: Mysuru
+    ru: Майсур
+  迈阿密:
+    en: Miami
+    ru: Майами
+  运城市:
+    en: Yuncheng
+    ru: Юньчэн
+  远传电信:
+    en: Far EasTone
+    ru: Far EasTone
+  连云港市:
+    en: Lianyungang
+    ru: Ляньюньган
+  迪庆:
+    en: Diqing Tibetan Autonomous Prefecture
+    ru: Дечен-Тибетский автономный округ
+  迪拜:
+    en: Dubai
+    ru: Дубай
+  迪马布尔:
+    en: Dimapur
+    ru: Димапур
+  通化市:
+    en: Tonghua
+    ru: Тунхуа
+  通辽市:
+    en: Tongliao
+    ru: Тунляо
+  遂宁市:
+    en: Suining
+    ru: Суйнин
+  遵义市:
+    en: Zunyi
+    ru: Цзуньи
+  邢台市:
+    en: Xingtai
+    ru: Синтай
+  那加兰:
+    en: Nagaland
+    ru: Нагаленд
+  那曲:
+    en: Nagqu
+    ru: Нагчу
+  那格浦尔:
+    en: Nagpur
+    ru: Нагпур
+  那空帕农府:
+    en: Nakhon Phanom
+    ru: Накхонпханом
+  那空那育府:
+    en: Nakhon Nayok
+    ru: Накхоннайок
+  那霸:
+    en: Naha
+    ru: Наха
+  邦加勿里洞:
+    en: Bangka Belitung
+    ru: Бангка-Белитунг
+  邦板牙省:
+    en: Pampanga
+    ru: Пампанга
+  邦阿西楠省:
+    en: Pangasinan
+    ru: Пангасинан
+  邯郸市:
+    en: Handan
+    ru: Ханьдань
+  邵阳市:
+    en: Shaoyang
+    ru: Шаоян
+  郑州市:
+    en: Zhengzhou
+    ru: Чжэнчжоу
+  郴州市:
+    en: Chenzhou
+    ru: Чэньчжоу
+  鄂尔多斯市:
+    en: Ordos
+    ru: Ордос
+  鄂州市:
+    en: Ezhou
+    ru: Эчжоу
+  酒泉市:
+    en: Jiuquan
+    ru: Цзюцюань
+  里士满:
+    en: Richmond
+    ru: Ричмонд
+  里弗顿:
+    en: Riverton
+    ru: Ривертон
+  里贾纳:
+    en: Regina
+    ru: Риджайна
+  重庆:
+    en: Chongqing
+    ru: Чунцин
+  重庆市:
+    en: Chongqing
+    ru: Чунцин
+  重庆广电:
+    en: Chongqing Broadcasting
+    ru: 'Радио и телевидение: Чунцин'
+  金华市:
+    en: Jinhua
+    ru: Цзиньхуа
+  金斯敦:
+    en: Kingston
+    ru: Кингстон
+  金昌市:
+    en: Jinchang
+    ru: Цзиньчан
+  金瓯省:
+    en: Ca Mau
+    ru: Камау
+  金边:
+    en: Phnom Penh
+    ru: Пномпень
+  金门县:
+    en: Kinmen County
+    ru: Цзиньмэнь
+  钦奈:
+    en: Chennai
+    ru: Ченнаи
+  钦州市:
+    en: Qinzhou
+    ru: Циньчжоу
+  铁岭市:
+    en: Tieling
+    ru: Телин
+  铁通:
+    en: China Tietong
+    ru: China Tietong
+  铜仁:
+    en: Tongren
+    ru: Тунжэнь
+  铜川市:
+    en: Tongchuan
+    ru: Тунчуань
+  铜陵市:
+    en: Tongling
+    ru: Тунлин
+  银川市:
+    en: Yinchuan
+    ru: Иньчуань
+  锡基霍尔省:
+    en: Siquijor
+    ru: Сикихор
+  锡尔瓦萨:
+    en: Silvassa
+    ru: Силвасса
+  锡林郭勒:
+    en: Xilingol League
+    ru: Шилин-Гол
+  锡金:
+    en: Sikkim
+    ru: Сикким
+  锦州市:
+    en: Jinzhou
+    ru: Цзиньчжоу
+  镇江市:
+    en: Zhenjiang
+    ru: Чжэньцзян
+  长冈:
+    en: Nagaoka
+    ru: Нагаока
+  长崎县:
+    en: Nagasaki
+    ru: Нагасаки
+  长春市:
+    en: Changchun
+    ru: Чанчунь
+  长沙市:
+    en: Changsha
+    ru: Чанша
+  长治市:
+    en: Changzhi
+    ru: Чанчжи
+  长滩:
+    en: Long Beach
+    ru: Лонг-Бич
+  长野县:
+    en: Nagano
+    ru: Нагано
+  长门:
+    en: Nagato
+    ru: Нагато
+  阜新市:
+    en: Fuxin
+    ru: Фусинь
+  阜阳市:
+    en: Fuyang
+    ru: Фуян
+  防城港市:
+    en: Fangchenggang
+    ru: Фанчэнган
+  阳光海岸:
+    en: Sunshine Coast
+    ru: Саншайн-Кост
+  阳江市:
+    en: Yangjiang
+    ru: Янцзян
+  阳泉市:
+    en: Yangquan
+    ru: Янцюань
+  阿什本:
+    en: Ashburn
+    ru: Эшберн
+  阿克兰省:
+    en: Aklan
+    ru: Аклан
+  阿克苏:
+    en: Aksu
+    ru: Аксу
+  阿加尔塔拉:
+    en: Agartala
+    ru: Агартала
+  阿勒泰:
+    en: Altay
+    ru: Алтай
+  阿卡迈:
+    en: Akamai
+    ru: Akamai
+  阿坝:
+    en: Aba Tibetan and Qiang Autonomous Prefecture
+    ru: Аба-Тибетско-Цянский автономный округ
+  阿姆斯特丹:
+    en: Amsterdam
+    ru: Амстердам
+  阿尔拜省:
+    en: Albay
+    ru: Альбай
+  阿德莱德:
+    en: Adelaide
+    ru: Аделаида
+  阿拉善:
+    en: Alxa League
+    ru: Алашань
+  阿拉斯加:
+    en: Alaska
+    ru: Аляска
+  阿曼电信:
+    en: Omantel
+    ru: Omantel
+  阿穆达巴:
+    en: Ahmedabad
+    ru: Ахмадабад
+  阿罕布拉:
+    en: Alhambra
+    ru: Альгамбра
+  阿肯色:
+    en: Arkansas
+    ru: Арканзас
+  阿萨姆:
+    en: Assam
+    ru: Ассам
+  阿萨巴斯卡:
+    en: Athabasca
+    ru: Атабаска
+  阿里云:
+    en: Alibaba Cloud
+    ru: Alibaba Cloud
+  阿里地区:
+    en: Ngari
+    ru: Нгари
+  阿里巴巴:
+    en: Alibaba
+    ru: Alibaba
+  阿鲁纳恰尔:
+    en: Arunachal Pradesh
+    ru: Аруначал-Прадеш
+  陇南市:
+    en: Longnan
+    ru: Луннань
+  陕西广电:
+    en: Shaanxi Broadcasting
+    ru: 'Радио и телевидение: Шэньси'
+  陕西省:
+    en: Shaanxi
+    ru: Шэньси
+  陶公府:
+    en: Narathiwat
+    ru: Наратхиват
+  隆安省:
+    en: Long An
+    ru: Лонган
+  随州市:
+    en: Suizhou
+    ru: Суйчжоу
+  难府:
+    en: Nan
+    ru: Нан
+  雅加达:
+    en: Jakarta
+    ru: Джакарта
+  雅安市:
+    en: Ya'an
+    ru: Яань
+  雅虎:
+    en: Yahoo
+    ru: Yahoo
+  雪兰莪:
+    en: Selangor
+    ru: Селангор
+  雷德蒙德:
+    en: Redmond
+    ru: Редмонд
+  霍利奥克:
+    en: Holyoke
+    ru: Холиок
+  霍巴特:
+    en: Hobart
+    ru: Хобарт
+  霹雳州:
+    en: Perak
+    ru: Перак
+  青岛市:
+    en: Qingdao
+    ru: Циндао
+  青森县:
+    en: Aomori
+    ru: Аомори
+  青海省:
+    en: Qinghai
+    ru: Цинхай
+  静冈县:
+    en: Shizuoka
+    ru: Сидзуока
+  非洲地区:
+    en: Africa
+    ru: Африка
+  鞍山市:
+    en: Anshan
+    ru: Аньшань
+  韩国电信:
+    en: KT
+    ru: KT
+  韶关市:
+    en: Shaoguan
+    ru: Шаогуань
+  顺化省:
+    en: Thua Thien Hue
+    ru: Тхыатхиенхюэ
+  首尔:
+    en: Seoul
+    ru: Сеул
+  香川县:
+    en: Kagawa
+    ru: Кагава
+  香港:
+    en: Hong Kong
+    ru: Гонконг
+  香港宽频:
+    en: HKBN
+    ru: HKBN
+  香港新世界:
+    en: New World Telephone
+    ru: New World Telephone
+  香港有线:
+    en: Cable TV Hong Kong
+    ru: Cable TV Hong Kong
+  香港流动通讯:
+    en: CSL
+    ru: CSL
+  马京达瑙省:
+    en: Maguindanao
+    ru: Магинданао
+  马六甲:
+    en: Malacca
+    ru: Малакка
+  马利布:
+    en: Malibu
+    ru: Малибу
+  马哈拉施特拉:
+    en: Maharashtra
+    ru: Махараштра
+  马塔兰:
+    en: Mataram
+    ru: Матарам
+  马尼拉:
+    en: Manila
+    ru: Манила
+  马德里:
+    en: Madrid
+    ru: Мадрид
+  马斯喀特:
+    en: Muscat
+    ru: Маскат
+  马斯巴特省:
+    en: Masbate
+    ru: Масбате
+  马杜赖:
+    en: Madurai
+    ru: Мадурай
+  马来西亚电信:
+    en: Telekom Malaysia
+    ru: Telekom Malaysia
+  马林杜克省:
+    en: Marinduque
+    ru: Мариндуке
+  马萨诸塞:
+    en: Massachusetts
+    ru: Массачусетс
+  马诺夸里:
+    en: Manokwari
+    ru: Маноквари
+  马辰:
+    en: Banjarmasin
+    ru: Банджармасин
+  马里兰:
+    en: Maryland
+    ru: Мэриленд
+  马鞍山市:
+    en: Ma'anshan
+    ru: Мааньшань
+  马鲁古:
+    en: Maluku
+    ru: Малуку
+  驻马店市:
+    en: Zhumadian
+    ru: Чжумадянь
+  高哈蒂:
+    en: Guwahati
+    ru: Гувахати
+  高平省:
+    en: Cao Bang
+    ru: Каобанг
+  高知县:
+    en: Kochi
+    ru: Коти
+  高雄:
+    en: Kaohsiung
+    ru: Гаосюн
+  魁北克:
+    en: Quebec
+    ru: Квебек
+  鸟取县:
+    en: Tottori
+    ru: Тоттори
+  鸡西市:
+    en: Jixi
+    ru: Цзиси
+  鹏博士:
+    en: Dr. Peng
+    ru: Dr. Peng
+  鹤冈:
+    en: Tsuruoka
+    ru: Цуруока
+  鹤壁市:
+    en: Hebi
+    ru: Хэби
+  鹤岗市:
+    en: Hegang
+    ru: Хэган
+  鹰潭市:
+    en: Yingtan
+    ru: Интань
+  鹿儿岛县:
+    en: Kagoshima
+    ru: Кагосима
+  麦克默里堡:
+    en: Fort McMurray
+    ru: Форт-Макмюррей
+  麦凯:
+    en: Mackay
+    ru: Маккей
+  麦加地区:
+    en: Mecca
+    ru: Мекка
+  麦迪逊:
+    en: Madison
+    ru: Мадисон
+  黄冈市:
+    en: Huanggang
+    ru: Хуанган
+  黄南:
+    en: Huangnan Tibetan Autonomous Prefecture
+    ru: Хуаннань-Тибетский автономный округ
+  黄山市:
+    en: Huangshan
+    ru: Хуаншань
+  黄石市:
+    en: Huangshi
+    ru: Хуанши
+  黄金海岸:
+    en: Gold Coast
+    ru: Голд-Кост
+  黎刹省:
+    en: Rizal
+    ru: Рисаль
+  黎府:
+    en: Loei
+    ru: Лоэи
+  黎逸府:
+    en: Roi Et
+    ru: Ройэт
+  黑森:
+    en: Hesse
+    ru: Гессен
+  黑河市:
+    en: Heihe
+    ru: Хэйхэ
+  黑龙江广电:
+    en: Heilongjiang Broadcasting
+    ru: 'Радио и телевидение: Хэйлунцзян'
+  黑龙江省:
+    en: Heilongjiang
+    ru: Хэйлунцзян
+  黔东南:
+    en: Qiandongnan Miao and Dong Autonomous Prefecture
+    ru: Цяньдуннань-Мяо-Дунский автономный округ
+  黔南:
+    en: Qiannan Buyei and Miao Autonomous Prefecture
+    ru: Цяньнань-Буи-Мяоский автономный округ
+  黔西南:
+    en: Qianxinan Buyei and Miao Autonomous Prefecture
+    ru: Цяньсинань-Буи-Мяоский автономный округ
+  齐齐哈尔市:
+    en: Qiqihar
+    ru: Цицикар
+  龙仔厝府:
+    en: Samut Sakhon
+    ru: Самутсакхон
+  龙岩市:
+    en: Longyan
+    ru: Лунъян
+placeholders:
+  未知:
+    en: Unknown
+    ru: Неизвестно
+  内网:
+    en: Local network
+    ru: Локальная сеть
+  内网IP:
+    en: Local network
+    ru: Локальная сеть
+  无效IP:
+    en: Invalid IP
+    ru: Некорректный IP
+  查询失败:
+    en: Lookup failed
+    ru: Ошибка запроса
+  未配置:
+    en: Not configured
+    ru: Не настроено

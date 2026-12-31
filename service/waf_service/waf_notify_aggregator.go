@@ -175,34 +175,43 @@ func (a *NotifyAggregator) flushBucket(b *aggBucket) {
 //
 // 单条时保持与不聚合时逐字一致；多条时才加"（合并N条）"，与老实现的观感保持一致。
 func BuildMergedMessage(sub model.NotifySubscription, channelType string, events []NotifyEvent, maxDetail int) (title, content, templateUsed string) {
+	return BuildMergedMessageForLang(sub, channelType, events, maxDetail, "zh_CN")
+}
+
+// BuildMergedMessageForLang 按渠道语言本地化事件默认文案并合并。
+func BuildMergedMessageForLang(sub model.NotifySubscription, channelType string, events []NotifyEvent, maxDetail int, lang string) (title, content, templateUsed string) {
 	if len(events) == 0 {
 		return "", "", model.TemplateUsedDefault
 	}
-	if len(events) == 1 {
-		return RenderNotifyMessage(sub, channelType, events[0])
+	localized := make([]NotifyEvent, len(events))
+	for i := range events {
+		localized[i] = localizeNotifyEvent(events[i], lang)
+	}
+	if len(localized) == 1 {
+		return RenderNotifyMessageForLang(sub, channelType, localized[0], lang)
 	}
 
 	if maxDetail <= 0 {
 		maxDetail = defaultAggregateMaxDetail
 	}
-	showCount := len(events)
+	showCount := len(localized)
 	if showCount > maxDetail {
 		showCount = maxDetail
 	}
 
-	firstTitle, _, used := RenderNotifyMessage(sub, channelType, events[0])
-	title = firstTitle + "（合并" + strconv.Itoa(len(events)) + "条）"
+	firstTitle, _, used := RenderNotifyMessageForLang(sub, channelType, localized[0], lang)
+	title = firstTitle + aggregateTitleSuffixForLang(len(localized), lang)
 
 	parts := make([]string, 0, showCount+1)
 	for i := 0; i < showCount; i++ {
-		_, body, u := RenderNotifyMessage(sub, channelType, events[i])
+		_, body, u := RenderNotifyMessageForLang(sub, channelType, localized[i], lang)
 		if u == model.TemplateUsedFallback {
 			used = model.TemplateUsedFallback
 		}
 		parts = append(parts, "**["+strconv.Itoa(i+1)+"]** "+body)
 	}
-	if len(events) > showCount {
-		parts = append(parts, "\n...及其他 "+strconv.Itoa(len(events)-showCount)+" 条记录")
+	if len(localized) > showCount {
+		parts = append(parts, aggregateMoreSuffixForLang(len(localized)-showCount, lang))
 	}
 
 	return title, strings.Join(parts, "\n\n---\n\n"), used

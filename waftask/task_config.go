@@ -445,6 +445,9 @@ func setConfigStringValue(name string, value string, change int) {
 		global.GCONFIG_WS_GUARD_NOTICE_EXCLUDE_RULES = value
 		global.SetWSGuardNoticeExcludeRules(value)
 		break
+	case "notify_default_lang":
+		// 通知语言在发送时由 DefaultNotifyLang 直接读库，无需维护全局变量
+		break
 	case "gwaf_proxy_header":
 		global.GCONFIG_RECORD_PROXY_HEADER = value
 		break
@@ -939,6 +942,7 @@ func TaskLoadSetting(initLoad bool) {
 	updateConfigIntItem(initLoad, "system", "live_incident_dock_enable", global.GCONFIG_LIVE_INCIDENT_DOCK_ENABLE, "是否在管理端右侧边缘常驻显示「实时动态」悬浮入口（1显示 0关闭，默认显示；关闭后仍可通过仪表盘左侧菜单访问历史归档与策略）", "options", "0|关闭,1|显示", configMap)
 	updateConfigIntItem(initLoad, "system", "ws_guard_notice_enable", global.GCONFIG_WS_GUARD_NOTICE_ENABLE, "是否向管理端顶部小铃铛推送防护类通知（命中保护规则/攻击告警/IP封禁；1开启 0关闭，默认开启）。关闭后仅不弹顶部红点提醒，不影响WAF正常拦截、攻击日志、实时动态及外部告警渠道；系统/运维类消息仍照常提醒", "options", "0|关闭,1|开启", configMap)
 	updateConfigStringItem(initLoad, "system", "ws_guard_notice_exclude_rules", global.GCONFIG_WS_GUARD_NOTICE_EXCLUDE_RULES, "管理端小铃铛防护通知排除规则（逗号或换行分隔，不区分大小写，支持关键字匹配，如 IP黑名单,URL黑名单,CC）。命中后仅不推送到顶部小铃铛，不影响WAF拦截与攻击日志", "string", "", configMap)
+	updateConfigStringItem(initLoad, "system", "notify_default_lang", "", "通知默认语言（留空则按通知渠道语言，渠道未设时为中文）", "options", "|默认,zh_CN|中文,en_US|English,ru_RU|Русский", configMap)
 
 	// 指纹认证相关配置
 	updateConfigIntItem(initLoad, "system", "allow_container_selfupdate", global.GCONFIG_ALLOW_CONTAINER_SELFUPDATE, "容器(Docker等)环境是否允许应用内升级（0拦截 1允许，默认拦截）。容器里的程序文件在镜像可写层，应用内升级只在本次容器生命周期有效，容器重建后会回退成镜像自带的旧版本，而数据库已被新版本迁移且无法回退，会造成\"旧程序+新库\"的不一致。容器环境请改用更新镜像的方式升级；确实把程序文件挂到卷里的用户可置1自行放行", "options", "0|拦截,1|允许", configMap)

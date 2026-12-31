@@ -1,8 +1,10 @@
 package webhook
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/utils"
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,8 @@ import (
 	"text/template"
 	"text/template/parse"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 /*
@@ -131,16 +135,53 @@ func (m Message) toVars() map[string]string {
 	}
 }
 
-// sampleMessage 保存时干跑用的样例数据
+//go:embed notify_i18n.yaml
+var webhookI18nYAML []byte
+
+type webhookSampleLocale struct {
+	Title           string `yaml:"title"`
+	Content         string `yaml:"content"`
+	MessageTypeName string `yaml:"message_type_name"`
+}
+
+type webhookI18nData struct {
+	Defaults struct {
+		Time        string `yaml:"time"`
+		MessageType string `yaml:"message_type"`
+		Severity    string `yaml:"severity"`
+		ServerName  string `yaml:"server_name"`
+	} `yaml:"defaults"`
+	Sample map[string]webhookSampleLocale `yaml:"sample"`
+}
+
+var webhookI18n = func() webhookI18nData {
+	var data webhookI18nData
+	if err := yaml.Unmarshal(webhookI18nYAML, &data); err != nil {
+		panic("webhook i18n: " + err.Error())
+	}
+	return data
+}()
+
+// sampleMessage 保存时干跑用的样例数据 (zh_CN по умолчанию).
 func sampleMessage() Message {
+	return sampleMessageForLang("zh_CN")
+}
+
+// sampleMessageForLang 按语言返回干跑样例数据（zh_CN 与此前逐字一致）。
+func sampleMessageForLang(lang string) Message {
+	l := i18n.NormalizeLang(lang)
+	locale, ok := webhookI18n.Sample[l]
+	if !ok {
+		locale = webhookI18n.Sample["zh_CN"]
+	}
 	return Message{
-		Title:           "SamWaf 测试通知",
-		Content:         "这是一条用于校验模板的样例正文",
-		Time:            "2026-01-01 00:00:00",
-		MessageType:     "rule_trigger",
-		MessageTypeName: "规则触发",
-		Severity:        "warn",
-		ServerName:      "SamWaf",
+		Title:           locale.Title,
+		Content:         locale.Content,
+		Time:            webhookI18n.Defaults.Time,
+		MessageType:     webhookI18n.Defaults.MessageType,
+		MessageTypeName: locale.MessageTypeName,
+		Severity:        webhookI18n.Defaults.Severity,
+		ServerName:      webhookI18n.Defaults.ServerName,
 	}
 }
 

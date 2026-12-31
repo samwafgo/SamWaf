@@ -58,15 +58,24 @@ var notifyTemplateFuncs = template.FuncMap{
 // 返回 templateUsed 标明本次用的是内置默认还是自定义模板（渲染失败会是 custom_fallback），
 // 管理端据此在订阅格子上提示"模板渲染失败"。
 func RenderNotifyMessage(sub model.NotifySubscription, channelType string, ev NotifyEvent) (title, content, templateUsed string) {
+	return renderNotifyMessageWithLang(sub, channelType, ev, "zh_CN")
+}
+
+// RenderNotifyMessageForLang 按语言渲染通知（截断标记与模板变量截断跟随语言）。
+func RenderNotifyMessageForLang(sub model.NotifySubscription, channelType string, ev NotifyEvent, lang string) (title, content, templateUsed string) {
+	return renderNotifyMessageWithLang(sub, channelType, localizeNotifyEvent(ev, lang), lang)
+}
+
+func renderNotifyMessageWithLang(sub model.NotifySubscription, channelType string, ev NotifyEvent, lang string) (title, content, templateUsed string) {
 	title, content, templateUsed = ev.DefaultTitle, ev.DefaultContent, model.TemplateUsedDefault
 
 	titleTpl := strings.TrimSpace(sub.TitleTemplate)
 	contentTpl := strings.TrimSpace(sub.ContentTemplate)
 	if titleTpl == "" && contentTpl == "" {
-		return title, truncateText(content, notifyContentMaxLen), templateUsed
+		return title, truncateTextForLang(content, notifyContentMaxLen, lang), templateUsed
 	}
 
-	vars := prepareTemplateVars(channelType, ev)
+	vars := prepareTemplateVarsForLang(channelType, ev, lang)
 	templateUsed = model.TemplateUsedCustom
 
 	if titleTpl != "" {
@@ -86,14 +95,18 @@ func RenderNotifyMessage(sub model.NotifySubscription, channelType string, ev No
 		}
 	}
 
-	return truncateText(title, notifyTitleMaxLen), truncateText(content, notifyContentMaxLen), templateUsed
+	return truncateTextForLang(title, notifyTitleMaxLen, lang), truncateTextForLang(content, notifyContentMaxLen, lang), templateUsed
 }
 
 // prepareTemplateVars 变量转义 + 截断，得到可安全塞进模板的数据
 func prepareTemplateVars(channelType string, ev NotifyEvent) map[string]string {
+	return prepareTemplateVarsForLang(channelType, ev, "zh_CN")
+}
+
+func prepareTemplateVarsForLang(channelType string, ev NotifyEvent, lang string) map[string]string {
 	out := make(map[string]string, len(ev.Vars))
 	for k, v := range ev.Vars {
-		out[k] = escapeForChannel(channelType, truncateText(v, notifyVarMaxLen))
+		out[k] = escapeForChannel(channelType, truncateTextForLang(v, notifyVarMaxLen, lang))
 	}
 	return out
 }

@@ -115,6 +115,12 @@ func (w *WafSystemConfigApi) ModifyApi(c *gin.Context) {
 		// 密钥类配置：留空=保持原值(防止只改备注把密钥冲掉)，清空需提交哨兵值。
 		req.Value = resolveSensitiveConfigValue(req.Item, req.Value,
 			func() string { return wafSystemConfigService.GetDetailByIdApi(req.Id).Value })
+		normalizedValue, ok := normalizeSystemConfigValue(req.Item, req.Value)
+		if !ok {
+			response.FailWithMessage("通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", c)
+			return
+		}
+		req.Value = normalizedValue
 		if msg, ok := checkSystemConfigValue(req.Item, req.Value); !ok {
 			response.FailWithMessage(msg, c)
 			return
@@ -158,6 +164,12 @@ func (w *WafSystemConfigApi) ModifyByItemApi(c *gin.Context) {
 	// 密钥类配置：留空=保持原值，清空需提交哨兵值。
 	req.Value = resolveSensitiveConfigValue(req.Item, req.Value,
 		func() string { return wafSystemConfigService.GetDetailByItem(req.Item).Value })
+	normalizedValue, ok := normalizeSystemConfigValue(req.Item, req.Value)
+	if !ok {
+		response.FailWithMessage("通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", c)
+		return
+	}
+	req.Value = normalizedValue
 
 	if msg, ok := checkSystemConfigValue(req.Item, req.Value); !ok {
 		response.FailWithMessage(msg, c)
@@ -205,11 +217,23 @@ func resolveSensitiveConfigValue(item, submitted string, loadCurrent func() stri
 	return submitted
 }
 
+// normalizeSystemConfigValue нормализует значение перед записью (notify_default_lang → zh_CN/en_US/ru_RU).
+func normalizeSystemConfigValue(item string, value string) (string, bool) {
+	if item == waf_service.SystemConfigItemNotifyDefaultLang {
+		return waf_service.NormalizeNotifyChannelLang(value)
+	}
+	return value, true
+}
+
 // checkSystemConfigValue 针对特定配置项做写入前校验。
 // 配置值最终会进 SQL 的参数绑定，不存在拼接注入，但这些值来自管理端输入，
 // 该挡的（引号、注释符、控制字符、超长、超多）在写库前就挡掉，别等查询时静默丢弃。
 func checkSystemConfigValue(item string, value string) (string, bool) {
 	switch item {
+	case waf_service.SystemConfigItemNotifyDefaultLang:
+		if _, ok := waf_service.NormalizeNotifyChannelLang(value); !ok {
+			return "通知默认语言不合法，仅支持 zh_CN、en_US、ru_RU 或留空", false
+		}
 	case "log_fold_per_minute":
 		// -1=自动保护，0=不折叠，正整数=每分钟固定上限；上限防止误填天文数字把内存撑爆
 		if v, err := strconv.ParseInt(value, 10, 64); err != nil || v < -1 || v > 100000 {

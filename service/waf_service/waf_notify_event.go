@@ -4,8 +4,6 @@ import (
 	"SamWaf/global"
 	"SamWaf/innerbean"
 	"SamWaf/model"
-	"fmt"
-	"html"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +32,14 @@ type NotifyEvent struct {
 	DedupParts      map[string]string // 去重维度取值（domain/ip/rule/attack_type）
 	DefaultTitle    string            // 内置默认标题
 	DefaultContent  string            // 内置默认正文
+
+	source interface{} // 原始结构化消息/报告参数，用于按渠道语言重建默认文案
+}
+
+// periodicReportSummarySource 报告摘要事件的原始参数，供多语言重建使用。
+type periodicReportSummarySource struct {
+	kind, id, rangeLabel, status string
+	total, blocked               int64
 }
 
 // notifyMessageTypeName 消息类型中文名
@@ -154,6 +160,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		ev.DedupParts[model.DedupKeyIp] = extractLeadingIP(msg.Ip)
 		ev.DedupParts[model.DedupKeyRule] = msg.RuleInfo
 		ev.DedupParts[model.DedupKeyAttackType] = msg.OperaType
+		ev.source = msg
 		return ev
 
 	case innerbean.OperatorMessageInfo:
@@ -163,6 +170,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		ev.Vars["Server"] = msg.Server
 		ev.Vars["OperaCnt"] = msg.OperaCnt
 		ev.DedupParts[model.DedupKeyAttackType] = msg.OperaType
+		ev.source = msg
 		return ev
 
 	case innerbean.UserLoginMessageInfo:
@@ -180,6 +188,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 			ev.Vars["LastTime"] = msg.LastTime
 		}
 		ev.DedupParts[model.DedupKeyIp] = extractLeadingIP(msg.Ip)
+		ev.source = msg
 		return ev
 
 	case innerbean.AttackInfoMessageInfo:
@@ -204,6 +213,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		}
 		ev.Vars["Domain"] = domain
 		ev.DedupParts[model.DedupKeyDomain] = domain
+		ev.source = msg
 		return ev
 
 	case innerbean.WeeklyReportMessageInfo:
@@ -216,6 +226,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		ev.Vars["ReportID"] = ""
 		ev.Vars["ReportRange"] = msg.WeekRange
 		ev.Vars["ReportStatus"] = ""
+		ev.source = msg
 		return ev
 
 	case innerbean.SSLExpireMessageInfo:
@@ -225,6 +236,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		ev.Vars["ExpireTime"] = msg.ExpireTime
 		ev.Vars["DaysLeft"] = strconv.Itoa(msg.DaysLeft)
 		ev.DedupParts[model.DedupKeyDomain] = msg.Domain
+		ev.source = msg
 		return ev
 
 	case innerbean.SystemErrorMessageInfo:
@@ -236,6 +248,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 			ev.Vars["Time"] = msg.Time
 		}
 		ev.DedupParts[model.DedupKeyAttackType] = msg.ErrorType
+		ev.source = msg
 		return ev
 
 	case innerbean.IPBanMessageInfo:
@@ -250,6 +263,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		}
 		ev.DedupParts[model.DedupKeyIp] = msg.Ip
 		ev.DedupParts[model.DedupKeyAttackType] = msg.Reason
+		ev.source = msg
 		return ev
 
 	case innerbean.AccessMessageInfo:
@@ -268,6 +282,7 @@ func (receiver *WafNotifySenderService) BuildNotifyEvent(messageInfo interface{}
 		ev.DedupParts[model.DedupKeyDomain] = msg.Host
 		ev.DedupParts[model.DedupKeyIp] = msg.Ip
 		ev.DedupParts[model.DedupKeyAttackType] = msg.Event
+		ev.source = msg
 		return ev
 	}
 	return NotifyEvent{}
@@ -283,44 +298,12 @@ func (receiver *WafNotifySenderService) SendPeriodicReportSummary(kind, id, rang
 }
 
 func buildPeriodicReportSummaryEvent(kind, id, rangeLabel, status string, total, blocked int64) NotifyEvent {
-	var messageType string
-	switch kind {
-	case "daily":
-		messageType = model.MSG_TYPE_DAILY_REPORT
-	case "weekly":
-		messageType = model.MSG_TYPE_WEEKLY_REPORT
-	case "monthly":
-		messageType = model.MSG_TYPE_MONTHLY_REPORT
-	default:
+	messageType, title, content, totalText, blockedText, rate := periodicReportTextsForLang(kind, id, rangeLabel, status, total, blocked, "zh_CN")
+	if messageType == "" {
 		return NotifyEvent{}
 	}
-
-	totalText, blockedText := "未采集", "未采集"
-	if total >= 0 {
-		totalText = strconv.FormatInt(total, 10)
-	}
-	if blocked >= 0 {
-		blockedText = strconv.FormatInt(blocked, 10)
-	}
-	rate := "未采集"
-	if total >= 0 && blocked >= 0 {
-		rate = formatBlockRate(total, blocked)
-	}
-	statusText := map[string]string{
-		"ok": "已完成", "no_data": "无数据", "partial": "部分完成",
-		"failed": "生成失败", "unavailable": "暂不可用",
-	}[status]
-	if statusText == "" {
-		statusText = "未知"
-	}
-	plainField := func(s string) string {
-		s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-		return html.EscapeString(escapeMarkdown(truncateText(s, notifyVarMaxLen)))
-	}
-	title := "SamWaf " + GetMessageTypeName(messageType) + "摘要"
-	content := fmt.Sprintf("**报告编号:** %s\n\n**统计周期:** %s\n\n**报告状态:** %s\n\n**总请求数:** %s\n\n**拦截请求数:** %s\n\n**拦截率:** %s\n\n请到本地报告中心下载完整报告。",
-		plainField(id), plainField(rangeLabel), statusText, totalText, blockedText, rate)
 	ev := newNotifyEvent(messageType, title, content)
+	ev.source = periodicReportSummarySource{kind: kind, id: id, rangeLabel: rangeLabel, status: status, total: total, blocked: blocked}
 	ev.Vars["ReportID"] = id
 	ev.Vars["ReportRange"] = rangeLabel
 	ev.Vars["ReportStatus"] = status

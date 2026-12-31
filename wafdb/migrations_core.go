@@ -2646,6 +2646,18 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 				return nil
 			},
 		},
+		// 通知渠道语言字段（lang）：为空表示使用系统默认语言
+		{
+			ID:      "202612300005_add_notify_channel_lang",
+			Migrate: addNotifyChannelLangColumn,
+			Rollback: func(tx *gorm.DB) error {
+				if !tx.Migrator().HasTable(&model.NotifyChannel{}) ||
+					!tx.Migrator().HasColumn(&model.NotifyChannel{}, "lang") {
+					return nil
+				}
+				return tx.Migrator().DropColumn(&model.NotifyChannel{}, "lang")
+			},
+		},
 	})
 
 	// 执行迁移
@@ -2659,6 +2671,23 @@ func RunCoreDBMigrations(db *gorm.DB) error {
 	ensureIPTagIndexes(db, true)
 
 	zlog.Info("core数据库迁移成功完成")
+	return nil
+}
+
+func addNotifyChannelLangColumn(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.NotifyChannel{}) {
+		return nil
+	}
+	if tx.Migrator().HasColumn(&model.NotifyChannel{}, "lang") {
+		return nil
+	}
+	if err := tx.Migrator().AddColumn(&model.NotifyChannel{}, "lang"); err != nil {
+		return fmt.Errorf("新增 notify_channels.lang 列失败: %w", err)
+	}
+	// 存量渠道统一回填空串，表示跟随系统默认语言，避免 NULL 语义歧义。
+	if err := tx.Model(&model.NotifyChannel{}).Where("lang IS NULL").Update("lang", "").Error; err != nil {
+		return fmt.Errorf("回填 notify_channels.lang 失败: %w", err)
+	}
 	return nil
 }
 

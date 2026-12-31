@@ -1,0 +1,293 @@
+rule_terms:
+  目录穿越漏洞:
+    en: Directory traversal vulnerability
+    ru: Уязвимость обхода каталога
+  SQL注入:
+    en: SQL injection
+    ru: SQL-инъекция
+  XSS跨站注入:
+    en: XSS injection
+    ru: XSS-инъекция
+  扫描工具:
+    en: Scanner tool
+    ru: Инструмент сканирования
+  防盗链保护:
+    en: Hotlink protection
+    ru: Защита от хотлинкинга
+  插件拦截:
+    en: Plugin interception
+    ru: Блокировка плагином
+  网页防篡改:
+    en: Page tamper protection
+    ru: Защита от подмены страниц
+  CSRF跨站请求伪造防护:
+    en: CSRF protection
+    ru: Защита от CSRF
+  IP黑名单:
+    en: IP blacklist
+    ru: Чёрный список IP
+  【全局】IP黑名单:
+    en: Global IP blacklist
+    ru: Глобальный чёрный список IP
+  URL黑名单:
+    en: URL blacklist
+    ru: Чёрный список URL
+  【全局】URL黑名单:
+    en: Global URL blacklist
+    ru: Глобальный чёрный список URL
+  触发IP频次访问限制:
+    en: IP rate limit triggered
+    ru: Сработало ограничение частоты запросов IP
+  【局部】触发IP频次访问限制:
+    en: Site IP rate limit triggered
+    ru: Ограничение частоты запросов IP на сайте
+  【全局】触发IP频次访问限制:
+    en: Global IP rate limit triggered
+    ru: Глобальное ограничение частоты запросов IP
+  ACME证书校验:
+    en: ACME certificate verification
+    ru: Проверка сертификата ACME
+  验证通过:
+    en: Verified
+    ru: Проверка пройдена
+  正常:
+    en: Normal
+    ru: Обычный
+  威胁情报IP:
+    en: Threat intelligence IP
+    ru: IP из базы угроз
+  统一访问认证:
+    en: Unified access authentication
+    ru: Единая аутентификация доступа
+  反向代理环路:
+    en: Reverse proxy loop
+    ru: Цикл обратного прокси
+  CC封禁:
+    en: CC ban
+    ru: Блокировка CC
+  规则封禁:
+    en: Rule ban
+    ru: Блокировка правилом
+  CC紧急模式:
+    en: CC emergency mode
+    ru: Аварийный режим CC
+  CC紧急模式-免挑战期内放行:
+    en: CC emergency mode — challenge-free pass
+    ru: Аварийный режим CC — пропуск без проверки
+  CC紧急模式-本轮已通过:
+    en: CC emergency mode — passed this round
+    ru: Аварийный режим CC — проверка пройдена
+  CC人机验证:
+    en: CC challenge
+    ru: Проверка CC
+  CC人机验证-免挑战期内放行:
+    en: CC challenge — challenge-free pass
+    ru: Проверка CC — пропуск без проверки
+  CC人机验证-本轮已通过:
+    en: CC challenge — passed this round
+    ru: Проверка CC — пройдена
+  CC观察:
+    en: CC observation
+    ru: Наблюдение CC
+  显示CapJs验证码:
+    en: Show CapJs CAPTCHA
+    ru: Показать CAPTCHA CapJs
+  显示图形验证码:
+    en: Show image CAPTCHA
+    ru: Показать графическую CAPTCHA
+  CapJs验证码验证通过:
+    en: CapJs CAPTCHA passed
+    ru: CAPTCHA CapJs пройдена
+  CapJs验证码验证失败:
+    en: CapJs CAPTCHA failed
+    ru: CAPTCHA CapJs не пройдена
+  图形验证码验证通过:
+    en: Image CAPTCHA passed
+    ru: Графическая CAPTCHA пройдена
+  图形验证码验证失败:
+    en: Image CAPTCHA failed
+    ru: Графическая CAPTCHA не пройдена
+  图形验证码行为校验未通过:
+    en: CAPTCHA behavior check failed
+    ru: Проверка поведения CAPTCHA не пройдена
+  黑名单:
+    en: Blacklist
+    ru: Чёрный список
+  白名单:
+    en: Whitelist
+    ru: Белый список
+  未知:
+    en: Unknown
+    ru: Неизвестно
+  敏感词检测:
+    en: Stop-word detected
+    ru: Обнаружено стоп-слово
+  自定义规则放行:
+    en: Custom rule allow
+    ru: Разрешено пользовательским правилом
+  自定义规则记录:
+    en: Custom rule log
+    ru: Запись пользовательского правила
+  观察模式:
+    en: Watch mode
+    ru: Режим наблюдения
+  触发CC防护规则:
+    en: CC protection rule triggered
+    ru: Сработало правило защиты CC
+  AI检测:
+    en: AI detection
+    ru: Обнаружение AI
+  静态文件安全检查:
+    en: Static file security check
+    ru: Проверка безопасности статических файлов
+  专项防护:
+    en: Special protection
+    ru: Специальная защита
+  异常请求:
+    en: Anomalous request
+    ru: Аномальный запрос
+  命令执行:
+    en: Command execution
+    ru: Выполнение команд
+  注入攻击:
+    en: Injection attack
+    ru: Инъекционная атака
+  目录穿越:
+    en: Directory traversal
+    ru: Обход каталога
+  存在OS命令注入:
+    en: OS command injection
+    ru: Инъекция команд ОС
+  存在OS命令注入(反混淆):
+    en: OS command injection (deobfuscated)
+    ru: Инъекция команд ОС (деобфусцированная)
+  存在PHP rce攻击:
+    en: PHP RCE attack
+    ru: RCE-атака PHP
+  非法HTTP方法:
+    en: Invalid HTTP method
+    ru: Недопустимый метод HTTP
+  URL过长:
+    en: URL too long
+    ru: Слишком длинный URL
+  检测到编码攻击:
+    en: Encoded attack detected
+    ru: Обнаружена закодированная атака
+  路径穿越攻击:
+    en: Path traversal attack
+    ru: Атака обхода пути
+  访问敏感路径:
+    en: Sensitive path access
+    ru: Доступ к конфиденциальному пути
+  访问敏感文件:
+    en: Sensitive file access
+    ru: Доступ к конфиденциальному файлу
+  清理后仍存在路径穿越:
+    en: Path traversal remains after sanitization
+    ru: Обход пути сохраняется после очистки
+  目录遍历攻击:
+    en: Directory traversal attack
+    ru: Атака обхода каталога
+  文件权限拒绝:
+    en: File permission denied
+    ru: Доступ к файлу запрещён правами
+  尝试访问目录:
+    en: Directory access attempt
+    ru: Попытка доступа к каталогу
+  不允许的文件类型:
+    en: Disallowed file type
+    ru: Недопустимый тип файла
+  访问程序自身文件:
+    en: Program's own file access
+    ru: Доступ к собственному файлу программы
+  行为数据格式错误:
+    en: Invalid behavior data format
+    ru: Неверный формат данных поведения
+  检测到自动化环境特征:
+    en: Automated environment detected
+    ru: Обнаружены признаки автоматизированной среды
+  缺少答题耗时:
+    en: Missing solve time
+    ru: Отсутствует время решения
+  答题耗时异常:
+    en: Abnormal solve time
+    ru: Аномальное время решения
+  缺少人机交互轨迹:
+    en: Missing interaction trace
+    ru: Отсутствует трасса взаимодействия
+  点击次数异常:
+    en: Abnormal click count
+    ru: Аномальное число кликов
+  交互轨迹时间戳异常:
+    en: Abnormal interaction timestamp
+    ru: Аномальная метка времени взаимодействия
+  命中验证码排除URL，本次未挑战:
+    en: CAPTCHA-excluded URL hit, not challenged this time
+    ru: URL исключён из проверки CAPTCHA, проверка не проводилась
+  引擎内置拦截:
+    en: Built-in engine block
+    ru: Встроенная блокировка движка
+  请求体超限:
+    en: Request body too large
+    ru: Превышен размер тела запроса
+  疑似:
+    en: Suspected
+    ru: Подозрение
+  人机验证来源:
+    en: CAPTCHA source
+    ru: Источник проверки
+  伪装Google爬虫:
+    en: Fake Googlebot
+    ru: Поддельный Googlebot
+  伪装Bing爬虫:
+    en: Fake Bingbot
+    ru: Поддельный Bingbot
+  伪装百度爬虫:
+    en: Fake Baiduspider
+    ru: Поддельный Baiduspider
+  伪装搜狗爬虫:
+    en: Fake Sogou spider
+    ru: Поддельный робот Sogou
+  伪装360爬虫:
+    en: Fake 360 spider
+    ru: Поддельный робот 360
+  伪装神马搜索爬虫:
+    en: Fake Shenma spider
+    ru: Поддельный робот Shenma
+  伪装字节跳动爬虫:
+    en: Fake ByteDance spider
+    ru: Поддельный робот ByteDance
+  伪装Apple爬虫:
+    en: Fake Applebot
+    ru: Поддельный Applebot
+tail_prefixes:
+- zh: 敏感词检测
+  en: Stop-word detected
+  ru: Обнаружено стоп-слово
+- zh: 自定义规则放行
+  en: Custom rule allow
+  ru: Разрешено пользовательским правилом
+- zh: 自定义规则记录
+  en: Custom rule log
+  ru: Запись пользовательского правила
+- zh: 触发CC防护规则
+  en: CC protection rule triggered
+  ru: Сработало правило защиты CC
+- zh: CC人机验证-免挑战期内放行
+  en: CC challenge — challenge-free pass
+  ru: Проверка CC — пропуск без проверки
+- zh: CC人机验证-本轮已通过
+  en: CC challenge — passed this round
+  ru: Проверка CC — пройдена
+- zh: CC人机验证
+  en: CC challenge
+  ru: Проверка CC
+- zh: CC观察
+  en: CC observation
+  ru: Наблюдение CC
+- zh: 威胁情报IP
+  en: Threat intelligence IP
+  ru: IP из базы угроз
+- zh: 人机验证来源
+  en: CAPTCHA source
+  ru: Источник проверки

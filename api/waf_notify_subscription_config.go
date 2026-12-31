@@ -1,6 +1,7 @@
 package api
 
 import (
+	"SamWaf/common/i18n"
 	"SamWaf/model"
 	"SamWaf/model/common/response"
 	"SamWaf/model/request"
@@ -299,8 +300,39 @@ func copyMap(src map[string]interface{}) map[string]interface{} {
 // @Success      200   {object}  response.Response  "预览成功"
 // @Security     ApiKeyAuth
 // @Router       /notify/subscription/preview [post]
+// notifyPreviewRequest — request.WafNotifySubscriptionPreviewReq + опциональный lang.
+// Поле объявлено локально, чтобы не расширять общий контракт запроса.
+type notifyPreviewRequest struct {
+	MessageType     string `json:"message_type" binding:"required"`
+	ChannelType     string `json:"channel_type"`
+	TitleTemplate   string `json:"title_template"`
+	ContentTemplate string `json:"content_template"`
+	Lang            string `json:"lang,omitempty"`
+}
+
+// resolveNotifyPreviewLang 解析 язык预览: samwaf_lang > X-Lang > ?lang= > zh_CN.
+func resolveNotifyPreviewLang(c *gin.Context) string {
+	if c == nil {
+		return i18n.NormalizeLang("")
+	}
+	if v, ok := c.Get("samwaf_lang"); ok {
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			return i18n.NormalizeLang(s)
+		}
+	}
+	if c.Request != nil {
+		if s := c.GetHeader("X-Lang"); strings.TrimSpace(s) != "" {
+			return i18n.NormalizeLang(s)
+		}
+		if s := c.Query("lang"); strings.TrimSpace(s) != "" {
+			return i18n.NormalizeLang(s)
+		}
+	}
+	return i18n.NormalizeLang("")
+}
+
 func (w *WafNotifySubscriptionApi) PreviewApi(c *gin.Context) {
-	var req request.WafNotifySubscriptionPreviewReq
+	var req notifyPreviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage("解析失败", c)
 		return
@@ -314,13 +346,18 @@ func (w *WafNotifySubscriptionApi) PreviewApi(c *gin.Context) {
 		return
 	}
 
-	ev := waf_service.SampleNotifyEvent(req.MessageType)
+	lang := resolveNotifyPreviewLang(c)
+	if normalized, ok := waf_service.NormalizeNotifyChannelLang(req.Lang); ok && normalized != "" {
+		lang = normalized
+	}
+
+	ev := waf_service.SampleNotifyEventForLang(req.MessageType, lang)
 	sub := model.NotifySubscription{
 		MessageType:     req.MessageType,
 		TitleTemplate:   req.TitleTemplate,
 		ContentTemplate: req.ContentTemplate,
 	}
-	title, content, used := waf_service.RenderNotifyMessage(sub, req.ChannelType, ev)
+	title, content, used := waf_service.RenderNotifyMessageForLang(sub, req.ChannelType, ev, lang)
 
 	response.OkWithDetailed(gin.H{
 		"title":         title,

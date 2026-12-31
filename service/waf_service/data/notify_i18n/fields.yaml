@@ -1,0 +1,448 @@
+opera_type:
+  AI训练数据导出:
+    en: AI training data export
+    ru: Экспорт данных для обучения ИИ
+  提示信息:
+    en: Notice
+    ru: Информационное сообщение
+  登录错误:
+    en: Login error
+    ru: Ошибка входа
+  登录信息:
+    en: Login info
+    ru: Данные входа
+  系统即将重启:
+    en: System restart pending
+    ru: Предстоящая перезагрузка системы
+  升级结果:
+    en: Upgrade result
+    ru: Результат обновления
+  端口告警:
+    en: Port alert
+    ru: Оповещение о порте
+  IP库下载:
+    en: IP database download
+    ru: Загрузка базы IP
+  OWASP 规则升级:
+    en: OWASP rules upgrade
+    ru: Обновление правил OWASP
+  内置专项规则升级:
+    en: Built-in special rules upgrade
+    ru: Обновление встроенных специальных правил
+  搜索引擎爬虫库升级:
+    en: Search engine crawler library upgrade
+    ru: Обновление базы поисковых краулеров
+  日志导出任务:
+    en: Log export task
+    ru: Задача экспорта журналов
+  统一访问认证:
+    en: Unified access authentication
+    ru: Единая аутентификация доступа
+  CC封禁提醒:
+    en: CC ban notice
+    ru: Уведомление о блокировке CC
+  攻击信息:
+    en: Attack info
+    ru: Данные атаки
+  命中保护规则:
+    en: Protection rule matched
+    ru: Сработало правило защиты
+  SSL证书申请失败:
+    en: SSL certificate application failed
+    ru: Ошибка заявки на SSL-сертификат
+  SSL证书申请成功:
+    en: SSL certificate application succeeded
+    ru: SSL-сертификат успешно заказан
+  SSL证书续期失败:
+    en: SSL certificate renewal failed
+    ru: Ошибка продления SSL-сертификата
+  SSL证书续期成功:
+    en: SSL certificate renewal succeeded
+    ru: SSL-сертификат успешно продлён
+  SSL证书导出失败:
+    en: SSL certificate export failed
+    ru: Ошибка экспорта SSL-сертификата
+  SSL证书过期提醒:
+    en: SSL certificate expiry reminder
+    ru: Напоминание об истечении SSL-сертификата
+  网页防篡改:
+    en: Page tamper protection
+    ru: Защита от подмены страниц
+  反向代理环路拦截:
+    en: Reverse proxy loop blocked
+    ru: Цикл обратного прокси заблокирован
+  主机远程登录爆破封禁:
+    en: Host remote login brute-force ban
+    ru: Блокировка за подбор удалённого входа на хост
+  实时动态-吞吐突增:
+    en: Live traffic — throughput spike
+    ru: Трафик в реальном времени — рост пропускной способности
+  实时动态-吞吐恢复:
+    en: Live traffic — throughput recovered
+    ru: Трафик в реальном времени — восстановление пропускной способности
+  实时动态-持续攻击:
+    en: Live traffic — ongoing attack
+    ru: Трафик в реальном времени — продолжающаяся атака
+  实时动态-攻击平息:
+    en: Live traffic — attack subsided
+    ru: Трафик в реальном времени — атака прекратилась
+  实时动态-多IP分布式攻击:
+    en: Live traffic — multi-IP distributed attack
+    ru: Трафик в реальном времени — распределённая атака с нескольких IP
+  实时动态-分布式攻击平息:
+    en: Live traffic — distributed attack subsided
+    ru: Трафик в реальном времени — распределённая атака прекратилась
+  管理端证书续期:
+    en: Admin certificate renewal
+    ru: Продление сертификата панели управления
+  管理端证书过期提醒:
+    en: Admin certificate expiry reminder
+    ru: Напоминание об истечении сертификата панели управления
+  汇总通知:
+    en: Summary notification
+    ru: Сводное уведомление
+  系统统计信息:
+    en: System statistics
+    ru: Системная статистика
+  威胁情报订阅保存生效:
+    en: Threat intelligence subscription applied
+    ru: Подписка на базу угроз применена
+  威胁情报订阅删除生效:
+    en: Threat intelligence subscription removal applied
+    ru: Удаление подписки на базу угроз применено
+  威胁情报订阅同步:
+    en: Threat intelligence subscription sync
+    ru: Синхронизация подписки на базу угроз
+  未命名服务器:
+    en: Unnamed server
+    ru: Сервер без имени
+  操作通知:
+    en: Operation notification
+    ru: Уведомление об операции
+rule_system:
+  CC攻击:
+    en: CC attack
+    ru: CC-атака
+  CC防护:
+    en: CC protection
+    ru: Защита CC
+  网页篡改:
+    en: Page tampering
+    ru: Подмена страницы
+  端口扫描:
+    en: Port scan
+    ru: Сканирование портов
+  暴力破解:
+    en: Brute-force attack
+    ru: Атака перебором
+  恶意扫描:
+    en: Malicious scan
+    ru: Вредоносное сканирование
+  规则临时封禁:
+    en: Temporary rule ban
+    ru: Временная блокировка правилом
+  主机远程登录爆破:
+    en: Host remote login brute force
+    ru: Подбор удалённого входа на хост
+  主机远程登录爆破封禁:
+    en: Host remote login brute-force ban
+    ru: Блокировка за подбор удалённого входа на хост
+tamper_rule_prefixes:
+- zh: 检测到网页被篡改（仅告警，未替换）
+  en: Page tampering detected (alert only, not replaced)
+  ru: Обнаружена подмена страницы (только оповещение, без замены)
+- zh: 检测到网页被篡改，已回吐正确副本
+  en: Page tampering detected, correct copy served
+  ru: Обнаружена подмена страницы, отдан правильный экземпляр
+- zh: 检测到网页被篡改
+  en: Page tampering detected
+  ru: Обнаружена подмена страницы
+field_exact:
+  未命名服务器:
+    en: Unnamed server
+    ru: Сервер без имени
+  CC攻击，访问频次过高:
+    en: 'CC attack: excessive request frequency'
+    ru: 'CC-атака: слишком высокая частота запросов'
+  登录成功:
+    en: Login successful
+    ru: Вход выполнен
+  登录失败:
+    en: Login failed
+    ru: Ошибка входа
+  密码错误:
+    en: Incorrect password
+    ru: Неверный пароль
+  动态码错误:
+    en: Invalid OTP
+    ru: Неверный одноразовый код
+  登录失败次数超限，已锁定:
+    en: Too many failed logins, locked
+    ru: Превышено число неудачных входов, учётная запись заблокирована
+  主动注销:
+    en: Logged out
+    ru: Выход из системы
+  管理端踢下线:
+    en: Admin session terminated
+    ru: Сеанс завершён администратором
+  签发跨站点票据:
+    en: Cross-site ticket issued
+    ru: Межсайтовый билет выдан
+  票据兑换成功:
+    en: Ticket redeemed
+    ru: Билет успешно обменян
+  票据重放或伪造:
+    en: Ticket replay or forgery
+    ru: Повторное использование или подделка билета
+  回跳地址异常，疑似开放重定向攻击:
+    en: Abnormal return URL, possible open redirect attack
+    ru: Некорректный адрес возврата, возможна атака открытого перенаправления
+  未认证访问被拦截:
+    en: Unauthenticated access blocked
+    ru: Неаутентифицированный доступ заблокирован
+  命中免认证IP组放行:
+    en: Allowed by authentication-free IP group
+    ru: Пропуск по IP-группе без аутентификации
+  命中服务令牌放行:
+    en: Allowed by service token
+    ru: Пропуск по сервисному токену
+  网站密码登录成功:
+    en: Website password login successful
+    ru: Успешный вход по паролю сайта
+  网站密码错误:
+    en: Website password incorrect
+    ru: Неверный пароль сайта
+  网站密码失败超限，已锁定:
+    en: Website password attempts exceeded, locked
+    ru: Превышено число попыток пароля сайта, доступ заблокирован
+  网站密码会话被踢下线:
+    en: Website password session terminated
+    ru: Сеанс входа по паролю сайта завершён
+  网站密码会话到期:
+    en: Website password session expired
+    ru: Сеанс входа по паролю сайта истёк
+  未登录访问被拦截:
+    en: Unauthenticated access blocked
+    ru: Доступ без входа заблокирован
+  新增应用:
+    en: Application added
+    ru: Приложение добавлено
+  修改应用:
+    en: Application updated
+    ru: Приложение изменено
+  删除应用:
+    en: Application deleted
+    ru: Приложение удалено
+  启动应用:
+    en: Application started
+    ru: Приложение запущено
+  停止应用:
+    en: Application stopped
+    ru: Приложение остановлено
+  重启应用:
+    en: Application restarted
+    ru: Приложение перезапущено
+  上传应用文件:
+    en: Application file uploaded
+    ru: Файл приложения загружен
+  升级应用:
+    en: Application upgraded
+    ru: Приложение обновлено
+  回滚应用:
+    en: Application rolled back
+    ru: Приложение откатано
+  清空应用日志:
+    en: Application logs cleared
+    ru: Журналы приложения очищены
+  应用操作被拒绝:
+    en: Application operation denied
+    ru: Операция с приложением отклонена
+  反向代理环路:
+    en: Reverse proxy loop
+    ru: Цикл обратного прокси
+  动态验证码错误:
+    en: Invalid OTP
+    ru: Неверный одноразовый код
+  回跳地址校验失败，疑似开放重定向尝试:
+    en: Return URL validation failed, possible open redirect attempt
+    ru: Ошибка проверки адреса возврата, возможна атака открытого перенаправления
+  签发跨站点访问票据:
+    en: Cross-site access ticket issued
+    ru: Межсайтовый билет доступа выдан
+  票据兑换成功，本站点已放行:
+    en: Ticket redeemed, access to this site granted
+    ru: Билет обменян, доступ к этому сайту разрешён
+  账号未被授权访问该站点:
+    en: Account is not authorized to access this site
+    ru: Учётная запись не авторизована для доступа к этому сайту
+  注销当前站点:
+    en: Signed out of current site
+    ru: Выход с текущего сайта
+  注销全部站点:
+    en: Signed out of all sites
+    ru: Выход со всех сайтов
+  网站密码连续输错10次，该IP已锁定3分钟:
+    en: Website password entered incorrectly 10 times in a row, this IP is locked for 3 minutes
+    ru: Пароль сайта введён неверно 10 раз подряд, IP заблокирован на 3 минуты
+  网站密码会话到期，要求重新认证:
+    en: Website password session expired, re-authentication required
+    ru: Сеанс входа по паролю сайта истёк, требуется повторная аутентификация
+  网站密码登录成功(浏览器弹窗方式):
+    en: Website password login successful (browser prompt)
+    ru: Успешный вход по паролю сайта (окно браузера)
+  网站密码登录成功(自定义页面方式):
+    en: Website password login successful (custom page)
+    ru: Успешный вход по паролю сайта (настраиваемая страница)
+  票据为空:
+    en: Ticket is empty
+    ru: Билет пуст
+  票据无效、已过期或已被使用:
+    en: Ticket is invalid, expired, or already used
+    ru: Билет недействителен, истёк или уже использован
+  票据读取失败:
+    en: Failed to load ticket
+    ru: Ошибка чтения билета
+  票据与当前站点不匹配:
+    en: Ticket does not match the current site
+    ru: Билет не соответствует текущему сайту
+  票据与当前来源不匹配:
+    en: Ticket does not match the current source
+    ru: Билет не соответствует текущему источнику
+  票据与当前设备不匹配:
+    en: Ticket does not match the current device
+    ru: Билет не соответствует текущему устройству
+  会话已失效:
+    en: Session is no longer valid
+    ru: Сеанс больше не действителен
+  会话已过期:
+    en: Session expired
+    ru: Сеанс истёк
+  用户名或密码错误:
+    en: Invalid username or password
+    ru: Неверное имя пользователя или пароль
+  账号已禁用:
+    en: Account is disabled
+    ru: Учётная запись отключена
+  账号已过有效期:
+    en: Account has expired
+    ru: Срок действия учётной записи истёк
+  账号不存在:
+    en: Account does not exist
+    ru: Учётная запись не существует
+  SSL证书导出落盘:
+    en: SSL certificate export written to disk
+    ru: Экспорт SSL-сертификата записан на диск
+  批量任务执行:
+    en: Batch task executed
+    ru: Выполнено пакетное задание
+  运行诊断包下载:
+    en: Runtime diagnostic package download
+    ru: Загрузка диагностического пакета
+  日志统一导出:
+    en: Unified log export
+    ru: Единый экспорт журналов
+  配置备份导出:
+    en: Configuration backup export
+    ru: Экспорт резервной копии конфигурации
+  配置备份导入:
+    en: Configuration backup import
+    ru: Импорт резервной копии конфигурации
+  配置快照回滚:
+    en: Configuration snapshot rollback
+    ru: Откат снимка конфигурации
+  安全运营报告:
+    en: Security operations report
+    ru: Отчёт по безопасности
+  角色权限拒绝:
+    en: Role permission denied
+    ru: Доступ по роли отклонён
+  静态目录变更:
+    en: Static directory changed
+    ru: Статический каталог изменён
+  静态目录巡检:
+    en: Static directory inspection
+    ru: Проверка статического каталога
+  隧道地区策略变更:
+    en: Tunnel region policy changed
+    ru: Изменена региональная политика туннеля
+  隧道 DDNS 配置操作:
+    en: Tunnel DDNS configuration change
+    ru: Изменение конфигурации DDNS туннеля
+  隧道 DDNS 地址变更:
+    en: Tunnel DDNS address change
+    ru: Изменение адреса DDNS туннеля
+  隧道 DDNS 解析状态变更:
+    en: Tunnel DDNS resolution status change
+    ru: Изменение статуса разрешения DDNS туннеля
+producer_templates:
+- pattern: '^SSL证书申请成功 - 域名: ([^,]+), 有效期至: (.+)$'
+  en: 'SSL certificate application succeeded - Domain: $1, Valid until: $2'
+  ru: 'SSL-сертификат успешно заказан — домен: $1, действителен до: $2'
+- pattern: '^SSL证书申请失败 - 域名: ([^,]+), 错误: (.+)$'
+  en: 'SSL certificate application failed - Domain: $1, Error: $2'
+  ru: 'Ошибка заявки на SSL-сертификат — домен: $1, ошибка: $2'
+- pattern: '^SSL证书续期成功 - 域名: ([^,]+), 有效期至: (.+)$'
+  en: 'SSL certificate renewal succeeded - Domain: $1, Valid until: $2'
+  ru: 'SSL-сертификат успешно продлён — домен: $1, действителен до: $2'
+- pattern: '^SSL证书续期失败 - 域名: ([^,]+), 错误: (.+)$'
+  en: 'SSL certificate renewal failed - Domain: $1, Error: $2'
+  ru: 'Ошибка продления SSL-сертификата — домен: $1, ошибка: $2'
+- pattern: '^SSL证书导出失败 - 域名: ([^,]+), 场景: ([^,]+), 错误: (.+)$'
+  en: 'SSL certificate export failed - Domain: $1, Scenario: $2, Error: $3'
+  ru: 'Ошибка экспорта SSL-сертификата — домен: $1, сценарий: $2, ошибка: $3'
+- pattern: ^检测到反向代理环路，已拦截。Host:(\S*) 访客IP:(\S*) 跳数:(\d+)\(阈值:(\d+)\)，请检查该站点后端是否回指SamWaf自身$
+  en: 'Reverse proxy loop detected, request blocked. Host: $1 Visitor IP: $2 Hops: $3 (threshold: $4), check whether the site backend points back to SamWaf itself'
+  ru: 'Обнаружен цикл обратного прокси, запрос заблокирован. Host: $1 IP посетителя: $2 Прыжков: $3 (порог: $4), проверьте, не указывает ли backend сайта обратно на SamWaf'
+- pattern: ^今日访问量：(\d+) 今天恶意访问量:(\d+) 昨日恶意访问量:(\d+)$
+  en: 'Today''s visits: $1 today''s malicious visits: $2 yesterday''s malicious visits: $3'
+  ru: 'Посещений сегодня: $1 вредоносных сегодня: $2 вредоносных вчера: $3'
+- pattern: ^管理端本地证书已自动续期至 (.+?)，重启管理端后生效$
+  en: Admin local certificate auto-renewed until $1; restart the admin panel to take effect
+  ru: Локальный сертификат панели управления автоматически продлён до $1; перезапустите панель управления
+- pattern: ^登录失败次数过多，请 (\d+) 分钟后再试$
+  en: Too many failed logins, please try again in $1 minutes
+  ru: Слишком много неудачных попыток входа, повторите попытку через $1 мин
+- pattern: ^该账号登录失败次数过多，请 (\d+) 分钟后再试$
+  en: Too many failed logins for this account, please try again in $1 minutes
+  ru: Слишком много неудачных попыток входа для этой учётной записи, повторите попытку через $1 мин
+- pattern: ^网站密码错误，剩余尝试次数：(\d+)$
+  en: 'Website password incorrect, remaining attempts: $1'
+  ru: 'Неверный пароль сайта, осталось попыток: $1'
+- pattern: ^管理端踢下线，用户 (.+)$
+  en: Admin session terminated, user $1
+  ru: Сеанс завершён администратором, пользователь $1
+- pattern: ^管理端按用户踢下线，共 (\d+) 条会话$
+  en: 'Admin terminated all sessions of user, sessions: $1'
+  ru: 'Администратор завершил все сеансы пользователя, сеансов: $1'
+- pattern: ^管理端清空本站点会话，共 (\d+) 条$
+  en: 'Admin cleared all sessions of this site, sessions: $1'
+  ru: 'Администратор очистил все сеансы этого сайта, сеансов: $1'
+- pattern: ^日志导出 (.+) format=(.+) rows=(\d+) bytes=(\d+)$
+  en: Log export $1 format=$2 rows=$3 bytes=$4
+  ru: Экспорт журналов $1 format=$2 rows=$3 bytes=$4
+field_prefixes:
+- zh: 密码错误超限，
+  en: Password attempt limit exceeded,
+  ru: Превышен лимит неверных паролей,
+- zh: 检测到反向代理环路，已拦截。
+  en: Reverse proxy loop detected, request blocked.
+  ru: Обнаружен цикл обратного прокси, запрос заблокирован.
+- zh: 换票时账号已不可用：
+  en: 'Account is unavailable while redeeming ticket:'
+  ru: 'Учётная запись недоступна при обмене билета:'
+- zh: 二次验证通过但账号已不可用：
+  en: 'Second factor passed but the account is unavailable:'
+  ru: 'Двухфакторная проверка пройдена, но учётная запись недоступна:'
+rule_head:
+  自定义规则:
+    en: Custom rule
+    ru: Пользовательское правило
+  自定义规则放行:
+    en: Custom rule allow
+    ru: Разрешено пользовательским правилом
+  自定义规则记录:
+    en: Custom rule log
+    ru: Запись пользовательского правила
+  敏感词检测:
+    en: Stop-word detected
+    ru: Обнаружено стоп-слово

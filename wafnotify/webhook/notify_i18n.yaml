@@ -1,0 +1,18 @@
+defaults:
+  time: "2026-01-01 00:00:00"
+  message_type: rule_trigger
+  severity: warn
+  server_name: SamWaf
+sample:
+  zh_CN:
+    title: SamWaf 测试通知
+    content: 这是一条用于校验模板的样例正文
+    message_type_name: 规则触发
+  en_US:
+    title: SamWAF test notification
+    content: This is a sample body used to validate the template
+    message_type_name: Rule triggered
+  ru_RU:
+    title: Тестовое уведомление SamWAF
+    content: Это образец текста для проверки шаблона
+    message_type_name: Срабатывание правила

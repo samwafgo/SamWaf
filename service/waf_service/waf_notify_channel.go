@@ -38,6 +38,10 @@ func MaskNotifyChannelSecret(bean *model.NotifyChannel) {
 
 // AddApi 添加通知渠道
 func (receiver *WafNotifyChannelService) AddApi(req request.WafNotifyChannelAddReq) error {
+	lang, ok := NormalizeNotifyChannelLang(req.Lang)
+	if !ok {
+		return errors.New("参数错误: lang")
+	}
 	var bean = &model.NotifyChannel{
 		BaseOrm: baseorm.BaseOrm{
 			Id:          uuid.GenUUID(),
@@ -54,6 +58,7 @@ func (receiver *WafNotifyChannelService) AddApi(req request.WafNotifyChannelAddR
 		ConfigJSON:  req.ConfigJSON,
 		Status:      req.Status,
 		Remarks:     req.Remarks,
+		Lang:        lang,
 	}
 	return global.GWAF_LOCAL_DB.Create(bean).Error
 }
@@ -65,6 +70,10 @@ func (receiver *WafNotifyChannelService) CheckIsExistApi(req request.WafNotifyCh
 
 // ModifyApi 修改通知渠道
 func (receiver *WafNotifyChannelService) ModifyApi(req request.WafNotifyChannelEditReq) error {
+	lang, ok := NormalizeNotifyChannelLang(req.Lang)
+	if !ok {
+		return errors.New("参数错误: lang")
+	}
 	editMap := map[string]interface{}{
 		"Name":        req.Name,
 		"Type":        req.Type,
@@ -74,6 +83,7 @@ func (receiver *WafNotifyChannelService) ModifyApi(req request.WafNotifyChannelE
 		"ConfigJSON":  req.ConfigJSON,
 		"Status":      req.Status,
 		"Remarks":     req.Remarks,
+		"Lang":        lang,
 		"UPDATE_TIME": customtype.JsonTime(time.Now()),
 	}
 	return global.GWAF_LOCAL_DB.Model(model.NotifyChannel{}).Where("id = ?", req.Id).Updates(editMap).Error
@@ -147,11 +157,12 @@ func (receiver *WafNotifyChannelService) TestChannelApi(req request.WafNotifyCha
 		return errors.New("通知渠道不存在")
 	}
 
-	title := "SamWAF 测试通知"
+	lang := ResolveNotifyLangWithOverride(channel.Lang, req.Lang)
+	title := ChannelTestTitleForLang(lang)
 	if global.GWAF_NOTICE_TITLE != "" {
 		title = "[" + global.GWAF_NOTICE_TITLE + "] " + title
 	}
-	content := "这是一条测试消息，发送时间：" + time.Now().Format("2006-01-02 15:04:05")
+	content := ChannelTestContentForLang(lang, time.Now().Format("2006-01-02 15:04:05"))
 
 	// N5
 	if channel.Type == "dingtalk" || channel.Type == "feishu" || channel.Type == "wechatwork" {
@@ -192,7 +203,7 @@ func (receiver *WafNotifyChannelService) TestChannelApi(req request.WafNotifyCha
 			Content:         content,
 			Time:            time.Now().Format("2006-01-02 15:04:05"),
 			MessageType:     model.MSG_TYPE_OPERATION_NOTICE,
-			MessageTypeName: GetMessageTypeName(model.MSG_TYPE_OPERATION_NOTICE),
+			MessageTypeName: GetMessageTypeNameForLang(model.MSG_TYPE_OPERATION_NOTICE, lang),
 			Severity:        GetMessageTypeSeverity(model.MSG_TYPE_OPERATION_NOTICE),
 			ServerName:      global.GWAF_CUSTOM_SERVER_NAME,
 		})

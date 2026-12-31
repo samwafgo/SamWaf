@@ -10,6 +10,7 @@ type WafNotifyChannelAddReq struct {
 	ConfigJSON  string `json:"config_json"`
 	Status      int    `json:"status"`
 	Remarks     string `json:"remarks"`
+	Lang        string `json:"lang"`
 }
 
 // 编辑通知渠道请求
@@ -23,6 +24,7 @@ type WafNotifyChannelEditReq struct {
 	ConfigJSON  string `json:"config_json"`
 	Status      int    `json:"status"`
 	Remarks     string `json:"remarks"`
+	Lang        string `json:"lang"`
 }
 
 // 查询通知渠道详情请求
@@ -46,5 +48,6 @@ type WafNotifyChannelDelReq struct {
 
 // 测试通知渠道请求
 type WafNotifyChannelTestReq struct {
-	Id string `json:"id" binding:"required"`
+	Id   string `json:"id" binding:"required"`
+	Lang string `json:"lang"`
 }

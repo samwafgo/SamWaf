@@ -1,0 +1,889 @@
+type_names:
+  rule_trigger:
+    zh: 规则触发
+    en: Rule triggered
+    ru: Срабатывание правила
+  operation_notice:
+    zh: 操作通知
+    en: Operation notice
+    ru: Уведомление об операции
+  user_login:
+    zh: 用户登录
+    en: User login
+    ru: Вход пользователя
+  attack_info:
+    zh: 攻击信息
+    en: Attack info
+    ru: Данные атаки
+  daily_report:
+    zh: 日报
+    en: Daily report
+    ru: Суточный отчёт
+  weekly_report:
+    zh: 周报
+    en: Weekly report
+    ru: Недельный отчёт
+  monthly_report:
+    zh: 月报
+    en: Monthly report
+    ru: Месячный отчёт
+  ssl_expire:
+    zh: SSL证书过期
+    en: SSL certificate expired
+    ru: Срок SSL-сертификата истёк
+  system_error:
+    zh: 系统错误
+    en: System error
+    ru: Системная ошибка
+  ip_ban:
+    zh: IP封禁
+    en: IP ban
+    ru: Блокировка IP
+  access_login:
+    zh: 统一访问认证-登录成功
+    en: Access auth - Login succeeded
+    ru: Единая аутентификация — вход выполнен
+  access_abnormal:
+    zh: 统一访问认证-异常告警
+    en: Access auth - Anomaly alert
+    ru: Единая аутентификация — тревога
+  manage_login_abnormal:
+    zh: 管理端登录-来源变化
+    en: Admin login - Source changed
+    ru: Вход администратора — смена источника
+texts:
+  common.unknown:
+    zh: 未知
+    en: Unknown
+    ru: Неизвестно
+  truncated_mark:
+    zh: '...(内容过长已截断)'
+    en: '...(content too long, truncated)'
+    ru: '...(содержимое слишком длинное, обрезано)'
+  remaining.expired:
+    zh: 已过期
+    en: Expired
+    ru: Истекло
+  remaining.seconds:
+    zh: '%d秒'
+    en: '%ds'
+    ru: '%d с'
+  remaining.minutes:
+    zh: '%d分%d秒'
+    en: '%dm %ds'
+    ru: '%d мин %d с'
+  user_login.title:
+    zh: 用户登录通知
+    en: User login notification
+    ru: Уведомление о входе пользователя
+  user_login.content:
+    zh: '**用户:** %s
+
+
+      **IP地址:** %s
+
+
+      **登录时间:** %s'
+    en: '**User:** %s
+
+
+      **IP address:** %s
+
+
+      **Login time:** %s'
+    ru: '**Пользователь:** %s
+
+
+      **IP-адрес:** %s
+
+
+      **Время входа:** %s'
+  attack_info.title:
+    zh: 攻击告警通知
+    en: Attack alert notification
+    ru: Уведомление об атаке
+  attack_info.content:
+    zh: '**攻击类型:** %s
+
+
+      **URL:** %s
+
+
+      **攻击IP:** %s
+
+
+      **攻击时间:** %s'
+    en: '**Attack type:** %s
+
+
+      **URL:** %s
+
+
+      **Attack IP:** %s
+
+
+      **Attack time:** %s'
+    ru: '**Тип атаки:** %s
+
+
+      **URL:** %s
+
+
+      **IP атакующего:** %s
+
+
+      **Время атаки:** %s'
+  attack_info.domain_prefix:
+    zh: '**域名:** '
+    en: '**Domain:** '
+    ru: '**Домен:** '
+  weekly_report.title:
+    zh: WAF周报
+    en: WAF weekly report
+    ru: Еженедельный отчёт WAF
+  weekly_report.content:
+    zh: '**周期:** %s
+
+
+      **总请求数:** %d
+
+
+      **拦截请求数:** %d
+
+
+      **拦截率:** %.2f%%'
+    en: '**Period:** %s
+
+
+      **Total requests:** %d
+
+
+      **Blocked requests:** %d
+
+
+      **Block rate:** %.2f%%'
+    ru: '**Период:** %s
+
+
+      **Всего запросов:** %d
+
+
+      **Заблокировано запросов:** %d
+
+
+      **Доля блокировок:** %.2f%%'
+  ssl_expire.title:
+    zh: SSL证书即将过期通知
+    en: SSL certificate expiring soon
+    ru: Срок действия SSL-сертификата истекает
+  ssl_expire.content:
+    zh: '**域名:** %s
+
+
+      **过期时间:** %s
+
+
+      **剩余天数:** %d天'
+    en: '**Domain:** %s
+
+
+      **Expiry time:** %s
+
+
+      **Days left:** %d days'
+    ru: '**Домен:** %s
+
+
+      **Срок действия:** %s
+
+
+      **Осталось дней:** %d'
+  system_error.title:
+    zh: 系统错误通知
+    en: System error notification
+    ru: Уведомление о системной ошибке
+  system_error.content:
+    zh: '**错误类型:** %s
+
+
+      **错误信息:** %s
+
+
+      **发生时间:** %s'
+    en: '**Error type:** %s
+
+
+      **Error message:** %s
+
+
+      **Occurred at:** %s'
+    ru: '**Тип ошибки:** %s
+
+
+      **Описание ошибки:** %s
+
+
+      **Время:** %s'
+  ip_ban.title:
+    zh: IP封禁通知
+    en: IP ban notification
+    ru: Уведомление о блокировке IP
+  ip_ban.content:
+    zh: '**IP地址:** %s
+
+
+      **封禁原因:** %s
+
+
+      **封禁时长:** %d分钟
+
+
+      **剩余时间:** %s
+
+
+      **封禁时间:** %s'
+    en: '**IP address:** %s
+
+
+      **Ban reason:** %s
+
+
+      **Ban duration:** %d minutes
+
+
+      **Remaining time:** %s
+
+
+      **Ban time:** %s'
+    ru: '**IP-адрес:** %s
+
+
+      **Причина блокировки:** %s
+
+
+      **Длительность блокировки:** %d мин
+
+
+      **Осталось времени:** %s
+
+
+      **Время блокировки:** %s'
+  manage_login_abnormal.title:
+    zh: 管理端登录来源变化告警
+    en: Admin login source change alert
+    ru: 'Тревога: смена источника входа администратора'
+  manage_login_abnormal.content:
+    zh: '**用户:** %s
+
+
+      **本次登录IP:** %s
+
+
+      **本次登录时间:** %s
+
+
+      **上次登录IP:** %s
+
+
+      **上次归属地:** %s
+
+
+      **上次登录时间:** %s
+
+
+      本次登录来源与上次不一致，若非本人操作请立即修改密码。'
+    en: '**User:** %s
+
+
+      **Current login IP:** %s
+
+
+      **Current login time:** %s
+
+
+      **Previous login IP:** %s
+
+
+      **Previous location:** %s
+
+
+      **Previous login time:** %s
+
+
+      The current login source differs from the previous one. If this was not you, change your password immediately.'
+    ru: '**Пользователь:** %s
+
+
+      **Текущий IP входа:** %s
+
+
+      **Текущее время входа:** %s
+
+
+      **Предыдущий IP входа:** %s
+
+
+      **Предыдущее местоположение:** %s
+
+
+      **Предыдущее время входа:** %s
+
+
+      Источник текущего входа отличается от предыдущего. Если это были не вы, немедленно смените пароль.'
+  rule_trigger.title:
+    zh: 安全规则触发通知
+    en: Security rule triggered
+    ru: Сработало правило безопасности
+  rule_trigger.content:
+    zh: '**操作类型:** %s
+
+
+      **服务器:** %s
+
+
+      **域名:** %s
+
+
+      **规则信息:** %s
+
+
+      **IP地址:** %s'
+    en: '**Operation type:** %s
+
+
+      **Server:** %s
+
+
+      **Domain:** %s
+
+
+      **Rule info:** %s
+
+
+      **IP address:** %s'
+    ru: '**Тип операции:** %s
+
+
+      **Сервер:** %s
+
+
+      **Домен:** %s
+
+
+      **Правило:** %s
+
+
+      **IP-адрес:** %s'
+  operation_notice.title:
+    zh: 操作通知
+    en: Operation notification
+    ru: Уведомление об операции
+  operation_notice.content:
+    zh: '**操作类型:** %s
+
+
+      **服务器:** %s
+
+
+      **操作内容:** %s'
+    en: '**Operation type:** %s
+
+
+      **Server:** %s
+
+
+      **Operation:** %s'
+    ru: '**Тип операции:** %s
+
+
+      **Сервер:** %s
+
+
+      **Действие:** %s'
+  access_login.title:
+    zh: 统一访问认证登录通知
+    en: Access authentication login notification
+    ru: Вход в единую аутентификацию
+  access_abnormal.title:
+    zh: 统一访问认证异常告警
+    en: Access authentication anomaly alert
+    ru: Тревога единой аутентификации
+  access.base:
+    zh: '**事件:** %s
+
+
+      **账号:** %s
+
+
+      **来源IP:** %s
+
+
+      **归属地:** %s'
+    en: '**Event:** %s
+
+
+      **Account:** %s
+
+
+      **Source IP:** %s
+
+
+      **Location:** %s'
+    ru: '**Событие:** %s
+
+
+      **Учётная запись:** %s
+
+
+      **IP-источник:** %s
+
+
+      **Местоположение:** %s'
+  access.host:
+    zh: '
+
+
+      **访问域名:** %s'
+    en: '
+
+
+      **Host:** %s'
+    ru: '
+
+
+      **Домен:** %s'
+  access.url:
+    zh: '
+
+
+      **访问地址:** %s'
+    en: '
+
+
+      **URL:** %s'
+    ru: '
+
+
+      **Адрес:** %s'
+  access.details:
+    zh: '
+
+
+      **详情:** %s'
+    en: '
+
+
+      **Details:** %s'
+    ru: '
+
+
+      **Подробности:** %s'
+  access.time:
+    zh: '
+
+
+      **时间:** %s'
+    en: '
+
+
+      **Time:** %s'
+    ru: '
+
+
+      **Время:** %s'
+  periodic.title:
+    zh: SamWaf %s摘要
+    en: SamWaf %s summary
+    ru: 'SamWaf: %s — сводка'
+  periodic.content:
+    zh: '**报告编号:** %s
+
+
+      **统计周期:** %s
+
+
+      **报告状态:** %s
+
+
+      **总请求数:** %s
+
+
+      **拦截请求数:** %s
+
+
+      **拦截率:** %s
+
+
+      请到本地报告中心下载完整报告。'
+    en: '**Report ID:** %s
+
+
+      **Period:** %s
+
+
+      **Report status:** %s
+
+
+      **Total requests:** %s
+
+
+      **Blocked requests:** %s
+
+
+      **Block rate:** %s
+
+
+      Download the full report from the local report center.'
+    ru: '**Номер отчёта:** %s
+
+
+      **Период:** %s
+
+
+      **Статус отчёта:** %s
+
+
+      **Всего запросов:** %s
+
+
+      **Заблокировано запросов:** %s
+
+
+      **Доля блокировок:** %s
+
+
+      Полный отчёт можно скачать в локальном центре отчётов.'
+  periodic.not_collected:
+    zh: 未采集
+    en: Not collected
+    ru: Не собрано
+  periodic.status.ok:
+    zh: 已完成
+    en: Completed
+    ru: Завершён
+  periodic.status.no_data:
+    zh: 无数据
+    en: No data
+    ru: Нет данных
+  periodic.status.partial:
+    zh: 部分完成
+    en: Partially completed
+    ru: Завершён частично
+  periodic.status.failed:
+    zh: 生成失败
+    en: Generation failed
+    ru: Ошибка формирования
+  periodic.status.unavailable:
+    zh: 暂不可用
+    en: Unavailable
+    ru: Недоступно
+  periodic.status.unknown:
+    zh: 未知
+    en: Unknown
+    ru: Неизвестно
+  aggregate.title_suffix:
+    zh: （合并%d条）
+    en: ' (combined %d)'
+    ru: ' (объединено: %d)'
+  aggregate.more_suffix:
+    zh: '
+
+      ...及其他 %d 条记录'
+    en: '
+
+      ...and %d more records'
+    ru: '
+
+      ...и ещё %d записей'
+  aggregate.suppress_suffix:
+    zh: '
+
+
+      > 期间另有 %d 条同类通知被频率控制抑制'
+    en: '
+
+
+      > %d similar notifications were suppressed by rate limiting during this period'
+    ru: '
+
+
+      > За этот период ещё %d однотипных уведомлений были подавлены ограничением частоты'
+  test.channel_title:
+    zh: SamWAF 测试通知
+    en: SamWAF test notification
+    ru: Тестовое уведомление SamWAF
+  test.channel_content:
+    zh: 这是一条测试消息，发送时间：%s
+    en: 'This is a test message, sent at: %s'
+    ru: 'Это тестовое сообщение, время отправки: %s'
+  test.prefix:
+    zh: 【测试】
+    en: '[Test] '
+    ru: '[Тест] '
+  test.footer:
+    zh: '
+
+
+      > 本条为通知订阅测试消息，不代表真实事件'
+    en: '
+
+
+      > This is a notification subscription test message and does not represent a real event'
+    ru: '
+
+
+      > Это тестовое сообщение подписки на уведомления, оно не представляет реальное событие'
+  test.sample_fallback:
+    zh: 这是一条来自 SamWaf 的测试通知
+    en: This is a test notification from SamWaf
+    ru: Это тестовое уведомление от SamWaf
+  fallback.event_label:
+    zh: 事件通知
+    en: Notification
+    ru: Уведомление
+template_vars:
+  Time:
+    desc:
+      en: Event time
+      ru: Время события
+    example:
+      en: '2026-08-05 10:00:00'
+      ru: '2026-08-05 10:00:00'
+  ServerName:
+    desc:
+      en: Host name
+      ru: Имя хоста
+    example:
+      en: SamWaf
+      ru: SamWaf
+  MessageTypeName:
+    desc:
+      en: Message type name
+      ru: Название типа сообщения
+    example:
+      en: Attack info
+      ru: Данные атаки
+  Severity:
+    desc:
+      en: Severity
+      ru: Уровень серьёзности
+    example:
+      en: critical
+      ru: critical
+  ReportID:
+    desc:
+      en: Report ID
+      ru: Номер отчёта
+    example:
+      en: report-20261111
+      ru: report-20261111
+  ReportRange:
+    desc:
+      en: Reporting period
+      ru: Период отчёта
+    example:
+      en: '2026-11-11'
+      ru: '2026-11-11'
+  ReportStatus:
+    desc:
+      en: Report status
+      ru: Статус отчёта
+    example:
+      en: ok
+      ru: ok
+  TotalRequests:
+    desc:
+      en: Total requests (shows Not collected when unavailable)
+      ru: Всего запросов (если данных нет — «Не собрано»)
+    example:
+      en: '120000'
+      ru: '120000'
+  BlockedRequests:
+    desc:
+      en: Blocked requests (shows Not collected when unavailable)
+      ru: Заблокировано запросов (если данных нет — «Не собрано»)
+    example:
+      en: '356'
+      ru: '356'
+  BlockRate:
+    desc:
+      en: Block rate (shows Not collected when unavailable)
+      ru: Доля блокировок (если данных нет — «Не собрано»)
+    example:
+      en: 0.30%
+      ru: 0.30%
+  OperaType:
+    desc:
+      en: Operation type
+      ru: Тип операции
+    example:
+      en: Rule matched
+      ru: Сработало правило
+  Server:
+    desc:
+      en: Server
+      ru: Сервер
+    example:
+      en: samwaf-01
+      ru: samwaf-01
+  Domain:
+    desc:
+      en: Domain
+      ru: Домен
+    example:
+      en: www.example.com
+      ru: www.example.com
+  RuleInfo:
+    desc:
+      en: Rule info
+      ru: Правило
+    example:
+      en: SQL injection detection
+      ru: Обнаружение SQL-инъекций
+  Ip:
+    desc:
+      en: Source IP
+      ru: IP-источник
+    example:
+      en: 1.2.3.4
+      ru: 1.2.3.4
+  AttackType:
+    desc:
+      en: Attack type
+      ru: Тип атаки
+    example:
+      en: SQL injection
+      ru: SQL-инъекция
+  Url:
+    desc:
+      en: URL
+      ru: Адрес
+    example:
+      en: https://www.example.com/api?id=1
+      ru: https://www.example.com/api?id=1
+  Location:
+    desc:
+      en: IP location
+      ru: Местоположение IP
+    example:
+      en: China, Guangdong, Shenzhen
+      ru: Китай, Гуандун, Шэньчжэнь
+  Reason:
+    desc:
+      en: Ban reason
+      ru: Причина блокировки
+    example:
+      en: CC attack
+      ru: CC-атака
+  Duration:
+    desc:
+      en: Ban duration (minutes)
+      ru: Длительность блокировки (минуты)
+    example:
+      en: '30'
+      ru: '30'
+  Remaining:
+    desc:
+      en: Remaining time
+      ru: Осталось времени
+    example:
+      en: 29m 30s
+      ru: 29 мин 30 с
+  ExpireTime:
+    desc:
+      en: Expiry time
+      ru: Срок действия
+    example:
+      en: '2026-09-01 00:00:00'
+      ru: '2026-09-01 00:00:00'
+  DaysLeft:
+    desc:
+      en: Days left
+      ru: Осталось дней
+    example:
+      en: '7'
+      ru: '7'
+  Username:
+    desc:
+      en: Username
+      ru: Имя пользователя
+    example:
+      en: admin
+      ru: admin
+  LastIp:
+    desc:
+      en: Previous login IP
+      ru: Предыдущий IP входа
+    example:
+      en: 192.168.1.10
+      ru: 192.168.1.10
+  LastLocation:
+    desc:
+      en: Previous login location
+      ru: Предыдущее местоположение входа
+    example:
+      en: Private IP
+      ru: Внутренний IP
+  LastTime:
+    desc:
+      en: Previous login time
+      ru: Предыдущее время входа
+    example:
+      en: '2026-08-05 09:12:30'
+      ru: '2026-08-05 09:12:30'
+  WeekRange:
+    desc:
+      en: Reporting period (weekly compatibility variable)
+      ru: Период отчёта (переменная совместимости недельного отчёта)
+    example:
+      en: 2026-07-29 ~ 2026-08-04
+      ru: 2026-07-29 ~ 2026-08-04
+  ErrorType:
+    desc:
+      en: Error type
+      ru: Тип ошибки
+    example:
+      en: Database connection failed
+      ru: Ошибка подключения к базе данных
+  ErrorMsg:
+    desc:
+      en: Error message
+      ru: Описание ошибки
+    example:
+      en: connection refused
+      ru: connection refused
+  OperaCnt:
+    desc:
+      en: Operation content
+      ru: Содержимое операции
+    example:
+      en: www.example.com
+      ru: www.example.com
+  EventName:
+    desc:
+      en: Event name
+      ru: Название события
+    example:
+      en: Access authentication login succeeded
+      ru: Вход через единую аутентификацию выполнен
+  AccountName:
+    desc:
+      en: Access account
+      ru: Учётная запись доступа
+    example:
+      en: zhangsan
+      ru: zhangsan
+  Host:
+    desc:
+      en: Host
+      ru: Домен
+    example:
+      en: oa.example.com
+      ru: oa.example.com
+  Message:
+    desc:
+      en: Event details
+      ru: Подробности события
+    example:
+      en: Login succeeded
+      ru: Вход выполнен

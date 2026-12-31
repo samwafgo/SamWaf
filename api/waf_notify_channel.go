@@ -42,6 +42,12 @@ func (w *WafNotifyChannelApi) AddApi(c *gin.Context) {
 			response.FailWithMessage(cfgErr.Error(), c)
 			return
 		}
+		lang, langOK := waf_service.NormalizeNotifyChannelLang(req.Lang)
+		if !langOK {
+			response.FailWithMessage("参数错误: lang", c)
+			return
+		}
+		req.Lang = lang
 		// 新建没有"原值"可保留，哨兵值在这里等同于留空；防止它被当成密钥本身存进去。
 		if req.Secret == waf_service.ConfigClearSentinel {
 			req.Secret = ""
@@ -163,6 +169,12 @@ func (w *WafNotifyChannelApi) ModifyApi(c *gin.Context) {
 			response.FailWithMessage(cfgErr.Error(), c)
 			return
 		}
+		lang, langOK := waf_service.NormalizeNotifyChannelLang(req.Lang)
+		if !langOK {
+			response.FailWithMessage("参数错误: lang", c)
+			return
+		}
+		req.Lang = lang
 		// Secret/AccessToken：留空=保持原值(不回显导致的空提交不该冲掉)，清空需提交哨兵值。
 		existing := wafNotifyChannelService.GetDetailApi(request.WafNotifyChannelDetailReq{Id: req.Id})
 		req.Secret = resolveMaskedSecret(req.Secret, existing.Secret)

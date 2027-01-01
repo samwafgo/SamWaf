@@ -163,8 +163,15 @@ func NewSingleHostReverseProxy(target *url.URL) *ReverseProxy {
 
 // NewSingleHostReverseProxy 自定义header  传递参数
 func NewSingleHostReverseProxyCustomHeader(target *url.URL, customHeaders map[string]string, customConfig map[string]string) *ReverseProxy {
+	return NewSingleHostReverseProxyHeaderFunc(target, func(*http.Request) map[string]string { return customHeaders }, customConfig)
+}
+
+// NewSingleHostReverseProxyHeaderFunc 与 NewSingleHostReverseProxyCustomHeader 相同，但自定义 header 按每个请求计算，
+// 用于会被多个请求复用的代理（负载均衡）。
+func NewSingleHostReverseProxyHeaderFunc(target *url.URL, headersFor func(*http.Request) map[string]string, customConfig map[string]string) *ReverseProxy {
 	targetQuery := target.RawQuery
 	director := func(req *http.Request) {
+		customHeaders := headersFor(req)
 		req.URL.Scheme = target.Scheme
 		req.URL.Host = target.Host
 		req.URL.Path, req.URL.RawPath = joinURLPath(target, req.URL)

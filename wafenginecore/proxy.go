@@ -110,10 +110,9 @@ func (waf *WafEngine) pickLoadBalanceProxy(w http.ResponseWriter, r *http.Reques
 			//初始化后端负载
 			zlog.Debug("HTTP REQUEST", weblog.REQ_UUID, weblog.URL, "未初始化")
 			transport := waf.getOrCreateTransport(r, host, 1, loadBalance, hostTarget, remoteUrl.Scheme) // 使用缓存的Transport
-			customHeaders := waf.getCustomHeaders(r, host, 1, loadBalance, hostTarget)
 			customConfig := map[string]string{}
 			customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
-			proxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+			proxy := wafproxy.NewSingleHostReverseProxyHeaderFunc(remoteUrl, waf.customHeadersPerRequest(host, loadBalance, hostTarget), customConfig)
 			wrapProxyWithUpstreamSNI(proxy, remoteUrl, hostTarget)
 			waf.wrapProxyWithLoopGuard(proxy)
 			waf.applyResponseBuffering(proxy, hostTarget)
@@ -175,10 +174,9 @@ func (waf *WafEngine) pickLoadBalanceGRPCProxy(w http.ResponseWriter, r *http.Re
 	if len(hostTarget.LoadBalanceLists) > 0 && len(lb.RevProxies) == 0 {
 		for addrIndex, loadBalance := range hostTarget.LoadBalanceLists {
 			transport := waf.getOrCreateTransport(r, host, 1, loadBalance, hostTarget, remoteUrl.Scheme)
-			customHeaders := waf.getCustomHeaders(r, host, 1, loadBalance, hostTarget)
 			customConfig := map[string]string{}
 			customConfig["IsTransBackDomain"] = strconv.Itoa(hostTarget.Host.IsTransBackDomain)
-			baseProxy := wafproxy.NewSingleHostReverseProxyCustomHeader(remoteUrl, customHeaders, customConfig)
+			baseProxy := wafproxy.NewSingleHostReverseProxyHeaderFunc(remoteUrl, waf.customHeadersPerRequest(host, loadBalance, hostTarget), customConfig)
 			wrapProxyWithUpstreamSNI(baseProxy, remoteUrl, hostTarget)
 			waf.wrapProxyWithLoopGuard(baseProxy)
 			waf.applyResponseBuffering(baseProxy, hostTarget)
@@ -758,6 +756,15 @@ func (waf *WafEngine) getCustomHeaders(r *http.Request, host string, isEnableLoa
 	}
 
 	return customHeaders
+}
+
+// customHeadersPerRequest 返回按请求计算自定义头部的函数。负载均衡的代理建好后由所有访客复用，
+// 不能固定使用建代理时那个请求的客户端 IP、协议等取值。
+func (waf *WafEngine) customHeadersPerRequest(host string, loadBalance model.LoadBalance, hostTarget *wafenginmodel.HostSafe) func(*http.Request) map[string]string {
+	site := &wafenginmodel.HostSafe{Host: hostTarget.Host} // 只保留站点配置，不让代理长期引用整个 HostSafe
+	return func(r *http.Request) map[string]string {
+		return waf.getCustomHeaders(r, host, 1, loadBalance, site)
+	}
 }
 
 // matchResponseHeaderRule 判断请求路径是否匹配某条响应头规则
